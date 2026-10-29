@@ -22,7 +22,7 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| VAS-1..4 | common/mk1212_vassal_tracking.lua:110-217 | The vassal table is changed from 0.1 s / 0.5 s real-time triggers through single-slot stashes. It feeds the Pope crusade logic. | Depends on timer semantics in MP (Q1) |
+| VAS-2, VAS-4 | common/mk1212_vassal_tracking.lua | Nil vassal lists after a load raise errors (VAS-2). `Get_Vassal_Overlord` uses `pairs` order (VAS-4). | Code |
 | PFAV-2 | mechanics/pope/mechanics_pope_favour.lua:529 | A real-time `TimeTrigger` gates a post-battle favour change. | Depends on Q1 |
 | PFAV-x | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication always raises a Lua error (`FACTIONS_DFN_LEVEL(...)` is called as a function). It is the same on every machine, but it drops later listeners (see EH-1). | Code |
 | WW-1 | mechanics/mechanics_war_weariness.lua:67-79 | `TURN_AT_WAR` is scaled by `difficulty_level()`. If that returns each player's own difficulty in MP, different bundles are applied on each machine. | Unverified (Q2) |
@@ -40,6 +40,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | LUCK-1 | luckynations/lucky_nations.lua | Forced off in MP, both for a new game and a loaded save | HIGH | not yet |
 | IRON-1..3 | ironman/ironman.lua | Forced off in MP. This also removes the local-faction `end_turn` and the local save name. | HIGH | not yet |
 | CHAL-1 | challenges/main.lua | All challenges forced off in MP | HIGH | not yet |
+| VAS-1 | common/mk1212_vassal_tracking.lua | In MP, vassal events are queued in model order and resolved at the next faction turn start/end, with no timers. The queue is saved. SP unchanged. | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
@@ -50,7 +51,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 
 | # | Question | Why it matters | Cheapest test |
 |---|---|---|---|
-| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | VAS-1, PFAV-2, `Transfer_Region_To_Faction` (common:556, used by the England/France stories), and the HRE Frankfurt transfer. | Log the turn and the model state at each trigger on host and client. |
+| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | PFAV-2, `Transfer_Region_To_Faction` (common:556, used by the England/France stories), and the HRE Frankfurt transfer. | Log the turn and the model state at each trigger on host and client. |
 | Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 | Log it on host and client with different difficulty settings. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
@@ -77,7 +78,7 @@ These come up again and again. Each needs one shared solution before any script 
 |---|---|---|---|
 | Boot (`scripting`, `mk1212_start`) | Active | MEDIUM | Initializers run with no `pcall`. `boot_req` hides failed loads. A per-machine `cm:shutdown()` check. |
 | Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the same-patch-state rule. Change Capital: external exe edits the save. |
-| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | CRITICAL (VAS) | See VAS, COM-2..8, LOC, GUI. |
+| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1 fixed. See VAS-2/4, COM-2..8, LOC, GUI. |
 | Occupation decisions | SP-only | HIGH | UI pick + local faction + timer |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
 | Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
@@ -115,7 +116,7 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
    - SLOT-1: block in MP.
 
    Each one is test-first with a determinism test.
-2. **Remove the real-time timer state changes** (T1: VAS, PFAV-2, `Transfer_Region_To_Faction`), on the safe assumption for Q1.
+2. **Remove the real-time timer state changes** (T1: VAS-1 done, then PFAV-2, `Transfer_Region_To_Faction`), on the safe assumption for Q1.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
 4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI.
 
@@ -130,4 +131,5 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | Q1–Q3, Q6, Q7 | Log timer turn/state, `difficulty_level()`, message events, a client dilemma choice, and `BattleCompleted` timing on host and client | 2 |
 | MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
+| VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |

@@ -6,6 +6,16 @@
 -- Options: seed (model RNG), turn, multiplayer, local_faction, new_game, factions, abandoned
 -- (region keys with no owner), session (false = start before NewSession; see below).
 --
+-- Diplomacy: factions[i].allies / .wars list faction keys (symmetric). m.set_allied(a, b, bool) and
+-- m.set_war(a, b, bool) change them mid-scenario.
+--
+-- cm:trigger_event is only logged; unlike vanilla it does not dispatch to script listeners.
+--
+-- Timers (T1): cm:add_time_trigger is logged and queued. Nothing fires on its own; a test calls
+-- m.run_timers() wherever that machine's clock would fire them, so two machines can interleave
+-- timers and model events differently. An error in a timer handler is logged as
+-- { "timer_error", name } and the rest of the queue still runs.
+--
 -- Boot semantics follow vanilla lib_campaign_manager.lua. Lua-library methods live on the class
 -- (the instance's metatable) and always work. Engine methods (model, treasury_mod, ...) are
 -- forwarded by __index only once the session exists. Before that, vanilla logs a script_error
@@ -25,7 +35,7 @@ local RECORDED = {
 	"remove_effect_bundle_from_region", "trigger_incident", "trigger_dilemma", "trigger_mission",
 	"force_declare_war", "force_make_peace", "treasury_mod", "transfer_region_to_faction",
 	"kill_character", "force_add_trait", "force_remove_trait", "force_add_ancillary",
-	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn", "add_time_trigger",
+	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -63,7 +73,7 @@ end
 function Mock.new(opts)
 	opts = opts or {}
 	local m = { log = {}, draws = {}, listeners = {}, saving = {}, loading = {}, saved = {}, first_tick_callbacks = {},
-		session_callbacks = {}, session_started = opts.session ~= false }
+		session_callbacks = {}, session_started = opts.session ~= false, timers = {} }
 	local next_raw = new_rng(opts.seed or 1)
 	local next_cqi = 1000
 
@@ -84,6 +94,18 @@ function Mock.new(opts)
 		})
 	end
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
+	-- relations[kind][a .. "|" .. b] = true, stored both ways.
+	local relations = { allied = {}, war = {} }
+	local function set_relation(kind, a, b, on)
+		relations[kind][a .. "|" .. b] = on or nil
+		relations[kind][b .. "|" .. a] = on or nil
+	end
+	for _, f in ipairs(opts.factions or {}) do
+		for _, other in ipairs(f.allies or {}) do set_relation("allied", f.name, other, true) end
+		for _, other in ipairs(f.wars or {}) do set_relation("war", f.name, other, true) end
+	end
+	function m.set_allied(a, b, on) set_relation("allied", a, b, on) end
+	function m.set_war(a, b, on) set_relation("war", a, b, on) end
 	for _, f in ipairs(opts.factions or {}) do
 		local faction
 		local own_regions, forces, characters = {}, {}, {}
@@ -111,6 +133,8 @@ function Mock.new(opts)
 			region_list = function() return list_of(own_regions, "region_list") end,
 			military_force_list = function() return list_of(forces, "military_force_list") end,
 			character_list = function() return list_of(characters, "character_list") end,
+			allied_with = function(_, other) return relations.allied[f.name .. "|" .. other:name()] == true end,
+			at_war_with = function(_, other) return relations.war[f.name .. "|" .. other:name()] == true end,
 		})
 		for _, key in ipairs(f.regions or {}) do
 			local region = strict("region", {
@@ -211,6 +235,22 @@ function Mock.new(opts)
 		table.insert(m.listeners[event], { name = name, condition = condition, callback = callback, persistent = persistent })
 	end
 
+	-- Script events: logged by name, with game objects reduced to their keys.
+	function engine:trigger_event(event, ...)
+		local entry = { "trigger_event", event }
+		for i = 1, select("#", ...) do
+			local v = select(i, ...)
+			if type(v) == "table" and v.name then v = v:name() end
+			table.insert(entry, v)
+		end
+		table.insert(m.log, entry)
+	end
+
+	function engine:add_time_trigger(name, seconds)
+		table.insert(m.log, { "add_time_trigger", name, seconds })
+		table.insert(m.timers, name)
+	end
+
 	for _, name in ipairs(RECORDED) do
 		engine[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
 	end
@@ -244,6 +284,15 @@ function Mock.new(opts)
 	end
 	function m.load()
 		for _, fn in ipairs(m.loading) do fn({}) end
+	end
+
+	-- Fires every queued time trigger, oldest first, as this machine's clock would.
+	function m.run_timers()
+		while #m.timers > 0 do
+			local name = table.remove(m.timers, 1)
+			local ok = pcall(m.fire, "TimeTrigger", { string = name })
+			if not ok then table.insert(m.log, { "timer_error", name }) end
+		end
 	end
 
 	-- Fires an event to the listeners registered before dispatch, in registration order.
