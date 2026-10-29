@@ -1,10 +1,10 @@
 # Blocker 1: a synced path from player choice to game state
 
-Status: DESIGN (2026-10-29). Phase 0 test pack built; waiting for a session.
+Status (2026-10-29): Phase 0 test pack built (SP dry run passed; the two-PC check is pending). Phase 1 tooling done. Next: Phase 2 (Lua `mp_choice` library).
 
 **Features wanted back in MP (user, 2026-10-29):** Decisions, Annex Vassals, Crusades (join), Population, HRE. Buffer States, Region Trading, Occupation gifting and Change Capital stay SP-only.
 
-**DB tables (explained to the user, 2026-10-29):** our dilemmas would be new rows in our own `mpfix_*` table fragments inside our fixes pack. 1212's tables, vanilla's, and anything on the PC stay untouched. Removing the pack removes them. Still to confirm with the user before Phase 1.
+**DB tables (explained to the user and approved, 2026-10-29):** our dilemmas are new rows in our own `mpfix_*` table fragments inside our fixes pack. 1212's tables, vanilla's, and anything on the PC stay untouched. Removing the pack removes them.
 
 ## The problem
 
@@ -56,7 +56,14 @@ So 1212 already relies on Q6 in MP, and our plan reuses its own pattern. Playing
 ## Phases
 
 0. **Prove the channel (Q6). Built 2026-10-29:** `src-testtrigger/campaigns/main_attila/mk1212_mp_testtrigger.lua` gives each human `mk_dilemma_story_england_war_with_france` on turn 2 (text-only / dummy-payload choices). The session steps are in the STATUS queue. Strong prior: vanilla Attila co-op uses dilemmas routinely without desyncing. What we confirm is that the script event fires on both PCs with the same choice.
-1. **Tooling.** `packtool.py` writes Attila DB tables and `.loc` from repo text files using RPFM's schema. Tests: round-trip 1212's own `mkscript_dilemmas` tables byte for byte.
+1. **Tooling. Done 2026-10-29.** `tools/attila_db.py` with `packtool.py build` (TSV → binary) and `packtool.py totext` (binary → TSV). Tests in `tools/test_attila_db.py`; 1212's four dilemma tables and `.loc` files round-trip byte for byte. The user approved our own `mpfix_*` fragments in the fixes pack on 2026-10-29.
+
+   **How a 1212 dilemma is built** (from `totext` of `1-1212scripts.pack`). Our dilemmas follow the same pattern:
+   - `dilemmas_tables` (v3): `generate`=false, `key`, inline description/title, `ui_icon` (e.g. `rom_event_document.png`), `ui_image`, `prioritized`, `event_category`.
+   - `cdir_events_dilemma_choice_details_tables` (v0): one row per choice, `FIRST`/`SECOND`/`THIRD`/`FOURTH` + dilemma key.
+   - `cdir_events_dilemma_option_junctions_tables` (v2): `CND_CAMPAIGN main_attila`, `VAR_CHANCE 100`, `GEN_TARGET_NONE` (unique `id`s).
+   - `cdir_events_dilemma_payloads_tables` (v2): one payload per choice. Script-handled choices can use `TEXT_DISPLAY` / `att_payload_resolution_dummy DURATION[1];GLOBAL` and do the real work in `DilemmaChoiceMadeEvent`.
+   - `.loc` keys: `dilemmas_localised_title_<key>`, `dilemmas_localised_description_<key>`, `cdir_events_dilemma_choice_details_localised_choice_label_<key><CHOICE>`, `..._localised_choice_title_<key><CHOICE>`.
 2. **Lua library.** A small `mp_choice` module:
    - offer a dilemma to a faction from a model event;
    - remember the pending offer with its explicit keys (saved);
