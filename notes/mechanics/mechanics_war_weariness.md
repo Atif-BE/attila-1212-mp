@@ -18,7 +18,12 @@
 - Why it could desync: if `difficulty_level()` returns the *local* player's difficulty in an MP campaign where players picked different difficulties, the host gets 1.5/turn and the client 1.0/turn → different `att_bundle_war_weariness_N` applied to the same faction. If MP campaigns have one shared difficulty, this is safe. To confirm, check whether the Attila MP lobby allows per-player difficulty, or log `difficulty_level()` on host and client.
 - Fix direction: Use a value that is identical for all players (e.g. a fixed MP constant, or the host's value saved with `cm:save_value`).
 
-### WW-2 LOW — Unhandled battle results raise a Lua error
+### WW-2 LOW (E1) — Unhandled battle results raise a Lua error
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `BattleCompleted_WW` uses `battle_result_values[result] or 0` for both sides (`src/.../mechanics/mechanics_war_weariness.lua`).
+- **Proof:** `tests/mechanics/mechanics_war_weariness_test.lua`. An unknown result on either side changes nothing for that side, and the other side is still updated; known results are unchanged. Against the previous code it raised "arithmetic on local 'amount'".
+- **Confidence reason:** trivial and fully tested. Which result strings Attila can actually produce beyond the eight listed is unknown, so this is a guard.
+- **In-game:** not yet tested
 - Where: `:214-216`, `:223-225` → `Add_War_Weariness` `:241` (`nil + number` if the result string isn't in `battle_result_values` `:33-42`).
 - What/Why: Deterministic (the same error everywhere), but it aborts the listener midway, so the attacker may have been updated and the defender not. Not a desync.
 - Fix direction: Default `ww_value` to 0.

@@ -154,6 +154,15 @@ function Mock.new(opts)
 				return false
 			end,
 			is_horde = function() return f.horde == true end,
+			-- factions[i].leader_cqi gives the faction a leader (null interface otherwise).
+			faction_leader = function()
+				if not f.leader_cqi then return null_interface end
+				return strict("character", {
+					is_null_interface = function() return false end,
+					cqi = function() return f.leader_cqi end,
+					command_queue_index = function() return f.leader_cqi end,
+				})
+			end,
 		})
 		for _, key in ipairs(f.regions or {}) do
 			local governor_cqi = (f.governors or {})[key]

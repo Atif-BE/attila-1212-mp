@@ -16,7 +16,12 @@
 - Why it desyncs / breaks MP: if `cm:random_number` is unsynced (`math.random`), each machine assigns different nicknames and saves different `CHARACTERS_TO_NICKNAMES`. That is display-only divergence, not a model desync, because nothing in the model reads nicknames. If `cm:random_number` draws from the synced model RNG, the draw count must match on every machine; `pairs` order over this constant string-keyed table is the same under identical Lua 5.1 builds and load order, so it should. Confirm the `cm:random_number` implementation (engine `campaign_manager.lua`).
 - Fix direction: use a confirmed synced RNG and iterate traits in a fixed (sorted/ipairs) order.
 
-### NICK-2 LOW — undefined `faction_name` in new-game historical nicknames
+### NICK-2 LOW (E1) — undefined `faction_name` in new-game historical nicknames
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `faction_by_key(k)` (`src/.../nicknames/nicknames_tracking.lua`).
+- **Proof:** `tests/nicknames/nicknames_tracking_test.lua`. Faction-keyed historical nicknames go to the faction leader and character-keyed ones still apply. Against the previous code the mock's `faction_by_key(nil)` raised. What the real engine does with `nil` is still UNVERIFIED: it most likely returns a null interface, in which case the branch was simply skipped. A raise would have aborted the new-game nickname pass and every later initializer on each new campaign, which players would likely have noticed.
+- **SP change (bug fix, display only):** historical faction-leader nicknames now appear at a new campaign. If the engine did raise before, the new-game `Check_Character_Nickname` pass now also runs. That pass makes `cm:random_number` draws at startup and adds a `turns_without_revolt` step for faction leaders; it is deterministic on every machine.
+- **In-game:** not yet tested
 - Where: `:65-73`. `faction_by_key(faction_name)` uses an undefined global (should be `k`), so faction-keyed historical nicknames are never applied, or the call errors (UNVERIFIED which). Deterministic either way.
 
 ### NICK-3 LOW — save iteration order

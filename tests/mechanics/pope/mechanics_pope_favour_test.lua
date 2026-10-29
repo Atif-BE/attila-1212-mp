@@ -14,7 +14,7 @@ local FACTIONS = {
 }
 
 local function machine(opts)
-	local m = Mock.new({ multiplayer = opts.multiplayer, factions = FACTIONS })
+	local m = Mock.new({ multiplayer = opts.multiplayer, factions = opts.factions or FACTIONS })
 	local env = Scenario.load(m, SCRIPTS)
 	-- The favour changes themselves are not under test: record them.
 	env.Add_Pope_Favour = function(faction, n, reason) table.insert(m.log, { "Add_Pope_Favour", faction, n, reason }) end
@@ -121,4 +121,64 @@ test("MP: activating the favour system twice still gives one change per battle",
 		return m
 	end
 	eq_log(run(true).log, run(false).log)
+end)
+
+-- PFAV-3 (E1): lifting an excommunication must not raise when another human exists (always in MP).
+local TWO_HUMANS = {
+	{ name = "fra", human = true, religion = CATHOLIC },
+	{ name = "eng", human = true, religion = CATHOLIC },
+}
+
+local function lift(how, dfn_level)
+	local m, env = machine({ multiplayer = true, factions = TWO_HUMANS })
+	env.FACTIONS_DFN_LEVEL = { fra = dfn_level }
+	env.FACTION_EXCOMMUNICATED = { fra = true }
+	env.FACTION_POPE_FAVOUR = { fra = 0 }
+	m.log = {}
+	local fra = faction(m, "fra")
+	local ok_run, err = pcall(function()
+		if how == "manual" then
+			env.Remove_Excommunication_Manual("fra")
+		else
+			-- CharacterBecomesFactionLeader: only character() is relied on.
+			env.Remove_Excommunication({
+				character = function() return { faction = function() return fra end } end,
+			})
+		end
+	end)
+	return m, env, ok_run, err
+end
+
+for _, how in ipairs({ "manual", "new leader" }) do
+	test("lifting excommunication (" .. how .. ") with another human informs them and completes", function()
+		local m, env, ok_run, err = lift(how, 3)
+		ok(ok_run, "raised: " .. tostring(err))
+		local told = false
+		for _, e in ipairs(m.log) do
+			if e[1] == "show_message_event" and e[2] == "eng" then
+				told = true
+				eq(e[4], "campaign_localised_strings_string_fra_lvl3")
+			end
+		end
+		ok(told, "the other human was not told")
+		eq(env.FACTION_POPE_FAVOUR.fra, 2)
+	end)
+
+	test("lifting excommunication (" .. how .. ") names a level-1 faction by its screen name", function()
+		local m, _, ok_run, err = lift(how, nil)
+		ok(ok_run, "raised: " .. tostring(err))
+		local told = false
+		for _, e in ipairs(m.log) do
+			if e[1] == "show_message_event" and e[2] == "eng" then
+				told = true
+				eq(e[4], "factions_screen_name_fra")
+			end
+		end
+		ok(told, "the other human was not told")
+	end)
+end
+
+test("lifting excommunication manually still updates favour bundles afterwards", function()
+	local m = lift("manual", 2)
+	eq(m.log[#m.log], { "Update_Pope_Favour", "fra" })
 end)

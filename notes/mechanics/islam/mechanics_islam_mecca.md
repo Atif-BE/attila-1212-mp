@@ -3,7 +3,13 @@
 **Purpose:** Applies the Mecca-ownership bundles (`mk_bundle_islam_mecca` to Muslim owner; `mk_bundle_islams_outcry` to non-Muslim occupier, `mk_bundle_islamic_dejection` to all Muslim factions) and shows messages to humans.
 
 ## Findings
-### MECCA-1 MEDIUM — Raze branch indexes an undefined global; razer tracking is dead code
+### MECCA-1 MEDIUM (E1) — Raze branch indexes an undefined global; razer tracking is dead code
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the raze branch passes `context:character():faction()` to `Mecca_Destroyed` (`src/.../mechanics/islam/mechanics_islam_mecca.lua`). `MECCA_RAZER` is deliberately left unset: its only reader, `Check_Mecca_Owner` (`:164-168`), would pass that saved faction *name* to `Mecca_Destroyed`, which needs a faction object. Turning it on would add a new error.
+- **Proof:** `tests/mechanics/islam/mechanics_islam_mecca_test.lua`. Razing Mecca now completes: dejection for Muslim factions, outcry for the razer, and `MECCA_OCCUPIED` set. Against the previous code it raised at `:42` after the dejection bundles.
+- **Confidence reason:** the cause is fully understood, and the test runs the real raze path (only `FindClosestRegion` is stubbed).
+- **SP change (bug fix):** razing Mecca now also gives the razer `mk_bundle_islams_outcry` and marks Mecca occupied, as written. If Mecca was already marked occupied (taken by a non-Muslim, then razed), the original raised before applying anything. Now humans also get the "Mecca destroyed" message and Muslim factions get dejection. The test covers only the not-yet-occupied case.
+- **In-game:** not yet tested
 - Where: `original/campaigns/main_attila/mechanics/islam/mechanics_islam_mecca.lua:212-213` calls `Mecca_Destroyed(faction)`, but `faction` is only a local inside the `elseif` branch (`:215`), so it is the nil global here. `Mecca_Destroyed` then fails at `:42` (`faction:name()`), or at `:23` first if a human exists and `MECCA_OCCUPIED`. `MECCA_RAZER` is never assigned (only `:12`, `:243`, `:250`), so `:164-168` never runs.
 - What: Razing Mecca applies `mk_bundle_islamic_dejection` and removes `mk_bundle_islam_mecca` for every faction (`:35-39`), then throws before setting `MECCA_OCCUPIED = true` (`:44`).
 - Why it matters for MP: the error is the same on every machine, so no desync, but the model is left half-updated (dejection applied, outcry not, flag not set), and it runs in MP today.

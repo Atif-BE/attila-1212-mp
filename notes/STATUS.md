@@ -22,8 +22,6 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| PFAV-x | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication always raises a Lua error (`FACTIONS_DFN_LEVEL(...)` is called as a function). It is the same on every machine, but it drops later listeners (see EH-1). | Code |
-| MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua:213 | Razing Mecca hits an undefined global and raises an error after some bundles have already been applied. Deterministic, but see EH-1. | Code |
 | POPE (succession) | mechanics/pope/mechanics_pope.lua | Succession runs once per human turn start, so it rolls N times per round with N humans. Deterministic, but the odds differ from SP. | Code |
 
 ## Fixed
@@ -49,6 +47,11 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | BOOT-1 | scripting.lua | MP decides the script shutdown from the human factions (shared), not each machine's own faction | HIGH | not yet |
 | GF-1 | byzantium/byzantium_greek_fire.lua | Explosion damage from `cm:random_number` instead of `math.random` (latent: unreachable today) | HIGH | n/a (unreachable) |
 | START-1 / BOOT-3 | mk1212_start.lua | Each area initializer runs protected: an error or a failed-to-load area is reported, and the other areas still start (SP and MP) | HIGH | not yet |
+| PFAV-3 | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication no longer errors with 2+ humans; others are told with the right faction name | HIGH | not yet |
+| MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua | Razing Mecca passes the razer's faction instead of an undefined global, so it completes | HIGH | not yet |
+| WW-2 | mechanics/mechanics_war_weariness.lua | Unknown battle results count as 0 instead of erroring halfway | HIGH | not yet |
+| FRA-1 | story/story_france.lua | "Make peace" choice no longer errors; also makes peace with England's allies | HIGH | not yet |
+| NICK-2 | nicknames/nicknames_tracking.lua | New-game historical faction-leader nicknames use the right faction key | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is fixed separately in the same way.

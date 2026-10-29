@@ -52,3 +52,34 @@ test("SP: difficulty still scales war weariness as in the original", function()
 	end
 	ok(#applied(play(false, -1)) > 0, "no bundles applied in the SP scenario")
 end)
+
+-- WW-2 (E1): a battle result missing from battle_result_values must not abort the listener halfway
+-- (attacker updated, defender not).
+local function battle(attacker_result, defender_result)
+	local m = Mock.new({ multiplayer = true, factions = FACTIONS })
+	local env = Scenario.load(m, SCRIPTS)
+	env.Add_War_Weariness_Listeners()
+	env.PLAYER_WAR_WEARINESS = { fra = 10, eng = 10 }
+	m.pending_battle = {
+		attacker_battle_result = function() return attacker_result end,
+		defender_battle_result = function() return defender_result end,
+	}
+	m.cm.pending_battle_cache_get_attacker = function() return 1, 2, "fra" end
+	m.cm.pending_battle_cache_get_defender = function() return 3, 4, "eng" end
+	local ok_run, err = pcall(m.fire, "BattleCompleted", {})
+	return env, ok_run, err
+end
+
+test("an unknown battle result changes nothing for that side and the other side is still updated", function()
+	local env, ok_run, err = battle("heroic_victory", "some_new_result")
+	ok(ok_run, "raised: " .. tostring(err))
+	eq(env.PLAYER_WAR_WEARINESS, { fra = 0, eng = 10 })
+	env, ok_run, err = battle("some_new_result", "crushing_defeat")
+	ok(ok_run, "raised: " .. tostring(err))
+	eq(env.PLAYER_WAR_WEARINESS, { fra = 10, eng = 20 })
+end)
+
+test("known battle results are unchanged", function()
+	local env = battle("close_victory", "valiant_defeat")
+	eq(env.PLAYER_WAR_WEARINESS, { fra = 7, eng = 14 })
+end)

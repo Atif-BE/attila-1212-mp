@@ -216,7 +216,7 @@ function BattleCompleted_WW(context)
 	
 	if attacker:is_null_interface() == false then		
 		--if attacker:is_human() then
-			local ww_value = battle_result_values[attacker_result];
+			local ww_value = battle_result_values[attacker_result] or 0; -- WW-2: unknown results change nothing
 			
 			Add_War_Weariness(attacker:name(), ww_value);
 			Update_War_Weariness(attacker);
@@ -225,7 +225,7 @@ function BattleCompleted_WW(context)
 	
 	if defender:is_null_interface() == false then		
 		--if defender:is_human() then
-			local ww_value = battle_result_values[defender_result];
+			local ww_value = battle_result_values[defender_result] or 0; -- WW-2: unknown results change nothing
 
 			Add_War_Weariness(defender:name(), ww_value);
 			Update_War_Weariness(defender);

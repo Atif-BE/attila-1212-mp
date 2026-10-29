@@ -828,6 +828,8 @@ end
 
 function Remove_Excommunication(context)
 	-- This faction has a new leader, so lets remove their excommunication!
+	-- PFAV-3: CharacterBecomesFactionLeader is read through context:character() only, like every other
+	-- 1212 handler of this event (context:faction() may not exist on it).
 
 	if FACTION_EXCOMMUNICATED[context:character():faction():name()] == true then
 		FACTION_EXCOMMUNICATED[context:character():faction():name()] = false;
@@ -841,7 +843,7 @@ function Remove_Excommunication(context)
 			end
 
 			cm:show_message_event(
-				context:faction():name(),
+				context:character():faction():name(),
 				"message_event_text_text_mk_event_pope_excommunication_lifted_title",
 				"message_event_text_text_mk_event_pope_excommunication_lifted_primary",
 				"message_event_text_text_mk_event_pope_excommunication_lifted_secondary",
@@ -854,13 +856,18 @@ function Remove_Excommunication(context)
 			for i = 0, faction_list:num_items() - 1 do
 				local current_faction = faction_list:item_at(i);
 
-				if current_faction:name() ~= context:faction():name() and current_faction:is_human() then
-					local rank = FACTIONS_DFN_LEVEL(context:faction():name());
+				if current_faction:name() ~= context:character():faction():name() and current_faction:is_human() then
+					-- PFAV-3: FACTIONS_DFN_LEVEL is a table (was called as a function, which always errored).
+					local faction_string = "factions_screen_name_"..context:character():faction():name();
+
+					if FACTIONS_DFN_LEVEL[context:character():faction():name()] and FACTIONS_DFN_LEVEL[context:character():faction():name()] > 1 then
+						faction_string = "campaign_localised_strings_string_"..context:character():faction():name().."_lvl"..tostring(FACTIONS_DFN_LEVEL[context:character():faction():name()]);
+					end
 
 					cm:show_message_event(
 						current_faction:name(),
 						"message_event_text_text_mk_event_pope_excommunication_lifted_other_title",
-						"campaign_localised_strings_string_"..context:faction():name().."_lvl"..tostring(rank),
+						faction_string,
 						"message_event_text_text_mk_event_pope_excommunication_lifted_other_secondary",
 						true, 
 						707
@@ -899,12 +906,17 @@ function Remove_Excommunication_Manual(faction_name)
 			local current_faction = faction_list:item_at(i);
 
 			if current_faction:name() ~= faction_name and current_faction:is_human() then
-				local rank = FACTIONS_DFN_LEVEL(faction_name);
+				-- PFAV-3: FACTIONS_DFN_LEVEL is a table (was called as a function, which always errored).
+				local faction_string = "factions_screen_name_"..faction_name;
+
+				if FACTIONS_DFN_LEVEL[faction_name] and FACTIONS_DFN_LEVEL[faction_name] > 1 then
+					faction_string = "campaign_localised_strings_string_"..faction_name.."_lvl"..tostring(FACTIONS_DFN_LEVEL[faction_name]);
+				end
 
 				cm:show_message_event(
 					current_faction:name(),
 					"message_event_text_text_mk_event_pope_excommunication_lifted_other_title",
-					"campaign_localised_strings_string_"..faction_name.."_lvl"..tostring(rank),
+					faction_string,
 					"message_event_text_text_mk_event_pope_excommunication_lifted_other_secondary",
 					true, 
 					707
