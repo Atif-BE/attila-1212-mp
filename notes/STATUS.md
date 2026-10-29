@@ -24,6 +24,8 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 |---|---|---|---|
 | — | — | None known. Every finding that ran in MP is fixed, accepted with a reason, or skipped by decision (save/reload, S1). What is left needs in-game evidence (open questions below) or belongs to the SP-only features. | — |
 
+**Not a desync, but MP-broken:** VICT-1 (`notes/victory_objectives.md`): 1212's start position lacks vanilla's `att_victory_mp_coop` / `att_victory_mp_versus` victory missions, so MP Objectives are empty. It is campaign data, not scripts; the fix options are open.
+
 ## Fixed
 
 Details, proof and the reasoning behind each confidence level are in the finding's status block in its note.
