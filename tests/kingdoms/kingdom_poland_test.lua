@@ -4,21 +4,19 @@
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
 
-local SCRIPTS = { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "kingdoms/list_regions.lua", "kingdoms/kingdom_poland.lua" }
+local SCRIPTS = { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "mechanics/decisions/mechanics_decisions.lua",
+	"kingdoms/list_regions.lua", "kingdoms/kingdom_poland.lua" }
 local POLISH_REGIONS = { "att_reg_gothiscandza_ascaucalis", "att_reg_gothiscandza_gothiscandza", "att_reg_hercynia_budorgis", "att_reg_transcarpathia_belz" }
 local DILEMMA = "mpfix_form_kingdom_poland"
 
 local function machine(opts)
 	opts = opts or {}
 	local poland = { name = "mk_fact_lesserpoland", human = opts.poland_human ~= false, regions = opts.poland_regions or POLISH_REGIONS }
-	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction, turn = opts.turn,
+	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction, turn = opts.turn, new_game = opts.new_game,
 		factions = { poland, { name = "mk_fact_hungary", human = true, regions = opts.hungary_regions }, { name = "mk_fact_ai", regions = opts.ai_regions } } })
 	local env = Scenario.load(m, SCRIPTS)
 	env.FACTIONS_DFN_LEVEL = {}
-	-- SP decisions API (mechanics_decisions.lua): recorded, not under test.
-	for _, name in ipairs({ "Register_Decision", "Add_Decision", "Enable_Decision", "Remove_Decision" }) do
-		env[name] = function(key) table.insert(m.log, { name, key }) end
-	end
+	env.highlight_component = function() end -- UI
 	env.Add_MK1212_Common_Listeners()
 	env.Add_MP_Choice_Listeners()
 	env.Add_Kingdom_Poland_Listeners()
@@ -41,10 +39,16 @@ end
 local function poland_log(m)
 	local out = {}
 	for _, e in ipairs(m.log) do
-		if e[1] == "trigger_dilemma" or e[1] == "set_faction_name_override" or e[1] == "show_message_event" or e[1] == "Enable_Decision" then
+		if e[1] == "trigger_dilemma" or e[1] == "set_faction_name_override" or e[1] == "show_message_event" then
 			table.insert(out, { e[1], e[2], e[3] })
 		end
 	end
+	return out
+end
+
+local function decisions(env)
+	local out = {}
+	for _, d in ipairs(env.AVAILABLE_DECISIONS) do table.insert(out, { d[1], d[2], d[3] }) end
 	return out
 end
 
@@ -156,9 +160,11 @@ test("MP: the Holy Roman Emperor is not asked (as in SP)", function()
 end)
 
 test("SP: unchanged, a human Lesser Poland gets the decision enabled and no dilemma", function()
-	local m, env = machine({ multiplayer = false })
+	local m, env = machine({ multiplayer = false, new_game = true, local_faction = "mk_fact_lesserpoland" })
+	eq(decisions(env), { { "form_kingdom_poland", "mk_fact_lesserpoland", false } })
 	turn_start(m, "mk_fact_lesserpoland")
-	eq(poland_log(m), { { "Enable_Decision", "form_kingdom_poland" } })
+	eq(poland_log(m), {})
+	eq(decisions(env), { { "form_kingdom_poland", "mk_fact_lesserpoland", true } })
 	eq(env.POLISH_KINGDOM_FACTION, "NIL")
 end)
 
@@ -194,4 +200,56 @@ test("MP: the answer re-checks that the regions are still held", function()
 	choose(m, "mk_fact_lesserpoland", 0)
 	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
 	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)
+
+test("MP panel: a human Lesser Poland holds the decision (same list on every machine), enabled when it is asked", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction })
+		local before = decisions(env)
+		turn_start(m, "mk_fact_lesserpoland")
+		m.save()
+		return before, decisions(env), m.saved.AVAILABLE_DECISIONS
+	end
+	local before1, after1, saved1 = run("mk_fact_lesserpoland")
+	local before2, after2, saved2 = run("mk_fact_hungary")
+	eq(before1, { { "form_kingdom_poland", "mk_fact_lesserpoland", false } })
+	eq(after1, { { "form_kingdom_poland", "mk_fact_lesserpoland", true } })
+	eq({ before2, after2, saved2 }, { before1, after1, saved1 })
+end)
+
+test("MP panel: the decision is removed when Poland forms, and is not added back on load", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	choose(m, "mk_fact_lesserpoland", 0)
+	eq(decisions(env), {})
+	m.save()
+	local m2, env2 = machine()
+	m2.saved = m.saved
+	m2.load()
+	env2.Add_Kingdom_Poland_Listeners()
+	eq(decisions(env2), {})
+end)
+
+test("MP panel: an MP save from before the panel gets the decision on load", function()
+	local m, env = machine()
+	m.saved = { AVAILABLE_DECISIONS = "", PRIORITY_DECISIONS = "", POLISH_KINGDOM_FACTION = "NIL" }
+	m.load()
+	env.Add_Kingdom_Poland_Listeners()
+	eq(decisions(env), { { "form_kingdom_poland", "mk_fact_lesserpoland", false } })
+end)
+
+test("MP panel: no decision for an AI Lesser Poland", function()
+	local m, env = machine({ poland_human = false, poland_regions = {}, ai_regions = POLISH_REGIONS })
+	eq(decisions(env), {})
+end)
+
+test("MP panel: the human's decision is removed when an AI faction forms Poland instead", function()
+	local m, env = machine({ poland_regions = { POLISH_REGIONS[1] }, ai_regions = { POLISH_REGIONS[2], POLISH_REGIONS[3], POLISH_REGIONS[4] } })
+	eq(decisions(env), { { "form_kingdom_poland", "mk_fact_lesserpoland", false } })
+	env.Has_Required_Regions = function(faction_name) return faction_name == "mk_fact_ai" end
+	env.FACTION_TURN = "mk_fact_ai"
+	local ai = faction(m, "mk_fact_ai")
+	m.fire("SettlementOccupied", { faction = function() return ai end })
+	eq(env.POLISH_KINGDOM_FACTION, "mk_fact_ai")
+	eq(decisions(env), {})
 end)

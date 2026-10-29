@@ -59,6 +59,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | ENG-1 / FRA-2 | story/story_england.lua | France's survive mission is decided only by France's script (who holds Rouen); England's no longer forces success (user decision) | HIGH | not yet |
 | COM-2 / POPE-2 / MONG-4 / TIM-3 | common, pope, mongols, timurids | In MP, the old-age check, Pope succession and the Mongol/Timurid precursor incidents run once per round (`MP_Once_Per_Round`), not once per human | HIGH | not yet |
 | KPOL-2 | kingdoms/kingdom_poland.lua | First MP decision (blocker 1, phase 3): a human Lesser Poland is asked through a synced dilemma ("Proclaim the Kingdom!" / "Not yet.", asked again each turn) instead of auto-forming. AI and SP unchanged. | MEDIUM (Q6; new DB rows unseen in game) | not yet |
+| DEC-1 / DEC-UI-1..3 | mechanics/decisions, mechanics/main.lua | Decisions panel on in MP, view only: each player sees their own faction's decisions (per-faction lists), Accept runs nothing and says "You will be asked at the start of your turn." SP unchanged. | MEDIUM (UI never run in MP before) | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is fixed separately in the same way.
@@ -117,7 +118,8 @@ These come up again and again. Each needs one shared solution before any script 
 | Pope: crusades, UI, college | SP-only / not required | HIGH | Local faction, `pairs()` RNG order, real-time Jerusalem transfer |
 | HRE (8 files) | SP-only | HIGH | UI votes and reforms, local elector, timers |
 | Population (3 files) | SP-only | HIGH | UI-side manpower changes, recruitment mirror, mid-campaign enable crash |
-| Annex / Buffer / Region Trading / Decisions | SP-only | HIGH | Blocker 1 |
+| Annex / Buffer / Region Trading | SP-only | HIGH | Blocker 1 |
+| Decisions | MP: panel view only (DEC-UI-3); Poland decision done (KPOL-2), the others still SP-only | HIGH | Blocker 1, phase 3 |
 | `lua_scripts` (dev, util, ancillaries, frontend) | Library / frontend | MEDIUM | Local file and registry reads. Frontend `svr` flags carry into the campaign. |
 
 ## Bugs that are the same on every machine (not desyncs, but noted)
@@ -176,4 +178,5 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | EH-1 | No visible change expected. Any `SCRIPT ERROR: event_handler: listener [...]` line (script log, or 1212's dev log with logging on) names a 1212 bug worth a finding | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | KPOL-2 | Co-op with one player as Lesser Poland. Once it holds Gdansk, Poznan, Wroclaw and Krakow, at its turn start the "Form the Kingdom of Poland" dilemma appears with readable text (check the blank line in the description renders). "Not yet." asks again next turn; "Proclaim the Kingdom!" renames it on both PCs, with the same `C set_faction_name_override` line in both tracer logs. | 2 |
+| DEC-UI-3 | In MP, open the Decisions panel as each player. Lesser Poland's player sees "Form the Kingdom of Poland" with its conditions tooltip and map; the other player sees an empty panel. Hovering Accept shows "You will be asked at the start of your turn."; clicking it changes nothing. No `SERR` lines. | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |
