@@ -102,7 +102,7 @@ For every change:
 
 Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack, so it must load above it.
 
-**Every MP player must have applied the 1212 slots patch before joining.** Do this by accepting the slots disclaimer from the settlement panel in an SP campaign, or by running `MK1212_10slots.exe` by hand. The main-menu disclaimer is not loaded (`frontend_scripted.lua:78` is commented out). The patch changes the game's hard-coded building-slot limits, so every machine must be in the same state. Whether the patch persists across game launches or only affects the running process is UNVERIFIED. If it is per-process, apply it in the same session before hosting/joining. In MP campaigns the in-campaign slots button is disabled (SLOT-1), because patching mid-session would only affect one machine.
+**Every MP player must be in the same slots-patch state.** The simplest choice, and the one this project's sessions use, is that nobody applies it. The patch (`MK1212_10slots.exe`, run from the slots disclaimer in an SP campaign's settlement panel; the main-menu disclaimer is not loaded) raises the game's hard-coded building-slot limits on that PC only. If one player has it and another doesn't, settlements with 6+ slots diverge. In MP campaigns the in-campaign slots button is disabled (SLOT-1). The tracer header logs `slots_patch` per machine, so a mismatch shows up in the logs. Whether the patch persists across game launches is UNVERIFIED.
 
 ## Testing in game
 

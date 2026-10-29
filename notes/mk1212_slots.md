@@ -11,7 +11,7 @@
   - `:217-219` makes `ModifyHardcodedLimits` a no-op even if it is called directly.
 
   This closes the in-campaign patch route.
-- **Rule (decided 2026-10-29):** every MP player must have applied the slots patch before joining, either through the SP settlement-panel disclaimer or by running `MK1212_10slots.exe` by hand. The main-menu route (`lua_scripts/frontend_disclaimer.lua`) is not loaded (`frontend_scripted.lua:78`). Whether the patch persists across launches is UNVERIFIED. See `CLAUDE.md` > Load order.
+- **Rule (decided 2026-10-29, revised the same day):** all MP players must be in the same patch state. The sessions here use *nobody patched*, which needs no setup. The ways to patch are the SP settlement-panel disclaimer or running `MK1212_10slots.exe` by hand. The main-menu route (`lua_scripts/frontend_disclaimer.lua`) is not loaded (`frontend_scripted.lua:78`). Whether the patch persists across launches is UNVERIFIED. The tracer header logs `slots_patch` per machine, so a mismatch is visible. See `CLAUDE.md` > Load order.
 - **Proof:** `tests/slots_test.lua`:
   - MP: no click handler; a click and a direct call never write or run the exe (checked through the sandboxed `io`/`os` log);
   - SP: the button still patches.

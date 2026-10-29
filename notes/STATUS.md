@@ -40,7 +40,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | LUCK-1 | luckynations/lucky_nations.lua | Forced off in MP, both for a new game and a loaded save | HIGH | not yet |
 | IRON-1..3 | ironman/ironman.lua | Forced off in MP. This also removes the local-faction `end_turn` and the local save name. | HIGH | not yet |
 | CHAL-1 | challenges/main.lua | All challenges forced off in MP | HIGH | not yet |
-| SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: every player applies the slots patch before joining (SP settlement-panel disclaimer, or run the exe). | MEDIUM (depends on the player rule) | not yet |
+| SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
 
@@ -76,7 +76,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Area | MP state today | Worst | Notes |
 |---|---|---|---|
 | Boot (`scripting`, `mk1212_start`) | Active | MEDIUM | Initializers run with no `pcall`. `boot_req` hides failed loads. A per-machine `cm:shutdown()` check. |
-| Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the player patch rule. Change Capital: external exe edits the save. |
+| Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the same-patch-state rule. Change Capital: external exe edits the save. |
 | common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | CRITICAL (VAS) | See VAS, COM-2..8, LOC, GUI. |
 | Occupation decisions | SP-only | HIGH | UI pick + local faction + timer |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
@@ -130,4 +130,4 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | Q1–Q3, Q6, Q7 | Log timer turn/state, `difficulty_level()`, message events, a client dilemma choice, and `BattleCompleted` timing on host and client | 2 |
 | MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
-| SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and building slots 6+ match for both players (both applied the patch). Also check whether the patch survives a game restart. | 2 |
+| SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |
