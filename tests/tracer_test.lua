@@ -530,25 +530,24 @@ test("after a test note, lines reach the file at once for the rest of that round
 	ok(not (trace_text(written) or ""):find("next_round", 1, true), "lines in the next round were not buffered again")
 end)
 
-test("hide_character calls are logged", function()
+test("hide_character and force_make_vassal calls are logged", function()
 	local m, env, written = machine()
 	m.cm:hide_character("character_cqi:5", true)
+	m.cm:force_make_vassal("mk_fact_latinempire", "mk_fact_vassal")
 	fire_turn(m, "mk_fact_vassal")
-	local found = false
-	for _, f in ipairs(lines_of(trace_text(written), "C")) do
-		if f[4] == "hide_character" then found = true end
-	end
-	ok(found, "hide_character not traced")
+	local found = {}
+	for _, f in ipairs(lines_of(trace_text(written), "C")) do found[f[4]] = true end
+	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 7", function()
+test("the header reports tracer version 8", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "7")
+	eq(version, "8")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -561,4 +560,19 @@ test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeE
 		if f[4] == "DillemaOrIncidentStarted" or f[4] == "DilemmaChoiceMadeEvent" then kinds[f[4]] = f[3] end
 	end
 	eq(kinds, { DillemaOrIncidentStarted = "L", DilemmaChoiceMadeEvent = "E" })
+end)
+
+-- Session 2026-10-30: 1212's own FactionUnvassalized (cm:trigger_event) has a context whose character()
+-- returns nil. The whole E line was lost to an ERR; the other fields must still be logged.
+test("an event whose context accessor returns nil is still logged with its other fields", function()
+	local m, env, written = machine()
+	local f = m.cm:model():world():faction_by_key("mk_fact_vassal")
+	m.fire("FactionUnvassalized", { faction = function() return f end, character = function() return nil end })
+	fire_turn(m, "mk_fact_vassal")
+	local seen, errs = nil, 0
+	for _, l in ipairs(lines_of((trace_text(written)))) do
+		if l[3] == "E" and l[4] == "FactionUnvassalized" then seen = l[5] end
+		if l[3] == "ERR" then errs = errs + 1 end
+	end
+	eq({ seen, errs }, { "faction=mk_fact_vassal", 0 })
 end)

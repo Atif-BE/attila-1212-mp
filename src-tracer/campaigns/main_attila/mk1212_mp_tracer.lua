@@ -38,7 +38,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "7";
+local TRACER_VERSION = "8";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -204,7 +204,12 @@ end
 local function try_field(context, method, read)
 	local ok, fn = pcall(function() return context[method] end);
 	if not ok or type(fn) ~= "function" then return nil end
-	local ok2, value = pcall(function() return read(fn(context)) end);
+	-- Script-triggered events (cm:trigger_event) can return nil from an accessor: skip that field only.
+	local ok2, value = pcall(function()
+		local object = fn(context);
+		if object == nil then return nil end
+		return read(object);
+	end);
 	if not ok2 then error(method .. ": " .. tostring(value), 0) end
 	return value;
 end
@@ -358,7 +363,7 @@ local STATE_COMMANDS = {
 	"treasury_mod", "transfer_region_to_faction", "kill_character", "force_add_trait", "force_remove_trait",
 	"force_add_ancillary", "set_character_immortality", "spawn_character_into_family_tree", "create_force",
 	"set_faction_name_override", "end_turn", "disable_saving_game", "trigger_event", "attack",
-	"add_time_trigger", "save_value", "show_message_event", "hide_character",
+	"add_time_trigger", "save_value", "show_message_event", "hide_character", "force_make_vassal",
 };
 
 local wrapped = {};

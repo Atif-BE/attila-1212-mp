@@ -12,7 +12,7 @@
   - SP keeps the original rates (0.5 / 1 / 1.5 / 2 / 2).
 - **Confidence reason:** the difficulty no longer reaches state in MP, whatever the answer to Q2.
 - **MP gameplay difference:** war weariness always builds at the Normal rate in MP.
-- **In-game:** not yet tested
+- **In-game:** MP session 2026-10-30 (2 PCs, co-op, host Lesser Poland, tracer v7): the players' difficulties differed (0 and 1, so Q2 is answered: per player), and turns 5-10 stayed identical. Neither human was at war, so the weariness rate itself was not exercised.
 - Where: `original/campaigns/main_attila/mechanics/mechanics_war_weariness.lua:67-79` (`TURN_AT_WAR` multiplied by a modifier chosen from `cm:model():difficulty_level()`), used at `:119`.
 - What: `TURN_AT_WAR` is a Lua global computed once per session from difficulty. It then drives `Add_War_Weariness` → bundle level each turn.
 - Why it could desync: if `difficulty_level()` returns the *local* player's difficulty in an MP campaign where players picked different difficulties, the host gets 1.5/turn and the client 1.0/turn → different `att_bundle_war_weariness_N` applied to the same faction. If MP campaigns have one shared difficulty, this is safe. To confirm, check whether the Attila MP lobby allows per-player difficulty, or log `difficulty_level()` on host and client.

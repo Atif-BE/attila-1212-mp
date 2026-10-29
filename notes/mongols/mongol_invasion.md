@@ -14,7 +14,7 @@
   Reverting to `original/` fails the test.
 - **SP change (accepted):** each spawn now takes at least 8 `random_percent` draws from the model RNG (about 9-11 on average, more on rejection), where `math.random` took none. This shifts later synced rolls in SP. The coordinate distribution (uniform, inclusive) is unchanged.
 - **Confidence reason:** the only local input (`math.random`) is removed and the test varies exactly that input. Spawns also run from `BattleCompleted` (`MongolArmyChecks`), which is assumed to fire in step on every machine (Q7). If Q7 turned out false, those draws would become R2.
-- **In-game:** not yet tested.
+- **In-game:** MP session 2026-10-30 (2 PCs, co-op, host Lesser Poland, tracer v7): the invasion (moved to turn 8 by the test-trigger pack) spawned 5 Golden Horde armies plus the Ilkhanate's with identical `create_force` lines (units and tiles) on both PCs. The battle-triggered spawns (Q7) are not seen yet.
 - Where: `original/campaigns/main_attila/mongols/mongol_invasion.lua:338-339` in `SpawnMongolArmyInZone`, feeding `cm:create_force` at `:341-352` (x, y and the army id string `faction..x..y..turn`).
 - What: every invasion army (10 at turn 15, `:206-222`) and every top-up army from `MongolArmyChecks` (`:372-373`, `:397-398`) is placed at a random tile in the spawn zone. Top-ups run on each AI Jochi/Tolui turn before 15 (`:154-156`, `:196-198`) and after their battles (`:279-299`).
 - Why it desyncs / breaks MP: host spawns an army at (897, 470), client at (899, 481), so the armies are in different positions and the model desyncs immediately. The id strings also differ per machine.
