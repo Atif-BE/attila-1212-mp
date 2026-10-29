@@ -135,6 +135,10 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
 
 In-game sessions run whenever convenient, alongside this list, and work through the queue below.
 
+## TODO (not now)
+
+- **Test-trigger pack** (requested 2026-10-29, not urgent). A test-only pack, never given to players, like the tracer. On turn 1 of a throwaway campaign it forces the rare situations directly, so one ended turn answers the engine questions that would otherwise need hundreds of turns. Examples: lift an excommunication through both paths, hand London to the rebels via `Transfer_Region_To_Faction`, run the Mecca raze path, complete England's Normandy mission, a France peace choice. The tracer logs the results.
+
 ## Queue for the next in-game session
 
 Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. Each item is cleared by recording its result on the finding's **In-game** line.
