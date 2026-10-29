@@ -25,6 +25,7 @@
 - Fix direction: keep faction scripts UI-only; put gameplay logic in shared area scripts.
 
 ### BOOT-3 MEDIUM — `boot_req` swallows require failures, so the loaded area set can differ per machine
+- **Status:** MITIGATED (2026-10-29) by the START-1 fix (`notes/mk1212_start.md`). A failed area's nil initializer is now reported and skipped, so the other areas still start on that machine. The failed area itself still differs, because its cause is a pack mismatch. `boot_req` is unchanged.
 - Where: `scripting.lua:104-114` (`pcall(require, path)`), used for every area at `:118-140`
 - What: a failing require is logged (`dev.log`, local file) and `script_error`'d, but boot continues without that area.
 - Why it breaks MP: if one machine fails to load an area (different pack version, a local file problem in `dev.lua`'s config read, etc.), its `*_Initializer` global is nil. `start_game_all_factions()` then errors at that call on that machine only (mk1212_start.lua:62-73), and every later initializer is skipped there too. Listener sets diverge with no visible failure. Packs should match in MP, so this is fragile rather than a live bug.

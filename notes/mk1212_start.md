@@ -4,7 +4,17 @@
 
 ## Findings
 
-### START-1 MEDIUM — Initializers run in a sequence with no protection, so one error on one machine skips everything after it
+### START-1 MEDIUM (E1) — Initializers run in a sequence with no protection, so one error on one machine skips everything after it
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `start_game_all_factions` (`src/campaigns/main_attila/mk1212_start.lua`) runs each initializer through a local `Run_Initializer`. An initializer that errors, or one that is nil because its area's file failed to load (`boot_req` in scripting.lua), is reported through `script_error` with its name, and the later initializers still run. The order is unchanged. This applies in SP and MP, in line with the user's EH-1 decision (errors should not take down unrelated features).
+- **Proof:** `tests/mk1212_start_test.lua`:
+  - an erroring initializer no longer stops the later ones;
+  - a missing (failed-to-load) area is skipped and reported, and the rest still start;
+  - with no errors the order is the original one, with Change Capital SP-only and last.
+
+  Against `original/`, the error escapes and everything after it is skipped.
+- **What it does not do:** an area that failed to load on one machine is still missing on that machine, so that area alone can differ. The cause is mismatched packs, which the load-order rule in CLAUDE.md covers. The tracer `MOD` lines show it.
+- **In-game:** not yet tested
 - Where: `original/campaigns/main_attila/mk1212_start.lua:54-73`
 - What: `start_general_ability_trait_system`, `Add_Stopgap_Listeners`, `Add_MK1212_Discord_Listeners`, `Add_MK1212_Slots_Listeners`, then `Common_Initializer` … `Timurid_Initializer` are plain calls in one function.
 - Why it breaks MP: a runtime error in any of them aborts the rest on that machine. Several early ones are UI-heavy: Discord (`CreateDiscordPrompt` → `root:CreateComponent`), Slots (`CreateDisclaimerPrompt`), and Common → Global UI / Unit Information panels. UI construction is the most likely thing to differ between machines (UI layout state, missing component → nil `UIComponent`). If it fails on one client, that client never registers Common/Mechanics/Story/... listeners, while the host does. Whether a UI failure can actually differ per machine is UNVERIFIED, but the ordering means a UI-only failure can take down gameplay listeners.

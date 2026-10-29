@@ -48,9 +48,10 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | DIFF-1 | common/mk1212_common.lua | Story rebel armies (`CreateCivilWarArmy`) use the Normal composition in MP | HIGH | not yet |
 | BOOT-1 | scripting.lua | MP decides the script shutdown from the human factions (shared), not each machine's own faction | HIGH | not yet |
 | GF-1 | byzantium/byzantium_greek_fire.lua | Explosion damage from `cm:random_number` instead of `math.random` (latent: unreachable today) | HIGH | n/a (unreachable) |
+| START-1 / BOOT-3 | mk1212_start.lua | Each area initializer runs protected: an error or a failed-to-load area is reported, and the other areas still start (SP and MP) | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
-**EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is a separate path and still open.
+**EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is fixed separately in the same way.
 
 ## Open questions to settle in game
 
