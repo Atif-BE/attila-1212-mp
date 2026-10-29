@@ -176,6 +176,22 @@ function Scenario.load(mock, paths, opts)
 	return env
 end
 
+-- Files outside campaigns/main_attila/ (e.g. "script/_lib/lib_event_handler.lua"), by pack path.
+function Scenario.resolve_pack_path(pack_path)
+	for _, root in ipairs({ "src/", "src-tracer/" }) do
+		if Scenario.exists(root .. pack_path) then return root .. pack_path end
+	end
+	return "original/" .. pack_path
+end
+
+function Scenario.run_pack_file(env, pack_path)
+	local path = Scenario.resolve_pack_path(pack_path)
+	local chunk, err = loadfile(path)
+	if not chunk then error("scenario: cannot load " .. path .. ": " .. tostring(err), 2) end
+	setfenv(chunk, env)
+	chunk()
+end
+
 function Scenario.run(env, rel)
 	local path = Scenario.resolve(rel)
 	local chunk, err = loadfile(path)

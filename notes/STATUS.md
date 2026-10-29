@@ -44,10 +44,11 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | COM-6 | common/mk1212_common.lua | The governor's temporary immortality around `Transfer_Region_To_Faction` was never removed (the original called a function Attila doesn't have). It is now removed with Attila's real lookup: in MP at the next faction turn start/end, in SP by the 0.1 s callback. The pending set is saved. **SP gameplay change, decided.** | HIGH | not yet |
 | COM-5 | common/mk1212_common.lua | `REGION_TO_TRANSFER` is saved. Single slot kept as 1212 plays (decided). | HIGH | not yet |
 | WW-1 | mechanics/mechanics_war_weariness.lua | MP uses the Normal war weariness rate regardless of difficulty (user decision) | HIGH | not yet |
+| EH-1 | script/_lib/lib_event_handler.lua | Every listener and condition runs protected; an error is reported and the later listeners still run. SP and MP (user decision). | HIGH | not yet |
 | DIFF-1 | common/mk1212_common.lua | Story rebel armies (`CreateCivilWarArmy`) use the Normal composition in MP | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
-**EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
+**EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is a separate path and still open.
 
 ## Open questions to settle in game
 
@@ -140,5 +141,6 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | PFAV-2 | A human Catholic releases or slaughters captives after battles against Catholics: the favour change shows identically on both machines, once per battle | 2 |
 | COM-6 / COM-5 | England's Magna Carta refusal (or France's survive-invasion success) hands London to the rebels: both tracer logs show the same `set_character_immortality` false at the same turn boundary | 2 |
 | COM-6 (SP) | In SP, after a story handover of London, no script error in the log and the governor's immortality is removed (tracer `C set_character_immortality ... false` about 0.1 s later) | 1 |
+| EH-1 | No visible change expected. Any `SCRIPT ERROR: event_handler: listener [...]` line (script log, or 1212's dev log with logging on) names a 1212 bug worth a finding | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |
