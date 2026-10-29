@@ -121,6 +121,10 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
 - HRE: calls to undefined functions (`elections:550`, `reforms` `grant_faction_handover`).
 - Story: nil `faction_list`/`england` (France), undefined `mission_name` (England).
 
+## Save/reload findings (S1): skipped by decision (2026-10-29)
+
+These sessions resume a dropped campaign by creating a new lobby and loading the save, so every machine starts again from the same save. A value that is missing from the save therefore cannot make machines disagree. The remaining S1 findings are ordinary reload bugs, the same in SP and MP: a reloaded game behaves a little differently from one that kept running. The user chose to skip them: COM-4 (sacked settlements saved empty), PFAV-5 (`AT_WAR_WITH_POPE` rebuilt), PFAV-6/POPE-3 (listeners registered twice on revival), RECQ-1 (Reconquista trackers), BYZR-1, MONG-3, MECCA-2, COM-8, WW-3, NICK-3. This rests on the assumption (UNVERIFIED) that a resumed MP campaign gives every machine the same save data.
+
 ## Suggested order of work
 
 1. **Done (2026-10-29): cheap, high-value MP fixes.** See the Fixed table.
