@@ -9,6 +9,8 @@
 -- Diplomacy: factions[i].allies / .wars list faction keys (symmetric). m.set_allied(a, b, bool) and
 -- m.set_war(a, b, bool) change them mid-scenario.
 --
+-- Battles: m.pending_battle = <table> is what cm:model():pending_battle() returns (tests build it).
+--
 -- cm:trigger_event is only logged; unlike vanilla it does not dispatch to script listeners.
 --
 -- Timers (T1): cm:add_time_trigger is logged and queued. Nothing fires on its own; a test calls
@@ -129,6 +131,7 @@ function Mock.new(opts)
 			is_null_interface = function() return false end,
 			name = function() return f.name end,
 			is_human = function() return f.human == true end,
+			state_religion = function() return f.religion or "att_rel_pag_pagan" end,
 			treasury = function() return f.treasury or 0 end,
 			region_list = function() return list_of(own_regions, "region_list") end,
 			military_force_list = function() return list_of(forces, "military_force_list") end,
@@ -166,6 +169,9 @@ function Mock.new(opts)
 		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end
+	function model:pending_battle()
+		return m.pending_battle or error("mock model: no pending battle set (m.pending_battle)", 2)
+	end
 	function model:difficulty_level() return opts.difficulty or 0 end
 	strict("model", model)
 

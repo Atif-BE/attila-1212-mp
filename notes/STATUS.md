@@ -22,7 +22,6 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| PFAV-2 | mechanics/pope/mechanics_pope_favour.lua:529 | A real-time `TimeTrigger` gates a post-battle favour change. | Depends on Q1 |
 | PFAV-x | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication always raises a Lua error (`FACTIONS_DFN_LEVEL(...)` is called as a function). It is the same on every machine, but it drops later listeners (see EH-1). | Code |
 | WW-1 | mechanics/mechanics_war_weariness.lua:67-79 | `TURN_AT_WAR` is scaled by `difficulty_level()`. If that returns each player's own difficulty in MP, different bundles are applied on each machine. | Unverified (Q2) |
 | MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua:213 | Razing Mecca hits an undefined global and raises an error after some bundles have already been applied. Deterministic, but see EH-1. | Code |
@@ -42,6 +41,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | VAS-1 | common/mk1212_vassal_tracking.lua | In MP, vassal events are queued in model order and resolved at the next faction turn start/end, with no timers. The queue is saved. SP unchanged. | HIGH | not yet |
 | VAS-2 | common/mk1212_vassal_tracking.lua | Missing vassal list after a load is created before use. Also fixes the SP error after a reload. | HIGH | not yet |
 | VAS-4 | common/mk1212_vassal_tracking.lua | `Get_Vassal_Overlord` uses sorted keys, not `pairs` order | HIGH | not yet |
+| PFAV-2 | mechanics/pope/mechanics_pope_favour.lua | In MP the post-battle debounce is cleared at the next `PendingBattle`, not by a 1 s timer | HIGH (Q7) | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
@@ -52,7 +52,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 
 | # | Question | Why it matters | Cheapest test |
 |---|---|---|---|
-| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | PFAV-2, `Transfer_Region_To_Faction` (common:556, used by the England/France stories), and the HRE Frankfurt transfer. | Log the turn and the model state at each trigger on host and client. |
+| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | `Transfer_Region_To_Faction` (common:556, used by the England/France stories), and the HRE Frankfurt transfer. | Log the turn and the model state at each trigger on host and client. |
 | Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 | Log it on host and client with different difficulty settings. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
@@ -60,7 +60,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | Q6 | Does a human's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine with the same choice index? | Decides whether dilemmas can carry player choices (blocker 1) | Custom dilemma for the client's faction at turn start; log on both machines. |
 | Q8 | Does a mod pack that only one MP player has (e.g. the optional tracer pack) trip a lobby or data-checksum check? | Moot for our sessions: both players always run the tracer (decided 2026-10-29). Only matters if someone else ever runs it alone. | — |
 | Q9 | When `FactionBecomesLiberationVassal` fires, is the liberated faction already allied with the liberator (liberation), or is the alliance only set afterwards? | Why 1212 waits 0.1 s before checking. If it is already set, VAS-1 could resolve at the event itself instead of at turn end, which keeps MP timing closer to SP. | Tracer v4 `A liberation` lines log `allied_with` at the event and at the next `FactionTurnEnd`. Liberate one faction and liberate-as-vassal another, then read those lines. Note which was which: the line itself only shows `allied=`, so if vassals also count as allied the two cases look alike. |
-| Q7 | Do `PendingBattle` / `BattleCompleted` fire on every machine at the same model point, including autoresolve and battles fought by one player? | Spawns and RNG draws in Mongol/Timurid army checks (MONG-1, TIM-1), Pope post-battle favour, Lucky Nations battle hooks | Log the turn and the model RNG draw count in a `BattleCompleted` listener on host and client, for a battle the client fights. |
+| Q7 | Do `PendingBattle` / `BattleCompleted` fire on every machine at the same model point, including autoresolve and battles fought by one player? Is the order always `PendingBattle` → `CharacterCompletedBattle` → `CharacterPostBattle*` (PFAV-2)? | Spawns and RNG draws in Mongol/Timurid army checks (MONG-1, TIM-1), Pope post-battle favour, Lucky Nations battle hooks | Log the turn and the model RNG draw count in a `BattleCompleted` listener on host and client, for a battle the client fights. |
 
 ## Shared blockers for enabling the disabled scripts
 
@@ -95,7 +95,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Mechanics: War Weariness | Active | MEDIUM→CRITICAL? | Q2 |
 | Mechanics: Dynamic Faction Names | Partial | HIGH (if Decisions enabled) | HRE members can become empires in MP (empty `mkHRE`) |
 | Islam (Mecca active, Hajj not required) | Active | MEDIUM / HIGH | Mecca errors. Hajj is hard-coded to P1/P2. |
-| Pope: favour, succession | Active | CRITICAL (PFAV-2, depends on Q1) | The excommunication-lift error. Double registration on revival. |
+| Pope: favour, succession | Active | MEDIUM (PFAV-2 fixed) | The excommunication-lift error. Double registration on revival. |
 | Pope: crusades, UI, college | SP-only / not required | HIGH | Local faction, `pairs()` RNG order, real-time Jerusalem transfer |
 | HRE (8 files) | SP-only | HIGH | UI votes and reforms, local elector, timers |
 | Population (3 files) | SP-only | HIGH | UI-side manpower changes, recruitment mirror, mid-campaign enable crash |
@@ -118,7 +118,7 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
    - SLOT-1: block in MP.
 
    Each one is test-first with a determinism test.
-2. **Remove the real-time timer state changes** (T1: VAS-1 done, then PFAV-2, `Transfer_Region_To_Faction`), on the safe assumption for Q1.
+2. **Remove the real-time timer state changes** (T1: VAS-1 and PFAV-2 done, then `Transfer_Region_To_Faction`), on the safe assumption for Q1.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
 4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI.
 
@@ -134,5 +134,6 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
 | Q9 | Liberate one faction and liberate-as-vassal another (tracer v4 or later). Read the `A liberation` lines: `allied=` at `at=event` vs `at=turn_end`. | 1 |
+| PFAV-2 | A human Catholic releases or slaughters captives after battles against Catholics: the favour change shows identically on both machines, once per battle | 2 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |
