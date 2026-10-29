@@ -1,6 +1,6 @@
 # Blocker 1: a synced path from player choice to game state
 
-Status (2026-10-29): Phase 0 test pack built (SP dry run passed; the two-PC check is pending). Phase 1 tooling done. Next: Phase 2 (Lua `mp_choice` library).
+Status (2026-10-29): Phase 0 test pack built (SP dry run passed; the two-PC check is pending). Phase 1 tooling done. Phase 2 library done (`common/mk1212_mp_choice.lua`, `notes/common/mk1212_mp_choice.md`). Next: Phase 3, Decisions.
 
 **Features wanted back in MP (user, 2026-10-29):** Decisions, Annex Vassals, Crusades (join), Population, HRE. Buffer States, Region Trading, Occupation gifting and Change Capital stay SP-only.
 
@@ -23,6 +23,13 @@ Annex Vassals, Buffer States, Region Trading, Decisions, Occupation gifting, Pop
 A dilemma needs DB records in a pack: `dilemmas`, `cdir_events_dilemma_choice_details`, `cdir_events_dilemma_option_junctions`, `cdir_events_dilemma_payloads`, plus `.loc` text. 1212 adds its own as `mkscript_*` table fragments in `1-1212scripts.pack`, and our pack can add `mpfix_*` fragments the same way. RPFM's Attila schema is installed (`%APPDATA%/FrodoWazEre/rpfm/config/schemas/schema_att.ron`), so `packtool.py` can be taught to write DB tables and `.loc` files from text sources in the repo.
 
 Dilemma text is static: it comes from `.loc` files, so it cannot say "Annex Croatia?" at run time. Where the target varies, we generate one dilemma per possible target at build time (e.g. one per faction, named from 1212's own faction names).
+
+## Decisions in MP: decided UX (user, 2026-10-29)
+
+The user confirmed that MP shows a Decisions button but the panel is empty: `CreateDecisionsPanel()` runs from `Add_Decisions_UI_Listeners()`, which only the SP branch of `Mechanic_Initializer` calls, and `Register_Decision` is SP-only everywhere.
+- **Panel:** exactly as in SP for viewing (decisions, conditions, maps). In MP the Accept button does not act. It shows "You will be asked at the start of your turn". A panel click cannot reach the other PC.
+- **Taking a decision:** when a decision is available to a human, it is offered at that faction's turn start as a dilemma ("Do it now" / "Not yet") through `MP_Choice_Offer`. "Not yet" means it is offered again at the next turn start while still available.
+- **Includes** "Ask the Pope for money" (favour 8+), which MP lacks today. Formations, rank-ups and the Byzantine/Roman restorations, automatic in MP today, become choices for humans. AI factions keep the automatic path.
 
 ## 1212 already uses this pattern in MP
 
@@ -64,7 +71,7 @@ So 1212 already relies on Q6 in MP, and our plan reuses its own pattern. Playing
    - `cdir_events_dilemma_option_junctions_tables` (v2): `CND_CAMPAIGN main_attila`, `VAR_CHANCE 100`, `GEN_TARGET_NONE` (unique `id`s).
    - `cdir_events_dilemma_payloads_tables` (v2): one payload per choice. Script-handled choices can use `TEXT_DISPLAY` / `att_payload_resolution_dummy DURATION[1];GLOBAL` and do the real work in `DilemmaChoiceMadeEvent`.
    - `.loc` keys: `dilemmas_localised_title_<key>`, `dilemmas_localised_description_<key>`, `cdir_events_dilemma_choice_details_localised_choice_label_<key><CHOICE>`, `..._localised_choice_title_<key><CHOICE>`.
-2. **Lua library.** A small `mp_choice` module:
+2. **Lua library. Done 2026-10-29:** `src/campaigns/main_attila/common/mk1212_mp_choice.lua`, see its note. Original plan:
    - offer a dilemma to a faction from a model event;
    - remember the pending offer with its explicit keys (saved);
    - dispatch the `DilemmaChoiceMadeEvent` to a handler;
