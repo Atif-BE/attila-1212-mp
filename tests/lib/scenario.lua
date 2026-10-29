@@ -23,9 +23,9 @@ function Scenario.exists(path)
 	return false
 end
 
--- Fixes pack (src/) wins, then the optional tracer pack (src-tracer/), then the 1212 baseline.
+-- Fixes pack (src/) wins, then the optional test packs (src-tracer/, src-testtrigger/), then the 1212 baseline.
 function Scenario.resolve(rel)
-	for _, root in ipairs({ "src/", "src-tracer/" }) do
+	for _, root in ipairs({ "src/", "src-tracer/", "src-testtrigger/" }) do
 		if Scenario.exists(root .. CAMPAIGN .. rel) then return root .. CAMPAIGN .. rel end
 	end
 	return "original/" .. CAMPAIGN .. rel
@@ -182,7 +182,7 @@ end
 
 -- Files outside campaigns/main_attila/ (e.g. "script/_lib/lib_event_handler.lua"), by pack path.
 function Scenario.resolve_pack_path(pack_path)
-	for _, root in ipairs({ "src/", "src-tracer/" }) do
+	for _, root in ipairs({ "src/", "src-tracer/", "src-testtrigger/" }) do
 		if Scenario.exists(root .. pack_path) then return root .. pack_path end
 	end
 	return "original/" .. pack_path

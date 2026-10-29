@@ -49,6 +49,13 @@ if not tracer_ok and not string.find(tostring(tracer_err), "not found", 1, true)
 	dev.log("MP TRACER: failed to load: "..tostring(tracer_err))
 end
 
+-- MP fixes submod: start the optional test-trigger pack if installed (test campaigns only). Unlike
+-- the tracer it changes the game, so in MP every player must have it, or none.
+local testtrigger_ok, testtrigger_err = pcall(require, "mk1212_mp_testtrigger");
+if not testtrigger_ok and not string.find(tostring(testtrigger_err), "not found", 1, true) and dev and dev.log then
+	dev.log("MP TESTTRIGGER: failed to load: "..tostring(testtrigger_err))
+end
+
 -- require a file in the factions subfolder that matches the name of our local faction
 cm:register_ui_created_callback(
 	function()

@@ -8,6 +8,7 @@ Nothing about 1212 itself changes. Its packs are never edited, and `original/` i
 
 1. **Fixes pack** (working name `!!1212ad_mp_desync_fixes.pack`): the files in `src/` (modified copies of 1212 scripts at their original pack paths). It overrides those files only. It must load **above** `1-1212scripts.pack`, and every MP player must have the same version. This is what gets handed to other players.
 2. **Tracer pack** (working name `!!1212ad_mp_tracer.pack`, optional): the read-only MP desync logger. It is only for test sessions and never needs to go to ordinary players. The fixes pack starts it only if it's installed (`pcall(require, ...)`), so having it on one machine and not the other is safe: it never changes game state.
+3. **Test-trigger pack** (working name `!!1212ad_mp_testtrigger.pack`, optional): forces rare situations early in a throwaway test campaign (`src-testtrigger/`). Unlike the tracer it **changes the game**, so in an MP test every player must have the same version, or none. Never give it to ordinary players. The fixes pack starts it only if it's installed.
 
 Because the fixes pack overrides whole 1212 files, each release is tied to the 1212 scripts version it was built from. If 1212 updates a file we override, our copy would undo their change. So re-extract `original/`, review the diff, and update `src/` before releasing for a new 1212 version.
 
@@ -61,6 +62,7 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - **Building packs.** RPFM has no CLI release, so packs are built with our own PFH4 writer, which matches the layout RPFM writes (Mod type 3, no flags, sorted backslash index, timestamp 0):
   - Fixes pack: `python tools/packtool.py build src "build/!!1212ad_mp_desync_fixes.pack"`
   - Tracer pack: `python tools/packtool.py build src-tracer "build/!!1212ad_mp_tracer.pack"`
+  - Test-trigger pack: `python tools/packtool.py build src-testtrigger "build/!!1212ad_mp_testtrigger.pack"`
   - Writer tests: `python -m unittest discover -s tools -p "test_*.py"`
 - **RPFM 5.3.3** (UI only, `C:\Tools\rpfm_ui.exe`) is for opening and inspecting packs, e.g. to check a built pack.
 - **Lua runtime:** Attila uses Lua 5.1. A portable Lua 5.1.5 (LuaBinaries Win64, with the VC80 CRT DLLs it needs) is committed at `tools/lua51/`. Nothing is installed system-wide.

@@ -7,7 +7,7 @@ local BOOT_MODULES = {
 	"mk1212_start", "common/main", "att_traits", "mk1212_change_capital", "mk1212_discord", "mk1212_slots",
 	"byzantium/main", "kingdoms/main", "luckynations/main", "mechanics/main", "mongols/main", "nicknames/main",
 	"startingbattles/main", "story/main", "timurids/main", "challenges/main", "ironman/main",
-	"pretender_crash_stopgap", "civil_war_fix", "mk1212_mp_tracer",
+	"pretender_crash_stopgap", "civil_war_fix", "mk1212_mp_tracer", "mk1212_mp_testtrigger",
 }
 
 -- One machine booting scripting.lua with every other campaign script stubbed out.
