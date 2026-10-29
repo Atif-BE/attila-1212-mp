@@ -53,7 +53,21 @@ end
 cm:register_ui_created_callback(
 	function()
 		local_faction = cm:get_local_faction();
-		if not string.find(local_faction, "mk_fact") then cm:shutdown() end;
+		if cm:is_multiplayer() then
+			-- MP fixes submod (BOOT-1): decide from the human factions, which every machine shares,
+			-- not from this machine's own faction, so all machines keep or stop the scripts together.
+			local any_1212_human = false;
+			local faction_list = cm:model():world():faction_list();
+			for i = 0, faction_list:num_items() - 1 do
+				local faction = faction_list:item_at(i);
+				if faction:is_human() and string.find(faction:name(), "mk_fact") then
+					any_1212_human = true;
+				end
+			end
+			if not any_1212_human then cm:shutdown() end;
+		elseif not string.find(local_faction, "mk_fact") then
+			cm:shutdown()
+		end;
 		if not (local_faction == "") then
 			inc_tab();
 			_G.script_env = getfenv(1);

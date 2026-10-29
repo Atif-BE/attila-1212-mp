@@ -13,6 +13,9 @@
 --
 -- cm:trigger_event is only logged; unlike vanilla it does not dispatch to script listeners.
 --
+-- Buildings: factions[i].buildings = { region_key = { { name, health }, ... } } fills that region's
+-- slot_list (one building per slot).
+--
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors (null interface otherwise);
 -- m.remove_character(cqi) makes one disappear (death). Attila has no cm:get_character_by_cqi.
@@ -42,7 +45,7 @@ local RECORDED = {
 	"force_declare_war", "force_make_peace", "treasury_mod", "transfer_region_to_faction",
 	"kill_character", "force_add_trait", "force_remove_trait", "force_add_ancillary",
 	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn",
-	"set_character_immortality",
+	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -80,7 +83,7 @@ end
 function Mock.new(opts)
 	opts = opts or {}
 	local m = { log = {}, draws = {}, listeners = {}, saving = {}, loading = {}, saved = {}, first_tick_callbacks = {},
-		session_callbacks = {}, session_started = opts.session ~= false, timers = {} }
+		session_callbacks = {}, session_started = opts.session ~= false, timers = {}, ui_created_callbacks = {} }
 	local next_raw = new_rng(opts.seed or 1)
 	local next_cqi = 1000
 
@@ -162,9 +165,21 @@ function Mock.new(opts)
 				})
 				characters_by_cqi[governor_cqi] = governor
 			end
+			local slots = {}
+			for _, b in ipairs((f.buildings or {})[key] or {}) do
+				local building = strict("building", {
+					name = function() return b.name end,
+					percent_health = function() return b.health or 100 end,
+				})
+				table.insert(slots, strict("slot", {
+					has_building = function() return true end,
+					building = function() return building end,
+				}))
+			end
 			local region = strict("region", {
 				name = function() return key end,
 				owning_faction = function() return faction end,
+				slot_list = function() return list_of(slots, "slot_list") end,
 				has_governor = function() return governor ~= nil end,
 				governor = function() return governor or null_interface end,
 			})
@@ -261,6 +276,7 @@ function Mock.new(opts)
 
 	function cm:register_first_tick_callback(fn) table.insert(m.first_tick_callbacks, fn) end
 	function cm:register_session_created_callback(fn) table.insert(m.session_callbacks, fn) end
+	function cm:register_ui_created_callback(fn) table.insert(m.ui_created_callbacks, fn) end
 
 	function cm:add_listener(name, event, condition, callback, persistent)
 		m.listeners[event] = m.listeners[event] or {}
@@ -311,6 +327,10 @@ function Mock.new(opts)
 	function m.new_session()
 		m.session_started = true
 		for _, fn in ipairs(m.session_callbacks) do fn({}) end
+	end
+
+	function m.ui_created()
+		for _, fn in ipairs(m.ui_created_callbacks) do fn() end
 	end
 
 	function m.first_tick()

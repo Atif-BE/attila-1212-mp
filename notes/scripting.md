@@ -4,7 +4,15 @@
 
 ## Findings
 
-### BOOT-1 MEDIUM — `cm:shutdown()` decided per machine from the local faction
+### BOOT-1 MEDIUM (L1) — `cm:shutdown()` decided per machine from the local faction
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** in MP, the UI-created callback in `src/campaigns/main_attila/scripting.lua` shuts the scripts down only if *no* human faction's key contains `mk_fact`. The human factions are the same on every machine, so all machines decide alike. SP keeps the local-faction check.
+- **Proof:** `tests/scripting_test.lua`, which boots the real `scripting.lua` with every other campaign script stubbed:
+  - MP machines with a 1212 and a non-1212 local faction make the same decision. Against the previous code, only the non-1212 machine shut down;
+  - MP keeps running while any human plays a 1212 faction, and shuts down everywhere when none does;
+  - SP is unchanged.
+- **Confidence reason:** the decision now depends only on model state. The 1212 `factions` table does contain vanilla `att_fact_*` factions, so a non-1212 local faction could not be ruled out from data. The fix makes that question moot. What `cm:shutdown()` itself does is still UNVERIFIED, but it is now called identically everywhere.
+- **In-game:** not yet tested
 - Where: `original/campaigns/main_attila/scripting.lua:45-61` (`register_ui_created_callback`), `:47` `local_faction = cm:get_local_faction()`, `:48` `if not string.find(local_faction, "mk_fact") then cm:shutdown() end`
 - What: each machine checks its own local faction key. If it does not contain `mk_fact`, that machine shuts the script down.
 - Why it breaks MP: the outcome is per machine. Suppose the host plays `mk_fact_*` and a client plays a faction whose key lacks `mk_fact`, or has an empty local faction (spectator/observer, if possible). The client stops running script listeners while the host keeps them, so every scripted state change after that happens only on the host. All requires (`:118-140`) and their save/load callbacks are already registered when the UI-created callback fires. What `cm:shutdown()` tears down (listeners? the first-tick callback?) is UNVERIFIED. Whether any non-`mk_fact` faction can be picked in the 1212 MP lobby is also UNVERIFIED (frontend_scripted.lua does handle `att_fact` component ids). If one can be picked, this is CRITICAL.

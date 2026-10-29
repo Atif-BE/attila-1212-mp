@@ -10,7 +10,8 @@
 --   written    table that receives { path = contents } for files the scripts write
 --   readonly_fs  true makes io.open for writing return nil (unwritable game folder)
 --   dirs       existing subfolders; writing into any other subfolder fails (Lua cannot create folders)
---   modules    { "lua_scripts/x" = function(env) ... end } stubs for non-campaign requires
+--   modules    { "lua_scripts/x" = function(env) ... end } stubs for requires; a stub's return value is
+--              what require returns (true if it returns nothing)
 
 local Scenario = {}
 
@@ -158,16 +159,19 @@ function Scenario.load(mock, paths, opts)
 	local loaded = {}
 	env.require = function(name)
 		local key = name:gsub("%.", "/")
-		if loaded[key] then return true end
+		if loaded[key] ~= nil then return loaded[key] end
+		local result = true
 		if modules[key] then
-			modules[key](env)
+			-- A stub may return the module value, like a real require.
+			result = modules[key](env)
+			if result == nil then result = true end
 		elseif key:find("^lua_scripts/") then
 			error("scenario: no stub for module " .. key .. " (pass opts.modules)", 2)
 		else
 			Scenario.run(env, key .. ".lua")
 		end
-		loaded[key] = true
-		return true
+		loaded[key] = result
+		return result
 	end
 
 	for _, rel in ipairs(paths) do
