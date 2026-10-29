@@ -4,6 +4,17 @@
 
 ## Findings
 ### MONG-1 CRITICAL — spawn coordinates from unsynced `math.random`
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `src/campaigns/main_attila/mongols/mongol_invasion.lua:338-339` uses `cm:random_number(zone.x2, zone.x1)` / `cm:random_number(zone.y1, zone.y2)` (synced model RNG; inclusive bounds, same zones).
+- **Proof:** `tests/mongols/mongol_invasion_test.lua`:
+  - with different `math.random` streams, the create_force logs *and* the model RNG draws are identical;
+  - the draws come from the model RNG;
+  - the coordinates stay in the zone, and both ends of x and y are produced.
+
+  Reverting to `original/` fails the test.
+- **SP change (accepted):** each spawn now takes at least 8 `random_percent` draws from the model RNG (about 9-11 on average, more on rejection), where `math.random` took none. This shifts later synced rolls in SP. The coordinate distribution (uniform, inclusive) is unchanged.
+- **Confidence reason:** the only local input (`math.random`) is removed and the test varies exactly that input. Spawns also run from `BattleCompleted` (`MongolArmyChecks`), which is assumed to fire in step on every machine (Q7). If Q7 turned out false, those draws would become R2.
+- **In-game:** not yet tested.
 - Where: `original/campaigns/main_attila/mongols/mongol_invasion.lua:338-339` in `SpawnMongolArmyInZone`, feeding `cm:create_force` at `:341-352` (x, y and the army id string `faction..x..y..turn`).
 - What: every invasion army (10 at turn 15, `:206-222`) and every top-up army from `MongolArmyChecks` (`:372-373`, `:397-398`) is placed at a random tile in the spawn zone. Top-ups run on each AI Jochi/Tolui turn before 15 (`:154-156`, `:196-198`) and after their battles (`:279-299`).
 - Why it desyncs / breaks MP: host spawns an army at (897, 470), client at (899, 481), so the armies are in different positions and the model desyncs immediately. The id strings also differ per machine.
@@ -27,6 +38,12 @@
 
 ### MONG-5 LOW — Tolui turn-1 war declares Jochi vs Khwarazm
 - Where: `:163-164` (`cm:force_declare_war(JOCHI_KEY, KHWARAZM_KEY)` in the Tolui branch). This is a bug in both SP and MP, and deterministic.
+
+### MONG-6 LOW — army id can repeat within a turn (deterministic, not a desync)
+- Where: `original/campaigns/main_attila/mongols/mongol_invasion.lua:347` builds the id as faction..x..y..turn.
+- What: five spawns in the same zone and turn can produce the same (x, y), roughly 5% of the time for the Golden Horde zone. Vanilla `create_force` then registers a duplicate persistent listener and may apply `ApplyMongolInvasionBundle` to the wrong army, or skip it.
+- Why it is not a desync: since MONG-1 the coordinates are identical on all machines, so the collision happens everywhere. It is a gameplay bug.
+- Fix direction: add a per-turn spawn counter to the id.
 
 ## Dependencies
 - `HUMAN_FACTIONS` (common/mk1212_common.lua:15,121-125), `Get_Strongest_Faction`/`SetFactionsHostile` (common, deterministic), `REGIONS_GOLDEN_HORDE`/`REGIONS_ILKHANATE` (kingdoms/list_regions.lua), spawn zones and army strings (mongols/mongol_lists.lua, data only).

@@ -4,6 +4,15 @@
 
 ## Findings
 ### LUCK-1 CRITICAL — enable flag comes from a per-machine local registry
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `src/campaigns/main_attila/luckynations/lucky_nations.lua:13-17`. In MP, `Add_Lucky_Nations_Listeners` sets `LUCKY_NATIONS_ENABLED = false` and returns before any registry read, listener or bundle. This also overrides a `true` loaded from an old MP save, and the next save writes `false`.
+- **Proof:** `tests/frontend_flags_test.lua`:
+  - MP new game with the registry on: nothing is registered or applied;
+  - MP loaded save with the flag on, through the real load callback: stays off;
+  - SP on and off: behaviour unchanged (passes on both `original/` and `src/`).
+- **Confidence reason:** `cm:is_multiplayer()` is the same on every machine. Nothing else enables the feature.
+- **SP change:** none.
+- **In-game:** not yet tested.
 - Where: `original/campaigns/main_attila/luckynations/lucky_nations.lua:13-17` (`svr:LoadBool("SBOOL_LUCKY_NATIONS_ENABLED")`), then `:19-51`. The value is written by the frontend: `original/lua_scripts/frontend_scripted.lua:107-108` (reset to false at frontend UI creation), `:135-136` (ironman checkbox forces it true), `:140-148` (lucky nations checkbox).
 - What: if the flag is true, the script registers `FactionTurnStart` (`apply_effect_bundle` + `cm:treasury_mod(faction, 2500)`, `:54-63`) and `PendingBattle` (`cm:modify_next_autoresolve_battle`, `:65-97`) listeners, and applies bundles on new game (`:35-50`).
 - Why it desyncs / breaks MP: the ScriptedValueRegistry is local to each machine. Example: the host ticks "Lucky Nations" (or "Ironman") in the SP campaign menu, backs out and hosts an MP campaign. The host's registry is still true (it is only reset when the frontend UI is created), while the client's is false. Every AI turn, the host gives Venice +2500 gold and the client doesn't → treasury desync on turn 1. The flag is then saved per machine (`:102-112`), so the split persists.

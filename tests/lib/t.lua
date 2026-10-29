@@ -79,6 +79,29 @@ function T.ok(cond, msg)
 	if not cond then fail((msg and (msg .. ": ") or "") .. "expected truthy value, got " .. tostring(cond), 1) end
 end
 
+-- Compares two ordered logs entry by entry and reports the first difference with context.
+function T.eq_log(actual, expected, msg)
+	local prefix = msg and (msg .. "\n") or ""
+	local n = math.min(#actual, #expected)
+	for i = 1, n do
+		if not deep_eq(actual[i], expected[i]) then
+			local lines = { prefix .. "logs differ at entry " .. i }
+			for j = math.max(1, i - 2), i - 1 do
+				table.insert(lines, "  same [" .. j .. "] " .. serialize(actual[j]):gsub("\n%s*", " "))
+			end
+			table.insert(lines, "  expected [" .. i .. "] " .. serialize(expected[i]):gsub("\n%s*", " "))
+			table.insert(lines, "    actual [" .. i .. "] " .. serialize(actual[i]):gsub("\n%s*", " "))
+			fail(table.concat(lines, "\n"), 1)
+		end
+	end
+	if #actual ~= #expected then
+		local i = n + 1
+		local extra = actual[i] ~= nil and ("actual has extra [" .. i .. "] " .. serialize(actual[i]))
+			or ("expected has extra [" .. i .. "] " .. serialize(expected[i]))
+		fail(prefix .. "log lengths differ: " .. #actual .. " vs " .. #expected .. "\n  " .. extra:gsub("\n%s*", " "), 1)
+	end
+end
+
 -- Without a pattern, any error except an assertion failure counts. Prefer passing a pattern.
 function T.raises(fn, pattern)
 	local ok, err = pcall(fn)
@@ -109,7 +132,7 @@ function T.new()
 				count = count + 1
 				table.insert(tests, { file = path, name = name, fn = fn })
 			end,
-			eq = T.eq, ok = T.ok, raises = T.raises,
+			eq = T.eq, ok = T.ok, raises = T.raises, eq_log = T.eq_log,
 		}, { __index = _G })
 		setfenv(chunk, env)
 		local ok, run_err = pcall(chunk)

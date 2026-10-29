@@ -22,18 +22,25 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| MONG-1 | mongols/mongol_invasion.lua:338-339 | `math.random` x/y fed into `create_force`. It hits pre-turn-15 AI top-ups and the turn-15 invasion. | Confirmed in code |
-| TIM-1 | timurids/timurid_invasion.lua:127-128 | Same pattern as MONG-1, for the turn-337 invasion. | Confirmed in code |
-| LUCK-1 | luckynations/lucky_nations.lua:16 | The enable flag is read from each machine's local registry (`svr:LoadBool`), with no MP gate. One machine alone applies `treasury_mod` +2500 and the bundles. | Confirmed in code |
-| IRON-1..3 | ironman/ironman.lua | Same per-machine registry flag. Ticking Ironman also turns Lucky Nations on. `end_turn` is decided by the local faction. | Code. Frontend reset may hide it in practice. |
-| CHAL-1 | challenges/main.lua | Same per-machine registry flag pattern. | Code. Frontend reset may hide it. |
-| SLOT-1 | mk1212_slots.lua:211-237 | A UI click writes and runs `MK1212_10slots.exe`, which patches game slot limits on that PC only. | Mechanism confirmed. Impact on rules unverified. |
 | VAS-1..4 | common/mk1212_vassal_tracking.lua:110-217 | The vassal table is changed from 0.1 s / 0.5 s real-time triggers through single-slot stashes. It feeds the Pope crusade logic. | Depends on timer semantics in MP (Q1) |
 | PFAV-2 | mechanics/pope/mechanics_pope_favour.lua:529 | A real-time `TimeTrigger` gates a post-battle favour change. | Depends on Q1 |
 | PFAV-x | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication always raises a Lua error (`FACTIONS_DFN_LEVEL(...)` is called as a function). It is the same on every machine, but it drops later listeners (see EH-1). | Code |
 | WW-1 | mechanics/mechanics_war_weariness.lua:67-79 | `TURN_AT_WAR` is scaled by `difficulty_level()`. If that returns each player's own difficulty in MP, different bundles are applied on each machine. | Unverified (Q2) |
 | MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua:213 | Razing Mecca hits an undefined global and raises an error after some bundles have already been applied. Deterministic, but see EH-1. | Code |
 | POPE (succession) | mechanics/pope/mechanics_pope.lua | Succession runs once per human turn start, so it rolls N times per round with N humans. Deterministic, but the odds differ from SP. | Code |
+
+## Fixed
+
+Details, proof and the reasoning behind each confidence level are in the finding's status block in its note.
+
+| ID | Script | Fix | Confidence | In-game |
+|---|---|---|---|---|
+| MONG-1 | mongols/mongol_invasion.lua | Spawn x/y from `cm:random_number` (synced) instead of `math.random` | HIGH (relies on Q7 for the battle-triggered spawns) | not yet |
+| TIM-1 | timurids/timurid_invasion.lua | Same as MONG-1 | HIGH (Q7) | not yet |
+| LUCK-1 | luckynations/lucky_nations.lua | Forced off in MP, both for a new game and a loaded save | HIGH | not yet |
+| IRON-1..3 | ironman/ironman.lua | Forced off in MP. This also removes the local-faction `end_turn` and the local save name. | HIGH | not yet |
+| CHAL-1 | challenges/main.lua | All challenges forced off in MP | HIGH | not yet |
+| SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: every player applies the slots patch before joining (SP settlement-panel disclaimer, or run the exe). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
 
@@ -47,8 +54,9 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 | Log it on host and client with different difficulty settings. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
-| Q6 | Does a human's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine with the same choice index? | Decides whether dilemmas can carry player choices (blocker 1) | Custom dilemma for the client's faction at turn start; log on both machines. |
 | Q5 | Is `set_faction_name_override` saved? Does an MP drop/rejoin rerun the first-tick initializer on one machine only? | DFN-1 | Rename, save, reload or rejoin, then compare. |
+| Q6 | Does a human's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine with the same choice index? | Decides whether dilemmas can carry player choices (blocker 1) | Custom dilemma for the client's faction at turn start; log on both machines. |
+| Q7 | Do `PendingBattle` / `BattleCompleted` fire on every machine at the same model point, including autoresolve and battles fought by one player? | Spawns and RNG draws in Mongol/Timurid army checks (MONG-1, TIM-1), Pope post-battle favour, Lucky Nations battle hooks | Log the turn and the model RNG draw count in a `BattleCompleted` listener on host and client, for a battle the client fights. |
 
 ## Shared blockers for enabling the disabled scripts
 
@@ -67,13 +75,13 @@ These come up again and again. Each needs one shared solution before any script 
 | Area | MP state today | Worst | Notes |
 |---|---|---|---|
 | Boot (`scripting`, `mk1212_start`) | Active | MEDIUM | Initializers run with no `pcall`. `boot_req` hides failed loads. A per-machine `cm:shutdown()` check. |
-| Slots / Change Capital | Slots active, Capital SP-only | CRITICAL / HIGH | External exes patch the local game or save. |
+| Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the player patch rule. Change Capital: external exe edits the save. |
 | common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | CRITICAL (VAS) | See VAS, COM-2..8, LOC, GUI. |
 | Occupation decisions | SP-only | HIGH | UI pick + local faction + timer |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
-| Mongols / Timurids invasions | Active | CRITICAL | `math.random` spawns. Duplicate precursor incidents with 2+ humans. |
+| Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
 | Mongol historical army | Off (flag) | HIGH | Real-time callback retries |
-| Lucky Nations / Ironman / Challenges | Registry flag | CRITICAL / HIGH / MEDIUM | Force off in MP |
+| Lucky Nations / Ironman / Challenges | Off in MP (fixed) | — | LUCK-1, IRON-1..3, CHAL-1 fixed |
 | Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. |
 | Byzantium (greek fire, reconquest) | Partial | HIGH | Greek fire `math.random` is hidden only by a nil bug. `BYZ_ANATOLA` typo. |
 | Story (England, France, Reconquista, ...) | Active | MEDIUM | Nil errors, unsaved trackers, missions overridden when two humans play |
@@ -100,7 +108,7 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
 
 ## Suggested order of work
 
-1. **Cheap, high-value MP fixes:**
+1. **Done (2026-10-29): cheap, high-value MP fixes.** See the Fixed table.
    - MONG-1 and TIM-1: replace `math.random` with `cm:random_number`.
    - LUCK-1, IRON and CHAL: force off when `cm:is_multiplayer()`.
    - SLOT-1: block in MP.
@@ -118,4 +126,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 
 | Item | What to check | Environments |
 |---|---|---|
-| Q1–Q3, Q6 | Log timer turn/state, `difficulty_level()`, message events, and a client dilemma choice on host and client | 2 |
+| Q1–Q3, Q6, Q7 | Log timer turn/state, `difficulty_level()`, message events, a client dilemma choice, and `BattleCompleted` timing on host and client | 2 |
+| MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
+| LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
+| SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and building slots 6+ match for both players (both applied the patch). Also check whether the patch survives a game restart. | 2 |

@@ -4,6 +4,15 @@
 
 ## Findings
 ### CHAL-1 MEDIUM — challenge flags come from the per-machine ScriptedValueRegistry
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `src/campaigns/main_attila/challenges/main.lua:21-27`. In MP, `Challenge_Initializer` sets every `CHALLENGES_ENABLED` entry to false and returns before any registry read or listener.
+- **Proof:** `tests/frontend_flags_test.lua`:
+  - MP new game with every registry flag on: none registered;
+  - MP loaded save with all challenges on (through the load callback): none registered;
+  - SP: all three registered, as before.
+- **Confidence reason:** same as LUCK-1. The challenge files have no top-level side effects.
+- **SP change:** none.
+- **In-game:** not yet tested.
 - Where: `original/campaigns/main_attila/challenges/main.lua:21-25` (`svr:LoadBool("SBOOL_challenge_"..k)` on new game), then `:27-37`.
 - What: the frontend resets all `SBOOL_challenge_*` to false on every frontend screen transition (`original/lua_scripts/frontend_challenges.lua:51-56`) and only offers the menu for `sp_grand_campaign` (`:58`). So reaching an MP lobby resets them, and in practice every machine reads false.
 - Why it desyncs / breaks MP: protection relies only on that frontend reset (UNVERIFIED for a client joining by invite or another path that skips a FrontendScreenTransition). If one machine read true, it alone would register e.g. `This_Is_Total_War` (`force_declare_war`, `force_diplomacy` for every AI vs every human) or `Judgement_Day` (`force_change_cai_faction_personality`) → immediate desync.

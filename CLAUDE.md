@@ -53,7 +53,8 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - **Lua runtime:** Attila uses Lua 5.1. A portable Lua 5.1.5 (LuaBinaries Win64, with the VC80 CRT DLLs it needs) is committed at `tools/lua51/`. Nothing is installed system-wide.
 - **Run tests** (from the repo root, in bash or PowerShell): `tools/lua51/lua5.1.exe tests/run.lua [filter]`. It finds `tests/**/*_test.lua`, and the optional filter matches on path. The framework is in `tests/lib/t.lua` (`test`, `eq`, `ok`, `raises`). The run fails if a file registers no tests or the whole run has zero tests.
 - **Test-writing rules:**
-  - Each test file runs in its own environment, but the `require` cache and scripts loaded with `dofile` share `_G`. Mocks must offer a fresh instance per scenario, so state never carries over from earlier runs.
+  - Each test file runs in its own environment. Game scripts are loaded with `Scenario.load(mock, paths, opts)` (`tests/lib/scenario.lua`) into a fresh sandbox per scenario: `src/` is used over `original/`, only a stdlib whitelist is visible, and `os`/`io` calls are logged instead of executed. Options cover `math_seed`, `registry`, `files` and `modules` stubs. Use a fresh `Mock.new(opts)` (`tests/lib/mock_cm.lua`) per simulated machine. It provides the ordered state log `m.log`, model RNG draws `m.draws`, `m.fire(event, ctx)`, `m.save()`/`m.load()` and factions. Unknown API calls fail loudly; extend the mock when a script needs more.
+  - Determinism tests run the same scenario as two or more "machines" that differ only in the class's input (PLAYBOOK fix recipe), then `eq_log` both `m.log` and `m.draws`.
   - Compare logs with `eq` (exact), never by comparing `serialize()` strings.
   - Log entries hold names and keys, never functions or object references.
   - Give `raises` a pattern.
@@ -87,6 +88,8 @@ For every change:
 ## Load order (MP)
 
 Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack, so it must load above it.
+
+**Every MP player must have applied the 1212 slots patch before joining.** Do this by accepting the slots disclaimer from the settlement panel in an SP campaign, or by running `MK1212_10slots.exe` by hand. The main-menu disclaimer is not loaded (`frontend_scripted.lua:78` is commented out). The patch changes the game's hard-coded building-slot limits, so every machine must be in the same state. Whether the patch persists across game launches or only affects the running process is UNVERIFIED. If it is per-process, apply it in the same session before hosting/joining. In MP campaigns the in-campaign slots button is disabled (SLOT-1), because patching mid-session would only affect one machine.
 
 ## Testing in game
 

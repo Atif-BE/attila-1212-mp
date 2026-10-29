@@ -15,7 +15,7 @@ In an MP campaign every machine runs the same Lua against its own copy of the ga
 
 | Fires on every machine, in step (**model events**) | Fires on one machine, or on each machine's own clock (**local**) |
 |---|---|
-| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent`, `MissionSucceeded/Failed`, `IncidentOccured`, … | `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
+| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `BattleCompleted` *(Q7)*, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent`, `MissionSucceeded/Failed`, `IncidentOccured`, … | `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
 
 State changes may only happen inside model events. Local events may only touch UI, or read and display state.
 
@@ -178,7 +178,7 @@ Each class lists its symptom, why it desyncs, the fix to use, how to test it, an
 Every resolved finding gets a status block directly under its heading in the note file:
 
 ```
-- **Status:** FIXED (commit <sha>, YYYY-MM-DD) | Confidence: HIGH | MEDIUM | LOW
+- **Status:** FIXED (YYYY-MM-DD) | Confidence: HIGH | MEDIUM | LOW   (the block is written in the fix commit itself; `git log -- <note>` finds it)
 - **Fix:** one or two lines on what changed (file:line in src/).
 - **Proof:** the test(s) that cover it, e.g. `tests/mongols/mongol_invasion_test.lua`, with "spawn coords identical under different math.random seeds".
 - **Confidence reason:** why that level, and what (if anything) would raise it.
@@ -230,6 +230,7 @@ The in-game questions are minor and don't block work. Until a session answers th
 | Q4 Las Navas first-tick attack | Deterministic | No change unless a session shows a problem. |
 | Q5 name overrides / rejoin initializer | Not saved / may rerun | Re-apply names from saved Lua state at load. Make initializers safe to run twice. |
 | Q6 dilemma choice | Synced (standard engine command path) | The dilemma route for U1 is allowed. Those fixes are MEDIUM confidence until confirmed. |
+| Q7 battle events | `PendingBattle` / `BattleCompleted` fire in step on every machine | Script work in battle events is treated as model-side. Fixes that depend on it name Q7 in their confidence reason. |
 
 ## What usually goes wrong
 

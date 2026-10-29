@@ -1,0 +1,236 @@
+-- Tests for the mock game API (tests/lib/mock_cm.lua) and script loader (tests/lib/scenario.lua).
+
+local Mock = require("lib/mock_cm")
+local Scenario = require("lib/scenario")
+local T = require("lib/t")
+
+test("state-changing cm calls are recorded in order", function()
+	local m = Mock.new()
+	m.cm:force_declare_war("a", "b")
+	m.cm:trigger_incident("a", "inc")
+	eq_log(m.log, { { "force_declare_war", "a", "b" }, { "trigger_incident", "a", "inc" } })
+end)
+
+test("function arguments are logged as a placeholder, never as a function", function()
+	local m = Mock.new()
+	m.cm:create_force("f", "u1,u2", "reg", 1, 2, "id", true, function() end)
+	eq_log(m.log, { { "create_force", "f", "u1,u2", "reg", 1, 2, "id", true, "<fn>" } })
+end)
+
+test("create_force invokes its callback with a fresh cqi", function()
+	local m = Mock.new()
+	local got
+	m.cm:create_force("f", "u", "reg", 1, 2, "id", true, function(cqi) got = cqi end)
+	ok(type(got) == "number", "callback not called with a cqi")
+end)
+
+test("unknown cm methods fail loudly", function()
+	local m = Mock.new()
+	raises(function() m.cm:no_such_command() end, "mock cm: unsupported method no_such_command")
+end)
+
+test("model random_percent is deterministic per seed and recorded", function()
+	local a, b = Mock.new({ seed = 7 }), Mock.new({ seed = 7 })
+	local ra, rb = {}, {}
+	for i = 1, 20 do
+		table.insert(ra, a.cm:model():random_percent(50))
+		table.insert(rb, b.cm:model():random_percent(50))
+	end
+	eq(ra, rb)
+	eq(#a.draws, 20)
+end)
+
+test("different model seeds give different sequences", function()
+	local a, b = Mock.new({ seed = 1 }), Mock.new({ seed = 2 })
+	local ra, rb = {}, {}
+	for i = 1, 20 do
+		table.insert(ra, a.cm:model():random_percent(50))
+		table.insert(rb, b.cm:model():random_percent(50))
+	end
+	ok(not T.deep_eq(ra, rb), "sequences should differ")
+end)
+
+test("cm:random_number stays within [min, max] and draws from the model RNG", function()
+	local m = Mock.new({ seed = 3 })
+	for i = 1, 200 do
+		local v = m.cm:random_number(931, 920)
+		ok(v >= 920 and v <= 931 and v == math.floor(v), "out of range: " .. tostring(v))
+	end
+	ok(#m.draws > 0)
+end)
+
+test("cm:random_number defaults to 1..100 and covers both ends", function()
+	local m = Mock.new({ seed = 5 })
+	local seen_min, seen_max = false, false
+	for i = 1, 3000 do
+		local v = m.cm:random_number()
+		ok(v >= 1 and v <= 100)
+		if v == 1 then seen_min = true end
+		if v == 100 then seen_max = true end
+	end
+	ok(seen_min and seen_max, "range ends never produced")
+end)
+
+test("turn number, multiplayer flag and local faction come from options", function()
+	local m = Mock.new({ turn = 15, multiplayer = true, local_faction = "mk_fact_x" })
+	eq(m.cm:model():turn_number(), 15)
+	eq(m.cm:is_multiplayer(), true)
+	eq(m.cm:get_local_faction(), "mk_fact_x")
+end)
+
+test("save and load callbacks round-trip values through the mock save", function()
+	local m = Mock.new()
+	local value = "x"
+	m.cm:register_saving_game_callback(function(ctx) m.cm:save_value("K", value, ctx) end)
+	m.cm:register_loading_game_callback(function(ctx) value = m.cm:load_value("K", "default", ctx) end)
+	m.save()
+	value = "changed"
+	m.load()
+	eq(value, "x")
+	eq(m.saved, { K = "x" })
+end)
+
+test("load_value returns the default for missing keys", function()
+	local m = Mock.new()
+	local got
+	m.cm:register_loading_game_callback(function(ctx) got = m.cm:load_value("missing", 7, ctx) end)
+	m.load()
+	eq(got, 7)
+end)
+
+test("world exposes configured factions by key and as a list", function()
+	local m = Mock.new({ factions = { { name = "a", human = true }, { name = "b" } } })
+	local list = m.cm:model():world():faction_list()
+	eq(list:num_items(), 2)
+	eq(list:item_at(1):name(), "b")
+	eq(list:item_at(0):is_human(), true)
+	eq(m.cm:model():world():faction_by_key("b"):is_human(), false)
+end)
+
+test("scenario registry stub returns configured flags for both svr forms", function()
+	local env = Scenario.load(Mock.new(), {}, { registry = { SBOOL_X = true } })
+	eq(env.svr:LoadBool("SBOOL_X"), true)
+	eq(env.ScriptedValueRegistry:new():LoadBool("SBOOL_X"), true)
+	eq(env.svr:LoadBool("SBOOL_MISSING"), false)
+end)
+
+test("scenario sandboxes os.execute and io.open into the log instead of running them", function()
+	local m = Mock.new()
+	local env = Scenario.load(m, {})
+	env.os.execute("rem harness-sandbox-check")
+	local f = env.io.open("tests/harness-sandbox-check.tmp", "wb")
+	f:write("data")
+	f:close()
+	eq_log(m.log, { { "os.execute", "rem harness-sandbox-check" }, { "io.open", "tests/harness-sandbox-check.tmp", "wb" } })
+end)
+
+test("scenario os.date and os.time are fixed values", function()
+	local env = Scenario.load(Mock.new(), {})
+	eq(env.os.time(), 0)
+	eq(env.os.date("%Y"), "1970")
+end)
+
+test("ui_root and UIComponent are inert stubs that never log", function()
+	local m = Mock.new()
+	local env = Scenario.load(m, {})
+	local root = m.cm:ui_root()
+	local c = env.UIComponent(root:Find("anything"))
+	c:SetVisible(false)
+	c:CreateComponent("a", "b")
+	eq_log(m.log, {})
+end)
+
+test("scripts load from src/ when present, else original/", function()
+	eq(Scenario.resolve("mongols/mongol_lists.lua"),
+		Scenario.exists("src/campaigns/main_attila/mongols/mongol_lists.lua")
+			and "src/campaigns/main_attila/mongols/mongol_lists.lua"
+			or "original/campaigns/main_attila/mongols/mongol_lists.lua")
+end)
+
+test("loaded scripts see the scenario's cm and their globals stay in the scenario", function()
+	local m = Mock.new()
+	local env = Scenario.load(m, { "mongols/mongol_lists.lua" })
+	eq(env.GOLDEN_HORDE_SPAWN_ZONE.x1, 895)
+	eq(rawget(_G, "GOLDEN_HORDE_SPAWN_ZONE"), nil)
+	ok(env.cm == m.cm)
+end)
+
+test("math.random inside a scenario follows the scenario's math seed", function()
+	local function roll(seed)
+		local env = Scenario.load(Mock.new(), {}, { math_seed = seed })
+		local out = {}
+		for i = 1, 10 do table.insert(out, env.math.random(1, 1000)) end
+		return out
+	end
+	eq(roll(11), roll(11))
+	ok(not T.deep_eq(roll(11), roll(12)), "different math seeds should differ")
+end)
+
+test("scenario registry stub stores SaveBool values for later LoadBool", function()
+	local env = Scenario.load(Mock.new(), {})
+	env.svr:SaveBool("SBOOL_Y", true)
+	eq(env.svr:LoadBool("SBOOL_Y"), true)
+end)
+
+-- Review follow-ups (sandbox hardening, faithful API edges) --------------------------------
+
+test("scenario os.date is UTC at the epoch, independent of the machine timezone", function()
+	local env = Scenario.load(Mock.new(), {})
+	eq(env.os.date("%Y-%m-%d %H:%M"), "1970-01-01 00:00")
+end)
+
+test("scenario env does not fall through to the real globals", function()
+	rawset(_G, "HARNESS_LEAK_CHECK", 1)
+	local env = Scenario.load(Mock.new(), {})
+	local leaked = env.HARNESS_LEAK_CHECK
+	rawset(_G, "HARNESS_LEAK_CHECK", nil)
+	eq(leaked, nil)
+end)
+
+test("scenario blocks getfenv, package, debug and module", function()
+	local env = Scenario.load(Mock.new(), {})
+	for _, name in ipairs({ "getfenv", "package", "debug", "module" }) do
+		raises(function() local _ = env[name].x end, "not available")
+	end
+end)
+
+test("loadstring and loadfile chunks run inside the scenario env", function()
+	local env = Scenario.load(Mock.new(), {})
+	ok(env.loadstring("return os")() == env.os, "loadstring escaped the sandbox")
+end)
+
+test("io.open for reading returns nil unless the file is provided", function()
+	local env = Scenario.load(Mock.new(), {}, { files = { ["present.txt"] = "hello" } })
+	eq(env.io.open("missing.txt", "r"), nil)
+	eq(env.io.open("present.txt", "r"):read("*a"), "hello")
+end)
+
+test("non-campaign modules resolve to provided stubs, unknown ones fail loudly", function()
+	local env = Scenario.load(Mock.new(), {}, { modules = {
+		["lua_scripts/slots_binaries"] = function(e) e.slots_binaries = { "4D" } end,
+	} })
+	env.require("lua_scripts/slots_binaries")
+	eq(env.slots_binaries, { "4D" })
+	raises(function() env.require("lua_scripts/unknown_module") end, "no stub for module")
+end)
+
+test("fire removes non-persistent listeners and ignores listeners added mid-dispatch", function()
+	local m = Mock.new()
+	local calls = {}
+	m.cm:add_listener("once", "E", true, function()
+		table.insert(calls, "once")
+		m.cm:add_listener("late", "E", true, function() table.insert(calls, "late") end, true)
+	end, false)
+	m.fire("E", {})
+	eq(calls, { "once" })
+	m.fire("E", {})
+	eq(calls, { "once", "late" })
+end)
+
+test("random_number with invalid bounds behaves like vanilla: script_error, 0, no draw", function()
+	local m = Mock.new()
+	eq(m.cm:random_number(0), 0)
+	eq(m.cm:random_number(5, 9), 0)
+	eq(#m.draws, 0)
+	eq(m.log[1][1], "script_error")
+end)

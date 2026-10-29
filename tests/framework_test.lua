@@ -105,6 +105,18 @@ test("globals set by a test file do not leak into _G", function()
 	eq(rawget(_G, "LEAKED_FROM_FIXTURE"), nil)
 end)
 
+test("eq_log passes on identical logs", function()
+	T.eq_log({ { "a", 1 }, { "b", 2 } }, { { "a", 1 }, { "b", 2 } })
+end)
+
+test("eq_log reports the first differing index", function()
+	raises(function() T.eq_log({ { "a", 1 }, { "b", 2 } }, { { "a", 1 }, { "b", 3 } }) end, "differ at entry 2")
+end)
+
+test("eq_log reports a length difference", function()
+	raises(function() T.eq_log({ { "a" } }, { { "a" }, { "b" } }) end, "lengths differ: 1 vs 2")
+end)
+
 test("require with dot or slash returns the same module", function()
 	ok(require("lib.t") == T)
 end)

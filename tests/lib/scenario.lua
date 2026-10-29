@@ -1,0 +1,169 @@
+-- Loads 1212 campaign scripts into a fresh, sandboxed environment bound to one mock world.
+-- Paths are relative to campaigns/main_attila/; src/ wins over original/.
+-- Globals the scripts define stay in the returned env, never in _G. The env only sees a
+-- whitelist of the standard library, never the real globals, os, io, package or debug.
+--
+-- Options:
+--   math_seed  seeds this scenario's own math.random stream
+--   registry   { KEY = bool } for the machine-local ScriptedValueRegistry
+--   files      { path = contents } readable through io.open; every other read returns nil
+--   modules    { "lua_scripts/x" = function(env) ... end } stubs for non-campaign requires
+
+local Scenario = {}
+
+local CAMPAIGN = "campaigns/main_attila/"
+
+function Scenario.exists(path)
+	local f = io.open(path, "r")
+	if f then f:close() return true end
+	return false
+end
+
+function Scenario.resolve(rel)
+	local src = "src/" .. CAMPAIGN .. rel
+	if Scenario.exists(src) then return src end
+	return "original/" .. CAMPAIGN .. rel
+end
+
+-- Independent math.random stream per scenario (Park-Miller), so tests can vary it.
+local function math_with_seed(seed)
+	local state = (seed or 1) % 2147483647
+	if state <= 0 then state = state + 2147483646 end
+	local function next_float()
+		state = (state * 16807) % 2147483647
+		return (state - 1) / 2147483646
+	end
+	local m = setmetatable({}, { __index = math })
+	m.random = function(a, b)
+		local r = next_float()
+		if a == nil then return r end
+		if b == nil then a, b = 1, a end
+		return a + math.floor(r * (b - a + 1))
+	end
+	m.randomseed = function() error("scenario: math.randomseed is not allowed in campaign scripts", 2) end
+	return m
+end
+
+-- Stand-in for the machine-local ScriptedValueRegistry (frontend options): opts.registry = { KEY = bool }.
+local function registry(values)
+	local r = {}
+	function r:LoadBool(key) return values[key] == true end
+	function r:SaveBool(key, value) values[key] = value end
+	return r
+end
+
+-- Campaign scripts never touch the real OS in tests: process and file calls are logged instead.
+local function sandbox_os(log)
+	return setmetatable({
+		execute = function(cmd) table.insert(log, { "os.execute", cmd }) return 0 end,
+		time = function() return 0 end,
+		clock = function() return 0 end,
+		-- UTC at the epoch, so results never depend on the machine's timezone.
+		date = function(fmt)
+			fmt = fmt or "%c"
+			if fmt:sub(1, 1) ~= "!" then fmt = "!" .. fmt end
+			return os.date(fmt, 0)
+		end,
+	}, { __index = function(_, k) error("scenario: os." .. tostring(k) .. " is not available to campaign scripts", 2) end })
+end
+
+local function sandbox_io(log, files)
+	local function new_file(contents)
+		local f = { pos = 1 }
+		function f:write() return self end
+		function f:read(fmt)
+			if contents == nil or self.pos > #contents then return nil end
+			local out = contents:sub(self.pos)
+			self.pos = #contents + 1
+			return out
+		end
+		function f:lines()
+			local text = contents or ""
+			return text:gmatch("[^\n]+")
+		end
+		function f:close() return true end
+		return f
+	end
+	return setmetatable({
+		open = function(path, mode)
+			mode = mode or "r"
+			table.insert(log, { "io.open", path, mode })
+			if mode:find("[wa]") then return new_file(nil) end
+			if files[path] == nil then return nil end
+			return new_file(files[path])
+		end,
+	}, { __index = function(_, k) error("scenario: io." .. tostring(k) .. " is not available to campaign scripts", 2) end })
+end
+
+-- Standard library the scripts may use. Everything else is nil, except BLOCKED names, which error.
+local SAFE = {
+	"assert", "error", "ipairs", "next", "pairs", "pcall", "xpcall", "print", "rawequal", "rawget", "rawset",
+	"select", "setmetatable", "getmetatable", "tonumber", "tostring", "type", "unpack", "string", "table",
+	"coroutine",
+}
+local BLOCKED = { getfenv = true, setfenv = true, package = true, debug = true, module = true, collectgarbage = true, newproxy = true }
+
+-- Inert UI: every method returns the component itself; never logged, since UI is not game state.
+local ui_component = setmetatable({}, { __index = function(self) return function() return self end end })
+
+function Scenario.load(mock, paths, opts)
+	opts = opts or {}
+	local reg = registry(opts.registry or {})
+	local modules = opts.modules or {}
+	local env = {
+		os = sandbox_os(mock.log),
+		io = sandbox_io(mock.log, opts.files or {}),
+		UIComponent = function() return ui_component end,
+		svr = reg,
+		ScriptedValueRegistry = { new = function() return reg end },
+		cm = mock.cm,
+		math = math_with_seed(opts.math_seed or 1),
+		output = function() end,
+		script_error = function(msg) error("script_error: " .. tostring(msg), 2) end,
+	}
+	for _, name in ipairs(SAFE) do env[name] = _G[name] end
+	setmetatable(env, { __index = function(_, k)
+		if BLOCKED[k] then error("scenario: " .. tostring(k) .. " is not available to campaign scripts", 2) end
+		return nil
+	end })
+	env._G = env
+
+	-- Chunks compiled at runtime run in the scenario env too.
+	env.loadstring = function(s, name)
+		local chunk, err = loadstring(s, name)
+		if chunk then setfenv(chunk, env) end
+		return chunk, err
+	end
+	env.loadfile = function() error("scenario: loadfile is not available to campaign scripts", 2) end
+	env.dofile = function() error("scenario: dofile is not available to campaign scripts", 2) end
+
+	local loaded = {}
+	env.require = function(name)
+		local key = name:gsub("%.", "/")
+		if loaded[key] then return true end
+		if modules[key] then
+			modules[key](env)
+		elseif key:find("^lua_scripts/") then
+			error("scenario: no stub for module " .. key .. " (pass opts.modules)", 2)
+		else
+			Scenario.run(env, key .. ".lua")
+		end
+		loaded[key] = true
+		return true
+	end
+
+	for _, rel in ipairs(paths) do
+		env.require(rel:gsub("%.lua$", ""))
+	end
+	return env
+end
+
+function Scenario.run(env, rel)
+	local path = Scenario.resolve(rel)
+	local chunk, err = loadfile(path)
+	if not chunk then error("scenario: cannot load " .. path .. ": " .. tostring(err), 2) end
+	setfenv(chunk, env)
+	chunk()
+end
+
+return Scenario
