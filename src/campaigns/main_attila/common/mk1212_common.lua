@@ -347,6 +347,11 @@ end
 
 function CreateCivilWarArmy(region, culture, rebel_faction_name, army_id, x, y)
 	local difficulty = cm:model():difficulty_level();
+
+	-- MP (DIFF-1): each machine may report its own player's difficulty, so MP always uses Normal.
+	if cm:is_multiplayer() then
+		difficulty = 0;
+	end
 	local effect_bundle = "";
 	local force = "";
 	

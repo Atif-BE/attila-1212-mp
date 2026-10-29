@@ -19,4 +19,4 @@
 - None. All human checks use model `is_human()`. Listener registration gated on `england:is_human()` (`:34`) is the same on every machine.
 
 ## Dependencies
-- `CreateCivilWarArmy` (common/mk1212_common.lua:314, deterministic, difficulty-based). `Transfer_Region_To_Faction` (common/mk1212_common.lua:539-562) uses `cm:callback(..., 0.1)` to clear temporary governor immortality; that real-time timing belongs to the common auditor (UNVERIFIED impact). `SetFactionsHostile`/`SetFactionsNeutral` (common). `FRANCE_MISSION_ACTIVE`/`FRANCE_MISSION_WIN_TURN` globals from story_france.lua.
+- `CreateCivilWarArmy` (common/mk1212_common.lua:314, difficulty-based; per-machine difficulty in MP was DIFF-1, fixed: MP uses Normal). `Transfer_Region_To_Faction` (common/mk1212_common.lua:539-562): the 0.1 s immortality clear is COM-6, fixed. `SetFactionsHostile`/`SetFactionsNeutral` (common). `FRANCE_MISSION_ACTIVE`/`FRANCE_MISSION_WIN_TURN` globals from story_france.lua.

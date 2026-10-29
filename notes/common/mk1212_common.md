@@ -65,6 +65,15 @@
 - Why it breaks MP: a wall-clock callback lands at whatever model point each machine has reached. If the governor can die in that window (e.g. AI-turn processing continues), one machine has them immortal and another does not. A save inside the window leaves the governor permanently immortal after load. Whether `cm:callback` is real-time in Attila MP (vs. model-ticked) is UNVERIFIED.
 - Fix direction: clear immortality on a model event (next `FactionTurnStart` / `RegionChangesOwnership`) and persist the pending set.
 
+### DIFF-1 MEDIUM (C1) — Story rebel army composition depends on each machine's difficulty
+- Where: `original/campaigns/main_attila/common/mk1212_common.lua:315` (`CreateCivilWarArmy` picks the unit list from `cm:model():difficulty_level()`). Callers that run in MP: `story/story_england.lua:128-129` (Magna Carta refusal) and `story/story_france.lua:87-88,245-246` (Cathar revolt, English barons).
+- Why it can desync: if `difficulty_level()` reports each player's own difficulty in MP (Q2), each machine spawns a different army for the same rebel faction. Found by the WW-1 review. The other difficulty readers are not live in MP: crusade defence forces (`mechanics_pope_crusades.lua:985`, reached only from the SP-only crusade listeners) and Ironman (forced off in MP).
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** in MP, `CreateCivilWarArmy` uses the Normal composition (`difficulty = 0`), following the user's WW-1 decision. SP is unchanged.
+- **Proof:** `tests/common/mk1212_common_test.lua`. MP machines on Legendary and Easy create identical armies, equal to the SP Normal army; SP still varies with difficulty. Against the previous code, the MP armies differ.
+- **Confidence reason:** difficulty no longer reaches state in this path in MP, whatever the answer to Q2.
+- **In-game:** not yet tested
+
 ### COM-7 LOW — `math.random` in `Generate_Unit_List`
 - Where: `:471-482` (`math.random(#available_units)` at `:477`)
 - What: no callers in `original/` (grep), so it is dead today. It is non-deterministic if anyone uses it.

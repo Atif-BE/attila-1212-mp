@@ -44,6 +44,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | COM-6 | common/mk1212_common.lua | The governor's temporary immortality around `Transfer_Region_To_Faction` was never removed (the original called a function Attila doesn't have). It is now removed with Attila's real lookup: in MP at the next faction turn start/end, in SP by the 0.1 s callback. The pending set is saved. **SP gameplay change, decided.** | HIGH | not yet |
 | COM-5 | common/mk1212_common.lua | `REGION_TO_TRANSFER` is saved. Single slot kept as 1212 plays (decided). | HIGH | not yet |
 | WW-1 | mechanics/mechanics_war_weariness.lua | MP uses the Normal war weariness rate regardless of difficulty (user decision) | HIGH | not yet |
+| DIFF-1 | common/mk1212_common.lua | Story rebel armies (`CreateCivilWarArmy`) use the Normal composition in MP | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
@@ -55,7 +56,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | # | Question | Why it matters | Cheapest test |
 |---|---|---|---|
 | Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | No live MP case left (VAS-1, PFAV-2 and COM-6 fixed). Still relevant to SP-only scripts before they are enabled (HRE, Buffer States, Occupation). | Log the turn and the model state at each trigger on host and client. |
-| Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 no longer reads it in MP. Still read in MP by `CreateCivilWarArmy` (common, England/France story armies) and `Crusade_Defense_Force` (crusades): see DIFF-1. | Log it on host and client with different difficulty settings. |
+| Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 no longer reads it in MP. DIFF-1 (story rebel armies) now uses Normal in MP too. No live MP reader is left: the crusade defence force is SP-only and Ironman is off in MP. Informational only. | Log it on host and client with different difficulty settings. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
 | Q5 | Is `set_faction_name_override` saved? Does an MP drop/rejoin rerun the first-tick initializer on one machine only? | DFN-1 | Rename, save, reload or rejoin, then compare. |

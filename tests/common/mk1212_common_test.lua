@@ -183,3 +183,25 @@ test("MP: a governor who dies before the clear is skipped, and nothing stays pen
 	})
 	eq(m.saved.PENDING_IMMORTALITY_CLEAR, "")
 end)
+
+-- DIFF-1 (C1): story rebel armies must not depend on each player's difficulty setting in MP.
+local function civil_war_army(multiplayer, difficulty)
+	local m = Mock.new({ multiplayer = multiplayer, difficulty = difficulty, factions = FACTIONS })
+	local env = Scenario.load(m, SCRIPTS)
+	env.CreateCivilWarArmy("r_lon", "english", "reb", "eng_barons_war_1", 156, 565)
+	env.CreateCivilWarArmy("r_lon", "cathar", "reb", "fra_cathar_revolt_1", 164, 411)
+	return m
+end
+
+test("MP: story rebel armies are identical on machines with different difficulty settings", function()
+	eq_log(civil_war_army(true, -3).log, civil_war_army(true, 1).log)
+end)
+
+test("MP: story rebel armies use the Normal composition", function()
+	eq_log(civil_war_army(true, -3).log, civil_war_army(false, 0).log)
+end)
+
+test("SP: story rebel armies still scale with difficulty", function()
+	local easy, hard = civil_war_army(false, 1).log, civil_war_army(false, -3).log
+	ok(easy[1][3] ~= hard[1][3], "english army does not change with difficulty in SP")
+end)
