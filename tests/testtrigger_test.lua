@@ -10,6 +10,7 @@ local FACTIONS = { { name = "mk_fact_france", human = true }, { name = "mk_fact_
 local function machine(turn, saved)
 	local m = Mock.new({ multiplayer = true, turn = turn, factions = FACTIONS })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
 	if saved then m.saved = saved m.load() end
 	return m, env
 end
@@ -53,7 +54,9 @@ end)
 test("both machines issue the same dilemmas in the same order", function()
 	local function run(local_faction)
 		local m = Mock.new({ multiplayer = true, turn = 2, local_faction = local_faction, factions = FACTIONS })
-		Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+		local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+		env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
+		env.MK1212_TESTTRIGGER_ACTIVE = true
 		turn_start(m, "mk_fact_france")
 		turn_start(m, "mk_fact_hungary")
 		return m
@@ -75,6 +78,7 @@ local WORLD = {
 local function scenario_turn(turn, multiplayer)
 	local m = Mock.new({ multiplayer = multiplayer, turn = turn, factions = WORLD })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
 	local function stub(name) env[name] = function(...) table.insert(m.log, { name, ... }) end end
 	stub("Transfer_Region_To_Faction")
 	stub("Force_Excommunication")
@@ -120,6 +124,7 @@ end)
 test("scenarios do not raise when the tracer is not installed", function()
 	local m = Mock.new({ turn = 3, factions = WORLD })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
 	env.Transfer_Region_To_Faction = function() end
 	turn_start(m, "mk_fact_france")
 end)
@@ -132,7 +137,94 @@ test("turn 3 (COM-6): if London has no governor, the first AI region with a gove
 	}
 	local m = Mock.new({ turn = 3, factions = world })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
 	env.Transfer_Region_To_Faction = function(region, faction) table.insert(m.log, { "Transfer_Region_To_Faction", region, faction }) end
 	turn_start(m, "mk_fact_france")
 	eq_log(m.log, { { "Transfer_Region_To_Faction", "r_york", "mk_fact_scotland" } })
+end)
+
+-- Safety: the pack only acts in a campaign that had it on turn 1.
+test("added to an existing campaign (no turn 1 with the pack), it does nothing", function()
+	local m = Mock.new({ multiplayer = true, turn = 2, factions = FACTIONS })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MONGOL_INVASION_TURN = 15
+	turn_start(m, "mk_fact_france")
+	eq(m.log, {})
+	eq(env.MONGOL_INVASION_TURN, 15)
+end)
+
+test("a campaign started with the pack stays active across a save and load", function()
+	local m = Mock.new({ multiplayer = true, turn = 1, factions = FACTIONS })
+	Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	turn_start(m, "mk_fact_france")
+	m.save()
+	local m2 = Mock.new({ multiplayer = true, turn = 2, factions = FACTIONS })
+	Scenario.load(m2, { "mk1212_mp_testtrigger.lua" })
+	m2.saved = m.saved
+	m2.load()
+	turn_start(m2, "mk_fact_france")
+	eq(dilemmas(m2), { { "mk_fact_france", DILEMMA } })
+end)
+
+test("Mongol precursor and invasion turns are moved to 7 and 8 in a test campaign", function()
+	local m, env = machine(3)
+	env.MONGOL_PRECURSOR_INCIDENT_TURN = 10
+	env.MONGOL_INVASION_TURN = 15
+	turn_start(m, "mk_fact_ai")
+	eq({ env.MONGOL_PRECURSOR_INCIDENT_TURN, env.MONGOL_INVASION_TURN }, { 7, 8 })
+end)
+
+local POLISH = { "att_reg_gothiscandza_ascaucalis", "att_reg_gothiscandza_gothiscandza", "att_reg_hercynia_budorgis", "att_reg_transcarpathia_belz" }
+
+local function turn6(poland_human)
+	local world = {
+		{ name = "mk_fact_france", human = true },
+		{ name = "mk_fact_lesserpoland", human = poland_human, regions = { POLISH[4] } },
+		{ name = "mk_fact_greaterpoland", regions = { POLISH[1], POLISH[2], POLISH[3] } },
+	}
+	local m = Mock.new({ multiplayer = true, turn = 6, factions = world })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.Transfer_Region_To_Faction = function(region, faction) table.insert(m.log, { "Transfer_Region_To_Faction", region, faction }) end
+	turn_start(m, "mk_fact_france")
+	return m
+end
+
+test("turn 6 (KPOL-2): a human Lesser Poland is given the Polish regions it lacks", function()
+	eq_log(turn6(true).log, {
+		{ "Transfer_Region_To_Faction", POLISH[1], "mk_fact_lesserpoland" },
+		{ "Transfer_Region_To_Faction", POLISH[2], "mk_fact_lesserpoland" },
+		{ "Transfer_Region_To_Faction", POLISH[3], "mk_fact_lesserpoland" },
+	})
+end)
+
+test("turn 6 (KPOL-2): skipped when Lesser Poland is AI", function()
+	eq_log(turn6(false).log, {})
+end)
+
+test("turn 7 (VAS-1): an AI faction is made the vassal of another AI faction, once", function()
+	eq_log(scenario_turn(7, true), { { "force_make_vassal", "mk_fact_hungary", "mk_fact_portugal" } })
+end)
+
+test("turn 6 (KPOL-2): transfers run with FACTION_TURN already set to the human, so none is deferred", function()
+	local world = {
+		{ name = "mk_fact_lesserpoland", human = true },
+		{ name = "mk_fact_greaterpoland", regions = POLISH },
+	}
+	local m = Mock.new({ multiplayer = true, turn = 6, factions = world })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.FACTION_TURN = "mk_fact_greaterpoland" -- the AI whose turn just ended
+	local seen = {}
+	env.Transfer_Region_To_Faction = function() table.insert(seen, env.FACTION_TURN) end
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(seen, { "mk_fact_lesserpoland", "mk_fact_lesserpoland", "mk_fact_lesserpoland", "mk_fact_lesserpoland" })
+end)
+
+test("the moved Mongol turns are applied again when a test campaign is loaded", function()
+	local m, env = machine(8)
+	m.saved = { MK1212_TESTTRIGGER_ACTIVE = true }
+	env.MONGOL_INVASION_TURN = 15
+	m.load()
+	eq(env.MONGOL_INVASION_TURN, 8)
 end)

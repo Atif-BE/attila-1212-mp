@@ -157,11 +157,11 @@ In-game sessions run whenever convenient, alongside this list, and work through 
 
 ## TODO (not now)
 
-- **Test-trigger pack** (requested 2026-10-29). **Started:** `src-testtrigger/` now holds the Q6 scenario (below). Still to add: the scenarios listed next. A test-only pack, never given to players, like the tracer. On turn 1 of a throwaway campaign it forces the rare situations directly, so one ended turn answers the engine questions that would otherwise need hundreds of turns. Examples: lift an excommunication through both paths, hand London to the rebels via `Transfer_Region_To_Faction`, run the Mecca raze path, complete England's Normandy mission, a France peace choice. The tracer logs the results.
+- **Test-trigger pack** (requested 2026-10-29). Now covers turns 2-8 (Q6, COM-6, PFAV-3 x2, KPOL-2, VAS-1, Mongol invasion moved to turn 8) and only acts in a campaign that had it on turn 1; run order in `notes/TEST_CAMPAIGN.md`. New decisions get a scenario as they are built. **Started:** `src-testtrigger/` now holds the Q6 scenario (below). Still to add: the scenarios listed next. A test-only pack, never given to players, like the tracer. On turn 1 of a throwaway campaign it forces the rare situations directly, so one ended turn answers the engine questions that would otherwise need hundreds of turns. Examples: lift an excommunication through both paths, hand London to the rebels via `Transfer_Region_To_Faction`, run the Mecca raze path, complete England's Normandy mission, a France peace choice. The tracer logs the results.
 
 ## Queue for the next in-game session
 
-Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. Each item is cleared by recording its result on the finding's **In-game** line.
+Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. **The whole queue fits in one ~8-turn co-op test campaign with the test-trigger pack: follow `notes/TEST_CAMPAIGN.md`.** Each item is cleared by recording its result on the finding's **In-game** line.
 
 | Item | What to check | Environments |
 |---|---|---|

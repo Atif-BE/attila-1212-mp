@@ -26,19 +26,43 @@
 --   Turn 5, pfav3_new_leader: another AI Catholic faction is excommunicated silently and its leader
 --     killed. Search for its CharacterBecomesFactionLeader (it may come later, e.g. at that faction's
 --     own turn) and the excommunication bundle removed right after it.
--- Scenarios only use AI factions (human ones are skipped), so the one rule is: do not play England.
+--   Turn 6, kpol2_regions: if Lesser Poland is human, the four Polish regions it lacks are given to it
+--     (Transfer_Region_To_Faction; a region held by the other human is taken from it too). The "Form the
+--     Kingdom of Poland" dilemma appears at its turn-6 start: answer "Not yet." once, then "Proclaim the Kingdom!" on turn 7.
+--   Turn 7, vas1_vassal: an AI faction is made the vassal of another AI faction (cm:force_make_vassal), so
+--     both tracer logs show the vassal events at the same turn boundary (VAS-1).
+--   Turn 8, Mongol invasion: the pack moves 1212's Mongol precursor turn to 7 and invasion turn to 8 (from 10
+--     and 15), so the Golden Horde armies spawn on turn 8 (MONG-1: same tiles in both logs).
+-- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human
+-- Lesser Poland. Rules: do not play England; one player plays Lesser Poland.
+--
+-- Safety: everything only runs in a campaign that had this pack from its first turn (saved flag set on
+-- turn 1). Added to an existing campaign by mistake, the pack does nothing.
 
 local Q6_TURN = 2;
 local Q6_DILEMMA = "mk_dilemma_story_england_war_with_france";
 
 MK1212_TESTTRIGGER_Q6_ISSUED = {}; -- faction key -> true once the Q6 dilemma was issued (saved)
 MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
+MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
+
+local TEST_MONGOL_PRECURSOR_TURN = 7;
+local TEST_MONGOL_INVASION_TURN = 8;
 
 local LONDON_KEY = "att_reg_britannia_superior_londinium";
 local TRANSFER_TARGETS = { "mk_fact_scotland", "mk_fact_france", "mk_fact_hungary" };
 -- Separate lists, so the two excommunication scenarios use different factions even after a reload.
 local MANUAL_CANDIDATES = { "mk_fact_hungary", "mk_fact_bohemia" };
 local NEW_LEADER_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
+local VASSAL_MASTERS = { "mk_fact_france", "mk_fact_hungary", "mk_fact_scotland" };
+local VASSAL_CANDIDATES = { "mk_fact_bohemia", "mk_fact_aragon", "mk_fact_portugal" };
+local POLAND_KEY_TT = "mk_fact_lesserpoland";
+local POLISH_REGIONS_TT = {
+	"att_reg_gothiscandza_ascaucalis",
+	"att_reg_gothiscandza_gothiscandza",
+	"att_reg_hercynia_budorgis",
+	"att_reg_transcarpathia_belz"
+};
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -146,14 +170,85 @@ local function Scenario_PFAV3_New_Leader()
 	cm:kill_character("character_cqi:" .. leader:command_queue_index(), false, false);
 end
 
+local context_faction_name; -- the faction whose FactionTurnStart is running the scenarios
+
+local function Scenario_KPOL2_Regions()
+	local poland = cm:model():world():faction_by_key(POLAND_KEY_TT);
+
+	if poland:is_null_interface() or not poland:is_human() then
+		note("kpol2_regions", "skipped", "lesser_poland_not_human");
+		return;
+	end
+
+	-- This listener runs before 1212's FactionTurnStart_Global, so FACTION_TURN still names the faction whose turn
+	-- just ended. Set it now (1212 sets the same value next), or a region owned by that AI faction would be deferred
+	-- into 1212's single REGION_TO_TRANSFER slot and Poland would not hold all four at its turn start.
+	FACTION_TURN = context_faction_name;
+
+	for i = 1, #POLISH_REGIONS_TT do
+		local region = cm:model():world():region_manager():region_by_key(POLISH_REGIONS_TT[i]);
+		local owner = region:owning_faction();
+
+		if owner:is_null_interface() then
+			note("kpol2_regions", "region=" .. POLISH_REGIONS_TT[i], "skipped", "no_owner");
+		elseif owner:name() ~= POLAND_KEY_TT then
+			note("kpol2_regions", "region=" .. POLISH_REGIONS_TT[i], "from=" .. owner:name());
+			Transfer_Region_To_Faction(POLISH_REGIONS_TT[i], POLAND_KEY_TT);
+		end
+	end
+end
+
+local function Scenario_VAS1_Vassal()
+	local master = pick_faction(VASSAL_MASTERS, {}, false);
+
+	if not master then
+		note("vas1_vassal", "skipped", "no_master");
+		return;
+	end
+
+	local vassal = pick_faction(VASSAL_CANDIDATES, { [master:name()] = true }, false);
+
+	if not vassal then
+		note("vas1_vassal", "skipped", "no_vassal");
+		return;
+	end
+
+	-- Probes the engine: the VAS-1 check is whether FactionSubjugatesOtherFaction / PositiveDiplomaticEvent arrive
+	-- for a forced vassal, at the same turn boundary on both PCs. If no such event shows, 1212's tracking simply
+	-- never sees this vassal (buffer states call Faction_Vassalized themselves for that reason).
+	note("vas1_vassal", "master=" .. master:name(), "vassal=" .. vassal:name());
+	cm:force_make_vassal(master:name(), vassal:name());
+end
+
 local SCENARIOS = {
 	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
 	{ turn = 4, name = "pfav3_manual", run = Scenario_PFAV3_Manual },
 	{ turn = 5, name = "pfav3_new_leader", run = Scenario_PFAV3_New_Leader },
+	{ turn = 6, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
+	{ turn = 7, name = "vas1_vassal", run = Scenario_VAS1_Vassal },
 };
+
+local function Move_Mongol_Invasion()
+	if MK1212_TESTTRIGGER_ACTIVE and MONGOL_INVASION_TURN then
+		MONGOL_PRECURSOR_INCIDENT_TURN = TEST_MONGOL_PRECURSOR_TURN;
+		MONGOL_INVASION_TURN = TEST_MONGOL_INVASION_TURN;
+	end
+end
 
 local function FactionTurnStart_TestTrigger(context)
 	local faction = context:faction();
+
+	if cm:model():turn_number() == 1 then
+		MK1212_TESTTRIGGER_ACTIVE = true;
+	end
+
+	if not MK1212_TESTTRIGGER_ACTIVE then
+		return;
+	end
+
+	-- Every turn start (this listener runs before 1212's, which are added later), and on load.
+	Move_Mongol_Invasion();
+	context_faction_name = faction:name();
 
 	if cm:model():turn_number() == Q6_TURN and faction:is_human() and not MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] then
 		MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] = true;
@@ -219,6 +314,7 @@ cm:register_saving_game_callback(
 		end
 
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
+		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
 	end
 );
 
@@ -230,6 +326,8 @@ cm:register_loading_game_callback(
 			MK1212_TESTTRIGGER_Q6_ISSUED[key] = true;
 		end
 
+		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
+		Move_Mongol_Invasion(); -- mongol_invasion.lua sets 10/15 when it loads; battles may read them before the next turn start
 		MK1212_TESTTRIGGER_DONE = {};
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do

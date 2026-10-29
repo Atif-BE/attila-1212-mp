@@ -48,7 +48,7 @@ local RECORDED = {
 	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
-	"attack", "override_ui", "override_mission_succeeded_status",
+	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
