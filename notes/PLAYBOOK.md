@@ -266,6 +266,11 @@ The in-game questions are minor and don't block work. Until a session answers th
   - Direct `cm:model():random_percent` draws aren't traced. They show up only through later diverging lines.
   - The fingerprint covers treasury, region and character counts, armies (position and size) and region owners. It does not cover diplomacy, effect bundles or buildings.
 - **Timing caveat (T1):** the tracer adds CPU work at faction turn start on the machine running it, which shifts that machine's real-time timers relative to the model. A desync that only shows up with the tracer is a lead on a T1 timer race, not a tracer bug.
+- **Session routine:** both players always run the tracer.
+  1. Each machine writes `MK1212_mptrace_<faction>_<date>.log` to its Attila install folder, with a new file per campaign start or load.
+  2. After a session, the friend sends their log file(s).
+  3. The user puts them in `sessions/<date>/friend/` (git-ignored).
+  4. The host's logs are read directly from `D:\SteamLibrary\steamapps\common\Total War Attila\`.
 - **Privacy:** `MOD` lines copy `used_mods.txt`, which can contain local folder paths. Check logs before sharing them publicly.
 
 ## In-game questions (extends `STATUS.md` Q1–Q5)
