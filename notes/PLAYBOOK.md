@@ -225,7 +225,7 @@ The in-game questions are minor and don't block work. Until a session answers th
 | Q | Working assumption | Effect on fixes |
 |---|---|---|
 | Q1 timers | Local, real-time, and not in step | Never change state from timers. Fixes remove them, which is correct either way. |
-| Q2 `difficulty_level()` | May differ per machine | Don't let it drive state in MP. Use a fixed MP value, or the host's value saved at game start. |
+| Q2 `difficulty_level()` | May differ per machine | Don't let it drive state in MP: use Normal. Once Q2 shows it is one shared, host-chosen value, read it directly (user wants host's difficulty to drive MP scaling). There is no way to send the host's value to other machines if it is per-player. |
 | Q3 `show_message_event` to local faction | UI only (no model effect) | Leave these alone. Revisit only if a session shows otherwise. |
 | Q4 Las Navas first-tick attack | Deterministic | No change unless a session shows a problem. |
 | Q5 name overrides / rejoin initializer | Not saved / may rerun | Re-apply names from saved Lua state at load. Make initializers safe to run twice. |

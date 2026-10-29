@@ -57,7 +57,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | # | Question | Why it matters | Cheapest test |
 |---|---|---|---|
 | Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | No live MP case left (VAS-1, PFAV-2 and COM-6 fixed). Still relevant to SP-only scripts before they are enabled (HRE, Buffer States, Occupation). | Log the turn and the model state at each trigger on host and client. |
-| Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 no longer reads it in MP. DIFF-1 (story rebel armies) now uses Normal in MP too. No live MP reader is left: the crusade defence force is SP-only and Ironman is off in MP. Informational only. | Log it on host and client with different difficulty settings. |
+| Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 no longer reads it in MP. WW-1 and DIFF-1 use fixed Normal in MP until this is answered. **User decision (2026-10-29): the host's difficulty should drive MP scaling.** If both machines report the same value (one host-chosen lobby setting), switch WW-1 and DIFF-1 back to `difficulty_level()` in MP. If it is per-player, stay on Normal. | Tracer `H difficulty` lines from both machines, ideally with the players' own difficulty settings different if the lobby allows it. Also note whether the lobby has one difficulty or one per player. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
 | Q5 | Is `set_faction_name_override` saved? Does an MP drop/rejoin rerun the first-tick initializer on one machine only? | DFN-1 | Rename, save, reload or rejoin, then compare. |
@@ -137,6 +137,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | Q1–Q3, Q6, Q7 | Log timer turn/state, `difficulty_level()`, message events, a client dilemma choice, and `BattleCompleted` timing on host and client | 2 |
 | MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
+| Q2 | Compare `H difficulty` in both tracer logs; note whether the lobby offers one difficulty (host) or one per player | 2 |
 | Q9 | Liberate one faction and liberate-as-vassal another (tracer v4 or later). Read the `A liberation` lines: `allied=` at `at=event` vs `at=turn_end`. | 1 |
 | PFAV-2 | A human Catholic releases or slaughters captives after battles against Catholics: the favour change shows identically on both machines, once per battle | 2 |
 | COM-6 / COM-5 | England's Magna Carta refusal (or France's survive-invasion success) hands London to the rebels: both tracer logs show the same `set_character_immortality` false at the same turn boundary | 2 |
