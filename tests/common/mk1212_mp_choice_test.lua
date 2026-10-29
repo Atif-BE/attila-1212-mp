@@ -89,10 +89,13 @@ end)
 
 test("a save from before the library (no key) loads with nothing pending", function()
 	local m, env = machine()
+	local errors = {}
+	env.script_error = function(msg) table.insert(errors, msg) end
 	m.saved = {}
 	m.load()
 	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
 	eq_log(m.log, {})
+	eq(#errors, 1) -- nothing pending: the stray answer is reported
 end)
 
 test("every machine applies the same answers in the same order, whatever its local faction", function()
