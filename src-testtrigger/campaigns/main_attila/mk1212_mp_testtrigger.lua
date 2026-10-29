@@ -17,7 +17,7 @@
 -- Scenarios, each run once per campaign at the first human turn start of its turn (SP and MP).
 -- With the tracer installed, each writes "A scenario <name> ..." lines; the game's own effects show
 -- as the tracer's usual C/E lines.
---   Turn 3, com6_transfer: London (if AI-held) goes to an AI neighbour via 1212's
+--   Turn 3, com6_transfer: an AI-held region with a governor (London if it has one) goes to an AI faction via 1212's
 --     Transfer_Region_To_Faction. Expect set_character_immortality true, the transfer, then false, and
 --     no script error. This runs before 1212's own turn-start code, so the transfer may come just after
 --     the "done" note (deferred to the same turn start), and the "false" may come in the same turn start.
@@ -66,15 +66,41 @@ local function pick_faction(keys, exclude, catholic)
 	end
 end
 
-local function Scenario_COM6_Transfer()
-	local london = cm:model():world():region_manager():region_by_key(LONDON_KEY);
-	local owner = london:owning_faction();
+-- An AI-held region with a governor, so the governor-immortality path runs: London if it has one,
+-- otherwise the first such region in the model's region list (the same order on every machine).
+local function pick_governed_region()
+	local region_manager = cm:model():world():region_manager();
+	local london = region_manager:region_by_key(LONDON_KEY);
 
-	if owner:is_null_interface() or owner:is_human() then
-		note("com6_transfer", "skipped", "london_owner_not_ai");
+	local function usable(region)
+		local owner = region:owning_faction();
+		return not owner:is_null_interface() and not owner:is_human() and region:has_governor();
+	end
+
+	if usable(london) then
+		return london;
+	end
+
+	local region_list = region_manager:region_list();
+
+	for i = 0, region_list:num_items() - 1 do
+		local region = region_list:item_at(i);
+
+		if usable(region) then
+			return region;
+		end
+	end
+end
+
+local function Scenario_COM6_Transfer()
+	local region = pick_governed_region();
+
+	if not region then
+		note("com6_transfer", "skipped", "no_ai_region_with_governor");
 		return;
 	end
 
+	local owner = region:owning_faction();
 	local target = pick_faction(TRANSFER_TARGETS, { [owner:name()] = true }, false);
 
 	if not target then
@@ -82,8 +108,9 @@ local function Scenario_COM6_Transfer()
 		return;
 	end
 
-	note("com6_transfer", "has_governor=" .. tostring(london:has_governor()), "from=" .. owner:name(), "to=" .. target:name());
-	Transfer_Region_To_Faction(LONDON_KEY, target:name());
+	note("com6_transfer", "region=" .. region:name(), "governor_cqi=" .. tostring(region:governor():command_queue_index()),
+		"from=" .. owner:name(), "to=" .. target:name());
+	Transfer_Region_To_Faction(region:name(), target:name());
 end
 
 local function Scenario_PFAV3_Manual()

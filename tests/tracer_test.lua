@@ -473,3 +473,35 @@ test("logs post-battle captive and secondary-general events", function()
 	ok(seen.CharacterPostBattleRelease and seen.CharacterPostBattleSlaughter and seen.CharacterPostBattleEnslave
 		and seen.CharacterParticipatedAsSecondaryGeneralInBattle, "post-battle events not traced")
 end)
+
+-- v6: script errors (including the ones the EH-1/START-1 guards report) are logged as SERR lines,
+-- and still reach the game's own script_error.
+test("script_error calls are logged as SERR and forwarded unchanged", function()
+	local opts = copy(WORLD)
+	opts.session = false -- real boot order, as machine()
+	local m = Mock.new(opts)
+	local written = {}
+	local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	local forwarded = {}
+	env.script_error = function(msg) table.insert(forwarded, msg) end
+	Scenario.run(env, "mk1212_mp_tracer.lua")
+	m.new_session()
+	m.first_tick()
+	env.script_error("event_handler: listener [x] failed: boom")
+	fire_turn(m, "mk_fact_vassal")
+	eq(forwarded, { "event_handler: listener [x] failed: boom" })
+	local serr = lines_of(trace_text(written), "SERR")
+	eq(#serr, 1)
+	eq(serr[1][4], "event_handler: listener [x] failed: boom")
+end)
+
+test("show_message_event calls are logged", function()
+	local m, env, written = machine()
+	m.cm:show_message_event("mk_fact_seljuks", "title", "primary", "secondary", true, 701)
+	fire_turn(m, "mk_fact_vassal")
+	local found = false
+	for _, f in ipairs(lines_of(trace_text(written), "C")) do
+		if f[4] == "show_message_event" then found = true end
+	end
+	ok(found, "show_message_event not traced")
+end)

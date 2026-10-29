@@ -27,6 +27,8 @@
 --                              Q9  "liberation liberator liberated allied=bool at=event|turn_end:faction"
 --                              Q10 "humans_allied a b allied=bool" (once, at the first world snapshot)
 --                              "scenario name step ..." written by the test-trigger pack via MK1212_MP_TRACER_NOTE
+--   SERR message             a game script called script_error (incl. errors the fixes pack's guards
+--                            report); a SERR on one machine only is a desync lead
 --   ERR where message        tracer error (the game continues)
 --
 -- Not traced: model RNG draws made directly through cm:model():random_percent (cannot be wrapped
@@ -36,7 +38,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "5";
+local TRACER_VERSION = "6";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -110,6 +112,18 @@ local function hash(s, observe)
 	return string.format("%04x%04x", h1, h2);
 end
 MK1212_MP_TRACER_HASH = hash;
+
+-- script_error is a global from CA's lib_common, called by the game's scripts (and by the fixes pack's
+-- listener/initializer guards). Log it as SERR, then forward unchanged.
+local function wrap_script_error()
+	local original = rawget(_G, "script_error");
+	if type(original) ~= "function" then return end
+	_G.script_error = function(msg, ...)
+		guard("script_error", function() emit("SERR", tostring(msg)) end);
+		return original(msg, ...);
+	end;
+end
+guard("wrap_script_error", wrap_script_error);
 
 -- For the optional test-trigger pack: write an A line. Read-only; never raises into the caller.
 function MK1212_MP_TRACER_NOTE(...)
@@ -337,7 +351,7 @@ local STATE_COMMANDS = {
 	"treasury_mod", "transfer_region_to_faction", "kill_character", "force_add_trait", "force_remove_trait",
 	"force_add_ancillary", "set_character_immortality", "spawn_character_into_family_tree", "create_force",
 	"set_faction_name_override", "end_turn", "disable_saving_game", "trigger_event", "attack",
-	"add_time_trigger", "save_value",
+	"add_time_trigger", "save_value", "show_message_event",
 };
 
 local wrapped = {};

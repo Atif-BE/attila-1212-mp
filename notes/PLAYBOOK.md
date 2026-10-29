@@ -260,7 +260,7 @@ The in-game questions are minor and don't block work. Until a session answers th
 
 `src-tracer/campaigns/main_attila/mk1212_mp_tracer.lua`, started from the fixes pack's `scripting.lua` hook when its pack is installed. It is read-only and logs, per machine, to `MK1212_mptrace_<local faction>_<time>.log` in the Attila folder. The line format is in the file header.
 
-- **Diffing two machines' logs:** drop `H`, `MOD`, `L`, `A` and `ERR` lines (`A` lines are engine-timing probes, e.g. Q9). The first differing `E`, `C`, `R` or `X` line is where the machines diverged.
+- **Diffing two machines' logs:** drop `H`, `MOD`, `L`, `A` and `ERR` lines (`A` lines are probes and test notes). Keep `SERR` (v6: a game script called `script_error`): one that appears on one machine only is a desync lead. The first differing `E`, `C`, `R` or `X` line is where the machines diverged.
   - Any `M` line (`math.random`) in an MP log is a lead in its own right (R1).
   - A `world_after_load` snapshot marks the first turn after a reload or rejoin. Compare from the next turn.
 - **Blind spots:**

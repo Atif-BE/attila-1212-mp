@@ -123,3 +123,16 @@ test("scenarios do not raise when the tracer is not installed", function()
 	env.Transfer_Region_To_Faction = function() end
 	turn_start(m, "mk_fact_france")
 end)
+
+test("turn 3 (COM-6): if London has no governor, the first AI region with a governor is used instead", function()
+	local world = {
+		{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic" },
+		{ name = "mk_fact_england", regions = { "att_reg_britannia_superior_londinium", "r_york" }, governors = { r_york = 56 } },
+		{ name = "mk_fact_scotland", regions = { "r_sco" } },
+	}
+	local m = Mock.new({ turn = 3, factions = world })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.Transfer_Region_To_Faction = function(region, faction) table.insert(m.log, { "Transfer_Region_To_Faction", region, faction }) end
+	turn_start(m, "mk_fact_france")
+	eq_log(m.log, { { "Transfer_Region_To_Faction", "r_york", "mk_fact_scotland" } })
+end)

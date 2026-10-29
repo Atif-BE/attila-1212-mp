@@ -24,6 +24,16 @@ A dilemma needs DB records in a pack: `dilemmas`, `cdir_events_dilemma_choice_de
 
 Dilemma text is static: it comes from `.loc` files, so it cannot say "Annex Croatia?" at run time. Where the target varies, we generate one dilemma per possible target at build time (e.g. one per faction, named from 1212's own faction names).
 
+## 1212 already uses this pattern in MP
+
+`Story_Initializer` registers the Aragon, England, France and Hungary story events in SP and MP (`original/campaigns/main_attila/story/main.lua`). Each one calls `cm:trigger_dilemma(faction, key)` at that human faction's `FactionTurnStart` on a set turn. A `DilemmaChoiceMadeEvent` listener then changes state by `context:choice()`:
+- Aragon's Albigensian intervention (turn 3, can declare wars), `story_aragon.lua:38-60`;
+- England's war with France (turn 2) and Magna Carta, `story_england.lua:98-122`;
+- France's pursue-England and barons alliance, `story_france.lua`;
+- Hungary's Golden Bull (turn 21) and Cuman refugees, `story_hungary.lua:43-63`.
+
+So 1212 already relies on Q6 in MP, and our plan reuses its own pattern. Playing Aragon (turn 3) or England (turn 2) in a co-op campaign is a natural Q6 check with no test pack: compare both tracer logs' `DilemmaChoiceMadeEvent` lines and the state changes after them.
+
 ## Rules for every feature (from PLAYBOOK U1)
 
 - The UI may **show** things but never **change** state.
