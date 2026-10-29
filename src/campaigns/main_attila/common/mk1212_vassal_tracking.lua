@@ -119,6 +119,11 @@ function FactionBecomesLiberationVassal_Vassal_Tracking(context)
 	local liberating_faction_name = context:liberating_character():faction():name();
 	local vassal_faction_name = context:faction():name();
 
+	-- Factions with no vassals are not saved, so their entry is nil after a load (VAS-2).
+	if not FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name] then
+		FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name] = {};
+	end
+
 	if not HasValue(FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name], vassal_faction_name) then
 		table.insert(FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name], vassal_faction_name);
 
@@ -155,6 +160,11 @@ end
 
 function FactionLeaderDeclaresWar_Vassal_Tracking(context)
 	local faction_name = context:character():faction():name();
+
+	-- Factions with no vassals are not saved, so their entry is nil after a load (VAS-2).
+	if not FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] then
+		FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] = {};
+	end
 
 	if #FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] > 0 then
 		for i = 1, #FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] do
@@ -358,7 +368,19 @@ function Faction_Unvassalized(master_faction_name, vassalized_faction_name)
 end
 
 function Get_Vassal_Overlord(vassal_faction_name)
+	-- Sorted keys, so a vassal listed under two masters gives the same master on every machine (VAS-4).
+	local master_faction_names = {};
+
 	for k, v in pairs(FACTIONS_TO_FACTIONS_VASSALIZED) do
+		table.insert(master_faction_names, k);
+	end
+
+	table.sort(master_faction_names);
+
+	for j = 1, #master_faction_names do
+		local k = master_faction_names[j];
+		local v = FACTIONS_TO_FACTIONS_VASSALIZED[k];
+
 		if #v > 0 then
 			for i = 1, #v do
 				if v[i] == vassal_faction_name then

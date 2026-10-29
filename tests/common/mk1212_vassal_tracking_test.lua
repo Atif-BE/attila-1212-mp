@@ -236,3 +236,73 @@ test("MP: two subjugations in one turn each match their own treaty; one without 
 		{ "vassals", "sub", "tgt" },
 	})
 end)
+
+-- VAS-2 (S1): factions with no vassals are dropped from the save, so after a load their entry is
+-- nil. A machine that reloaded must behave like one that kept running.
+local function after_reload(reload, multiplayer, actions)
+	local m, env = machine({ multiplayer = multiplayer })
+	env.FACTIONS_TO_FACTIONS_VASSALIZED.sub = { "tgt" }
+	if reload then
+		m.save()
+		local saved = m.saved
+		m, env = machine({ multiplayer = multiplayer })
+		m.saved = saved
+		m.load()
+	end
+	local ok_run = pcall(actions, m)
+	if not ok_run then table.insert(m.log, { "listener_error" }) end
+	m.run_timers()
+	turn_end(m, "lib")
+	snapshot(m, env)
+	return m
+end
+
+for _, mode in ipairs({ { "MP", true }, { "SP", false } }) do
+	test(mode[1] .. ": liberating after a reload records the vassal as on a machine that kept running", function()
+		local function act(m) liberate(m, "lib", "vas", false) end
+		eq_log(after_reload(true, mode[2], act).log, after_reload(false, mode[2], act).log)
+	end)
+
+	test(mode[1] .. ": a vassal declaring war on its master after a reload is released as on a machine that kept running", function()
+		local function act(m) declare_war(m, "tgt", "sub") end
+		local kept = after_reload(false, mode[2], act)
+		eq_log(after_reload(true, mode[2], act).log, kept.log)
+		eq_log(kept.log, {})
+	end)
+end
+
+-- VAS-4 (O1): a vassal listed under two masters must give the same overlord whatever order
+-- pairs() visits the table in.
+local function ordered_pairs(reverse)
+	return function(t)
+		local keys = {}
+		for k in next, t do table.insert(keys, k) end
+		table.sort(keys, function(a, b)
+			if reverse then return tostring(a) > tostring(b) end
+			return tostring(a) < tostring(b)
+		end)
+		local i = 0
+		return function()
+			i = i + 1
+			if keys[i] ~= nil then return keys[i], t[keys[i]] end
+		end, t, nil
+	end
+end
+
+local function overlord_with_order(reverse)
+	local m, env = machine({ multiplayer = true })
+	env.pairs = ordered_pairs(reverse)
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = { lib = { "tgt" }, sub = { "tgt" }, tgt = {} }
+	m.set_war("lib", "tgt", true)
+	m.set_war("sub", "tgt", true)
+	table.insert(m.log, { "overlord", env.Get_Vassal_Overlord("tgt") })
+	m.fire("FactionLeaderDeclaresWar", {
+		character = function() return { faction = function() return faction(m, "tgt") end } end,
+	})
+	snapshot(m, env)
+	return m
+end
+
+test("MP: the overlord of a vassal listed twice does not depend on pairs() order", function()
+	eq_log(overlord_with_order(true).log, overlord_with_order(false).log)
+end)

@@ -22,7 +22,6 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| VAS-2, VAS-4 | common/mk1212_vassal_tracking.lua | Nil vassal lists after a load raise errors (VAS-2). `Get_Vassal_Overlord` uses `pairs` order (VAS-4). | Code |
 | PFAV-2 | mechanics/pope/mechanics_pope_favour.lua:529 | A real-time `TimeTrigger` gates a post-battle favour change. | Depends on Q1 |
 | PFAV-x | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication always raises a Lua error (`FACTIONS_DFN_LEVEL(...)` is called as a function). It is the same on every machine, but it drops later listeners (see EH-1). | Code |
 | WW-1 | mechanics/mechanics_war_weariness.lua:67-79 | `TURN_AT_WAR` is scaled by `difficulty_level()`. If that returns each player's own difficulty in MP, different bundles are applied on each machine. | Unverified (Q2) |
@@ -41,6 +40,8 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | IRON-1..3 | ironman/ironman.lua | Forced off in MP. This also removes the local-faction `end_turn` and the local save name. | HIGH | not yet |
 | CHAL-1 | challenges/main.lua | All challenges forced off in MP | HIGH | not yet |
 | VAS-1 | common/mk1212_vassal_tracking.lua | In MP, vassal events are queued in model order and resolved at the next faction turn start/end, with no timers. The queue is saved. SP unchanged. | HIGH | not yet |
+| VAS-2 | common/mk1212_vassal_tracking.lua | Missing vassal list after a load is created before use. Also fixes the SP error after a reload. | HIGH | not yet |
+| VAS-4 | common/mk1212_vassal_tracking.lua | `Get_Vassal_Overlord` uses sorted keys, not `pairs` order | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
@@ -78,7 +79,7 @@ These come up again and again. Each needs one shared solution before any script 
 |---|---|---|---|
 | Boot (`scripting`, `mk1212_start`) | Active | MEDIUM | Initializers run with no `pcall`. `boot_req` hides failed loads. A per-machine `cm:shutdown()` check. |
 | Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the same-patch-state rule. Change Capital: external exe edits the save. |
-| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1 fixed. See VAS-2/4, COM-2..8, LOC, GUI. |
+| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1, VAS-2, VAS-4 fixed (VAS-3 is a dead branch, left as is). See COM-2..8, LOC, GUI. |
 | Occupation decisions | SP-only | HIGH | UI pick + local faction + timer |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
 | Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
