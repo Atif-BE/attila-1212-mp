@@ -266,6 +266,10 @@ The in-game questions are minor and don't block work. Until a session answers th
   - Direct `cm:model():random_percent` draws aren't traced. They show up only through later diverging lines.
   - The fingerprint covers treasury, region and character counts, armies (position and size) and region owners. It does not cover diplomacy, effect bundles or buildings.
 - **Timing caveat (T1):** the tracer adds CPU work at faction turn start on the machine running it, which shifts that machine's real-time timers relative to the model. A desync that only shows up with the tracer is a lead on a T1 timer race, not a tracer bug.
+- **Engine facts confirmed in game (2026-10-29, SP new campaign, tracer v3):**
+  - The player's first `FactionTurnStart` fires *before* first-tick callbacks, so header lines come after the first turn-1 snapshot.
+  - `cm:is_new_game()` already returns true at that first `FactionTurnStart`.
+  - Lua numbers appear to be single precision, so keep integer arithmetic below 2^24.
 - **Session routine:** both players always run the tracer.
   1. Each machine writes `MK1212_mptrace_<faction>_<date>.log`, with a new file per campaign start or load, into the `MK1212_mptrace\` subfolder of its Attila install folder. Each player creates that folder once; if it's missing, the log goes into the install folder itself.
   2. After a session, the friend sends their log file(s).
