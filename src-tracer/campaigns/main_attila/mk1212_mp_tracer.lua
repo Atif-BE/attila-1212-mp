@@ -32,7 +32,8 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "2";
+local TRACER_VERSION = "3";
+local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
 local MAX_ARG_TEXT = 256; -- longer arguments (e.g. serialized save tables) are cut, plus a hash of the full value
@@ -89,14 +90,21 @@ local function guard(where, fn, ...)
 	end
 end
 
--- Simple deterministic string hash (djb2, kept below 2^32 so doubles stay exact).
-local function hash(s)
-	local h = 5381;
+-- Deterministic string hash. Attila's Lua appears to use single-precision numbers (the first real
+-- log showed djb2 hashes collapsing to values like f4400000), so every intermediate stays below
+-- 2^24: two small polynomial checksums modulo primes under 2^16, combined into 8 hex digits.
+-- `observe` (tests only) receives each intermediate value.
+local function hash(s, observe)
+	local h1, h2 = 1, 0;
 	for i = 1, #s do
-		h = (h * 33 + s:byte(i)) % 4294967296;
+		local b = s:byte(i);
+		local a1, a2 = h1 * 31 + b, h2 * 37 + b;
+		if observe then observe(a1); observe(a2) end
+		h1, h2 = a1 % 65521, a2 % 65519;
 	end
-	return string.format("%08x", h);
+	return string.format("%04x%04x", h1, h2);
 end
+MK1212_MP_TRACER_HASH = hash;
 
 --------------------------------------------------------------------------------------------------
 -- State fingerprints (read-only)
@@ -209,12 +217,16 @@ local function on_faction_turn(context, phase)
 		local turn = now_turn();
 		if turn ~= last_world_turn then
 			last_world_turn = turn;
+			-- LoadingGame also fires for new campaigns, and the first FactionTurnStart can come before
+			-- first tick, so decide here.
 			local scope = "world";
-			if loaded_from_save then
+			local new_game = false;
+			pcall(function() new_game = cm:is_new_game() end);
+			if loaded_from_save and not new_game then
 				scope = "world_after_load";
-				loaded_from_save = false;
 			end
-			emit("X", scope, "-", world_snapshot());
+			loaded_from_save = false;
+			emit("X", scope, "-", world_snapshot(), "new_game=" .. tostring(new_game));
 		end
 	end
 	emit("X", phase, faction:name(), hash(faction_fingerprint(faction)));
@@ -337,7 +349,15 @@ end
 local function write_header()
 	local local_faction = "unknown";
 	pcall(function() local_faction = cm:get_local_faction() end);
-	file_path = "MK1212_mptrace_" .. tostring(local_faction) .. "_" .. os.date("%Y%m%d_%H%M%S") .. ".log";
+	-- Prefer the MK1212_mptrace subfolder of the game folder (created once by the player; Lua cannot
+	-- create folders without a console window). Fall back to the game folder itself.
+	local file_name = "MK1212_mptrace_" .. tostring(local_faction) .. "_" .. os.date("%Y%m%d_%H%M%S") .. ".log";
+	file_path = file_name;
+	local probe = io.open(LOG_FOLDER .. "/" .. file_name, "a");
+	if probe then
+		pcall(function() probe:close() end);
+		file_path = LOG_FOLDER .. "/" .. file_name;
+	end
 
 	emit("H", "tracer_version", TRACER_VERSION);
 	emit("H", "local_faction", local_faction);

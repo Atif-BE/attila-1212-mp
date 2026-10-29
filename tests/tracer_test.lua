@@ -43,7 +43,7 @@ end
 
 local function trace_text(written)
 	for path, text in pairs(written) do
-		if path:find("^MK1212_mptrace_") then return text, path end
+		if path:find("MK1212_mptrace_[^/]*%.log$") then return text, path end
 	end
 	return nil
 end
@@ -339,4 +339,56 @@ test("long command arguments are truncated with a hash of the full value", funct
 	local c = lines_of(trace_text(written), "C")[1]
 	ok(#c[5] < 400, "argument text not truncated: " .. #c[5])
 	ok(c[5]:find("#[0-9a-f]+"), c[5])
+end)
+
+-- In-game findings (first real log, 2026-10-29) -----------------------------------------------
+
+test("hash helper keeps every intermediate below 2^24 (exact in single-precision Lua)", function()
+	local m, env = booted_machine()
+	local h = env.MK1212_MP_TRACER_HASH
+	ok(type(h) == "function", "hash helper not exposed")
+	local max_seen = 0
+	local text = string.rep("faction|t=13000|f24@327,363#18|", 300)
+	local out = h(text, function(v) if v > max_seen then max_seen = v end end)
+	ok(max_seen < 2 ^ 24, "intermediate reached " .. max_seen)
+	ok(out:match("^%x%x%x%x%x%x%x%x$"), out)
+end)
+
+test("hashes of similar states stay distinct", function()
+	local m, env = booted_machine()
+	local seen, count = {}, 0
+	for t = 1, 200 do
+		local v = env.MK1212_MP_TRACER_HASH("faction|t=" .. t .. string.rep("|f1@1,2#3", 200))
+		if not seen[v] then seen[v] = true; count = count + 1 end
+	end
+	eq(count, 200)
+end)
+
+test("a new campaign whose first turn starts before first tick is not marked as loaded", function()
+	local w = copy(WORLD)
+	w.new_game = true
+	local m = Mock.new(w)
+	m.session_started = false
+	local written = {}
+	Scenario.load(m, { "mk1212_mp_tracer.lua" }, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	m.new_session()
+	m.load()
+	fire_turn(m, "mk_fact_vassal") -- in game the player's FactionTurnStart fires before first tick
+	m.first_tick()
+	fire_turn(m, "mk_fact_seljuks")
+	eq(lines_of(trace_text(written), "X")[1][4], "world")
+end)
+
+test("writes into the MK1212_mptrace folder when it exists", function()
+	local m, env, written = booted_machine(nil, { dirs = { "MK1212_mptrace" } })
+	fire_turn(m, "mk_fact_vassal")
+	local text, path = trace_text(written)
+	ok(path and path:find("^MK1212_mptrace/MK1212_mptrace_"), tostring(path))
+end)
+
+test("falls back to the game folder when MK1212_mptrace does not exist", function()
+	local m, env, written = booted_machine()
+	fire_turn(m, "mk_fact_vassal")
+	local text, path = trace_text(written)
+	ok(path and path:find("^MK1212_mptrace_"), tostring(path))
 end)
