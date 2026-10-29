@@ -48,6 +48,7 @@ local RECORDED = {
 	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
+	"attack", "override_ui", "override_mission_succeeded_status",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -106,6 +107,7 @@ function Mock.new(opts)
 		})
 	end
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
+	local faction_by_cqi = {}
 	local characters_by_cqi = {}
 	-- relations[kind][a .. "|" .. b] = true, stored both ways.
 	local relations = { allied = {}, war = {} }
@@ -121,6 +123,7 @@ function Mock.new(opts)
 	function m.set_war(a, b, on) set_relation("war", a, b, on) end
 	for _, f in ipairs(opts.factions or {}) do
 		local faction
+		local faction_cqi = f.cqi or (100 + #factions + 1)
 		local own_regions, forces, characters = {}, {}, {}
 		for _ = 1, (f.characters or 0) do table.insert(characters, strict("character", {})) end
 		for _, fc in ipairs(f.forces or {}) do
@@ -142,6 +145,8 @@ function Mock.new(opts)
 			is_null_interface = function() return false end,
 			name = function() return f.name end,
 			is_human = function() return f.human == true end,
+			-- factions[i].cqi, else 100 + its position in the list.
+			command_queue_index = function() return faction_cqi end,
 			state_religion = function() return f.religion or "att_rel_pag_pagan" end,
 			treasury = function() return f.treasury or 0 end,
 			region_list = function() return list_of(own_regions, "region_list") end,
@@ -156,6 +161,7 @@ function Mock.new(opts)
 				return false
 			end,
 			is_horde = function() return f.horde == true end,
+			home_region = function() return own_regions[1] or null_interface end,
 			-- factions[i].leader_cqi gives the faction a leader (null interface otherwise).
 			faction_leader = function()
 				if not f.leader_cqi then return null_interface end
@@ -200,6 +206,7 @@ function Mock.new(opts)
 		end
 		table.insert(factions, faction)
 		by_key[f.name] = faction
+		faction_by_cqi[faction:command_queue_index()] = faction
 	end
 	for _, key in ipairs(opts.abandoned or {}) do
 		local region = strict("region", {
@@ -219,6 +226,7 @@ function Mock.new(opts)
 		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end
+	function model:faction_for_command_queue_index(cqi) return faction_by_cqi[cqi] or null_interface end
 	function model:character_for_command_queue_index(cqi) return characters_by_cqi[cqi] or null_interface end
 	function m.remove_character(cqi) characters_by_cqi[cqi] = nil end
 	function model:pending_battle()
@@ -288,6 +296,15 @@ function Mock.new(opts)
 	function cm:register_first_tick_callback(fn) table.insert(m.first_tick_callbacks, fn) end
 	function cm:register_session_created_callback(fn) table.insert(m.session_callbacks, fn) end
 	function cm:register_ui_created_callback(fn) table.insert(m.ui_created_callbacks, fn) end
+
+	-- Like vanilla (lib_campaign_manager -> eh:remove_listener): removes every listener with that name.
+	function cm:remove_listener(name)
+		for _, list in pairs(m.listeners) do
+			for i = #list, 1, -1 do
+				if list[i].name == name then table.remove(list, i) end
+			end
+		end
+	end
 
 	function cm:add_listener(name, event, condition, callback, persistent)
 		m.listeners[event] = m.listeners[event] or {}

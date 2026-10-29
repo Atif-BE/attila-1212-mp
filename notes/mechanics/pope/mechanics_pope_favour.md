@@ -40,6 +40,7 @@
 - Fix direction: index the table the way `:727-729` does.
 
 ### PFAV-4 MEDIUM — Global post-battle flags are shared by all factions
+- **Status:** RESOLVED by PFAV-2 (2026-10-29), no change. In MP both flags are cleared at every `PendingBattle`, and Attila resolves campaign battles one at a time. So a captive decision only ever sees the flags of the battle it follows. In a human-vs-human Catholic battle only the winner gets a captive decision. Relies on Q7 like PFAV-2.
 - Where: `POSTBATTLE_DECISION_ENEMY_CATHOLIC` / `POSTBATTLE_DECISION_MADE_RECENTLY` (`:24-25`), set at `:501-509` and consumed at `:514`. Also read by UI tooltips at `mechanics_pope_ui.lua:243` (SP-only).
 - What: A single global holds "the last battle was Catholic vs Catholic". It is written by `CharacterCompletedBattle` and `CharacterParticipatedAsSecondaryGeneralInBattle` for any human Catholic character.
 - Why it breaks MP: This assumes one human. When two humans fight each other, or a human battle's post-battle event is interleaved with another human's battle, the flag value belongs to whichever battle ran last. It is deterministic, but the outcome can be wrong for one of the players. Combined with PFAV-2, which human gets the favour change depends on timing.

@@ -11,7 +11,12 @@
 - Why it desyncs: it is safe only if Attila's `campaign_manager:random_number` draws from the synced model RNG. If it wraps `math.random` (unseeded or seeded per machine), the host adds the trait to leader X while the client does not, which changes character stats and death timing. The vanilla `lib_campaign_manager.lua` is not in `original/` or the 1212 packs. CONFIRM by extracting it from Attila's `data.pack` and reading `campaign_manager:random_number`. This one check decides the severity of every `cm:random_number` use across the mod.
 - Fix direction: if it is not model-backed, replace it with a deterministic, saved, seeded RNG shared by all machines.
 
-### COM-2 MEDIUM — Age roll frequency scales with the number of humans
+### COM-2 MEDIUM (M1) — Age roll frequency scales with the number of humans
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the faction-leader age check in `FactionTurnStart_Global` is guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
+- **Proof:** `tests/m1/once_per_round_test.lua`, "COM-2 MP". Against the previous code it ran twice per round with two humans. A save and load inside a round keeps the guard.
+- **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
+- **In-game:** not yet tested
 - Where: `:145-156`
 - What: the all-faction-leaders age check runs once per human `FactionTurnStart`. With N humans it runs N times per round.
 - Why it breaks MP: it is deterministic, but older leaders gain `mk_trait_old` (and die) noticeably faster in a 2+ human MP game than in SP. It is a "one player" assumption.

@@ -4,6 +4,7 @@
 
 ## Findings
 ### PLAGUE-1 MEDIUM — Only the first two humans get the Black Death message
+- **Status:** NOT APPLICABLE (2026-10-29). Attila MP campaigns have at most two players, so `HUMAN_FACTIONS[1]` and `[2]` cover everyone.
 - Where: `original/campaigns/main_attila/mechanics/mechanics_plague.lua:100-120` (`HUMAN_FACTIONS[1]` and `HUMAN_FACTIONS[2]` only).
 - What: The message event goes to human #1 and, if present, #2. With 3+ humans the rest get nothing.
 - Why: multi-human assumption. Deterministic (no desync), since `HUMAN_FACTIONS` is built from the model faction list (`common/mk1212_common.lua:122-126`).

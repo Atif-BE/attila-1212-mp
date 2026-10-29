@@ -156,6 +156,27 @@ function Add_MK1212_Common_Listeners()
 	end
 end
 
+-- MP fixes submod (COM-2, POPE-2, MONG-4, TIM-3): 1212 runs some world-wide checks "on the human's
+-- turn start", which with two humans in MP runs them twice per round. In MP, returns true only the
+-- first time it is asked for a given check in a turn (round). Always true in SP. Saved.
+MP_ROUND_CHECKS = {};
+
+function MP_Once_Per_Round(check_name)
+	if cm:is_multiplayer() == false then
+		return true;
+	end
+
+	local turn_number = cm:model():turn_number();
+
+	if MP_ROUND_CHECKS[check_name] == turn_number then
+		return false;
+	end
+
+	MP_ROUND_CHECKS[check_name] = turn_number;
+
+	return true;
+end
+
 function FactionTurnStart_Global(context)
 	__clear_all_pending_immortality();
 
@@ -174,7 +195,7 @@ function FactionTurnStart_Global(context)
 		end
 	end
 
-	if context:faction():is_human() then
+	if context:faction():is_human() and MP_Once_Per_Round("faction_leader_age") then
 		local faction_list = cm:model():world():faction_list();
 
 		for i = 0, faction_list:num_items() - 1 do
@@ -758,6 +779,8 @@ cm:register_loading_game_callback(
 			REGION_TO_TRANSFER = {transfer[1], transfer[2]};
 		end
 
+		MP_ROUND_CHECKS = LoadKeyPairTableNumbers(context, "MP_ROUND_CHECKS"); -- missing in older saves: empty
+
 		__PENDING_IMMORTALITY_CLEAR = {};
 
 		local immortality_string = cm:load_value("PENDING_IMMORTALITY_CLEAR", "", context);
@@ -807,6 +830,7 @@ cm:register_saving_game_callback(
 		end
 
 		cm:save_value("PENDING_IMMORTALITY_CLEAR", immortality_string, context);
+		SaveKeyPairTable(context, MP_ROUND_CHECKS, "MP_ROUND_CHECKS");
 	end
 );
 

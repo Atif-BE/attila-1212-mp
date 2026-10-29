@@ -160,9 +160,8 @@ function FactionTurnStart_England(context)
 			end
 		end
 	elseif france:is_human() == true and context:faction():name() == FRANCE_KEY then
-		if cm:model():turn_number() == FRANCE_MISSION_WIN_TURN and FRANCE_MISSION_ACTIVE == true then
-			cm:override_mission_succeeded_status(FRANCE_KEY, "mk_mission_story_france_survive_invasion", true);
-		end
+		-- ENG-1/FRA-2: France's own story script decides its "survive the invasion" mission on this
+		-- turn (by who holds Rouen); England's script no longer forces it to succeed first.
 	elseif context:faction():name() == ENGLAND_REBEL_KEY then
 		if england:at_war_with(pretenders) == false and pretenders:is_null_interface() == false then
 			cm:force_declare_war(ENGLAND_KEY, ENGLAND_REBEL_KEY);

@@ -9,6 +9,7 @@
 - Fix direction: skip achievement loading in MP, or wrap it in pcall.
 
 ### ACH-2 MEDIUM — achievements unlocked for whichever human qualifies, on every machine
+- **Status:** ACCEPTED, no change (2026-10-29). `Unlock_Achievement` only writes a local file and shows a UI pop-up, so a wrong unlock on the other player's machine is cosmetic and never reaches game state.
 - Where: `:87-243` (`FactionTurnStart_Achievement_Check` for any `is_human()` faction) and external callers (kingdom_persia.lua:108, byzantium_reconquest.lua:270, challenge_this_is_total_war.lua:58, and pope/silk road/population scripts).
 - Why it desyncs / breaks MP: with 2+ humans, player B's machine unlocks an achievement that player A earned. This assumes one player. It is local-only, not a desync.
 - Fix direction: check `faction_name == cm:get_local_faction()` before unlocking (a local-only effect, so that is safe), or disable in MP.

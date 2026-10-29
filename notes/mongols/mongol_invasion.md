@@ -31,7 +31,16 @@
 - Why it desyncs / breaks MP: every machine loads the same save, so they stay consistent, but state after a reload differs from state before it (duplicate upkeep warnings). `free_upkeep_warned_this_turn` (`:32`) is unsaved and never set true, so it has no effect.
 - Fix direction: reset the string before the second loop.
 
-### MONG-4 MEDIUM — multi-human assumptions
+### MONG-4 MEDIUM (M1) — multi-human assumptions
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the turn-10 precursor incident in `FactionTurnStart_Mongols` is guarded by `MP_Once_Per_Round`, placed after the Jochi/Tolui check. So it runs at the first human turn start that is not a Mongol faction, and a human Golden Horde or Ilkhanate going first does not use it up. The guard is (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
+- **Proof:** `tests/m1/once_per_round_test.lua`, "MONG-4 MP", including a human Golden Horde going first. Against the previous code it ran twice per round with two humans.
+- **Side effects (MP only, deterministic):**
+  - the check now looks at region owners once per round. If no human held a target region at the first check but one takes one later that turn, the incident no longer fires (as in SP, which has one check per round);
+  - the original `return` after issuing the incident skipped the host-only bundle-timer block at the end of the handler. When the non-host human uses up the guard, the host's turn on turn 10 now runs that block.
+- **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
+- **In-game:** not yet tested
+- **Message part: not applicable.** The invasion message goes to `HUMAN_FACTIONS[1]` and `[2]`, and Attila MP campaigns have at most two players.
 - Where: the precursor incident (`:94-113`) runs on *each* human faction's turn start at turn 10. Each time, it re-issues the incident to the first human owner of an Ilkhanate/Golden Horde region, so with 2+ humans the incident is duplicated. The `return` at `:101`/`:110` also skips the rest of the handler. The invasion message only goes to `HUMAN_FACTIONS[1]` and `[2]` (`:229-249`).
 - Why it desyncs / breaks MP: deterministic, but the behaviour is wrong with 2+ (or 3+) humans.
 - Fix direction: saved "issued" flag; loop all `HUMAN_FACTIONS`.

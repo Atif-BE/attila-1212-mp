@@ -10,7 +10,12 @@
 - Why it can desync: `cm:random_number` comes from CA's `campaign_manager`, and that library is not in `original/`. If it wraps `math.random`, each machine draws a different number. Before 1492 the result is thrown away, so nothing desyncs. After the list runs out, each machine spawns a Pope with a different name and age, which desyncs. `cm:model():random_percent` at `:173` is the model RNG and is assumed synced. UNVERIFIED: to confirm, extract `campaign_manager.lua` from Attila's own `data` packs and check `random_number`.
 - Fix direction: use the model RNG (`cm:model():random_percent` / `random_number` on the model), or confirm that `cm:random_number` already uses it.
 
-### POPE-2 MEDIUM — Succession logic runs once per human faction per round
+### POPE-2 MEDIUM (M1) — Succession logic runs once per human faction per round
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the succession block in `FactionTurnStart_Pope` (`src/.../mechanics/pope/mechanics_pope.lua`) is guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
+- **Proof:** `tests/m1/once_per_round_test.lua`, "POPE-2 MP". Against the previous code it ran twice per round with two humans.
+- **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
+- **In-game:** not yet tested
 - Where: `mechanics_pope.lua:161-194` (the `context:faction():is_human()` gate in `FactionTurnStart_Pope`).
 - What: The changeover check runs at the turn start of every human faction. In SP that is once per round. With N humans it is N times per round.
 - Why it breaks MP: It is deterministic, so it does not desync, but the behaviour changes with the number of humans. On the random path (`:165-178`, reached once `NextPope()` is nil), `random_percent(CHANCE)` is rolled N times per round, so Popes are replaced roughly N times as often. On the scripted path, the change happens at the first human's turn start, so it depends on turn order: the second human's turn start in the same round sees the new Pope.

@@ -25,7 +25,14 @@
 - Why it desyncs / breaks MP: dormant today. If re-enabled, the timing is real-time and per machine, so the war declarations could land at different model points.
 - Fix direction: declare the wars directly in the turn-337 FactionTurnStart branch.
 
-### TIM-3 MEDIUM — multi-human assumptions
+### TIM-3 MEDIUM (M1) — multi-human assumptions
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the precursor incident in `FactionTurnStart_Timurid_Preservation` is guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
+- **Proof:** `tests/m1/once_per_round_test.lua`, "TIM-3 MP". Against the previous code it ran twice per round with two humans.
+- **Side effect (MP only):** region owners are checked once per round. A target region taken later that turn by the other human no longer triggers the incident, as in SP.
+- **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
+- **In-game:** not yet tested
+- **Message part: not applicable** (two players at most in Attila MP).
 - Where: the precursor incident (`:52-60`) fires on each human faction's turn start at turn 332, so it is duplicated with 2+ humans. The invasion message only goes to `HUMAN_FACTIONS[1]`/`[2]` (`:75-95`).
 - Fix direction: saved "issued" flag; loop all humans.
 

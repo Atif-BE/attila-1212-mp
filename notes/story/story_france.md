@@ -13,7 +13,8 @@
 - Why it desyncs / breaks MP: deterministic (it errors identically on every machine), but peace with England's allies never happens.
 - Fix direction: fetch `faction_list`/`england` from the model inside the function.
 
-### FRA-2 MEDIUM — conflicting mission override with story_england.lua
+### FRA-2 MEDIUM (M1) — conflicting mission override with story_england.lua
+- **Status:** FIXED (2026-10-29) with ENG-1: France's script alone decides (user decision). See `notes/story/story_england.md` ENG-1.
 - See ENG-1: on France's turn 6 both scripts call `override_mission_succeeded_status` for `mk_mission_story_france_survive_invasion` (`:149-157` here). The order is the same on every machine; this only matters when England and France are both human.
 
 ## Dependencies

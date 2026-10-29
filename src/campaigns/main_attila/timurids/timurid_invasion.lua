@@ -49,7 +49,7 @@ end
 function FactionTurnStart_Timurid_Preservation(context)
 	local turn_number = cm:model():turn_number();
 
-	if turn_number == TIMURID_PRECURSOR_INCIDENT_TURN and context:faction():is_human() then
+	if turn_number == TIMURID_PRECURSOR_INCIDENT_TURN and context:faction():is_human() and MP_Once_Per_Round("timurid_precursor") then
 		for i = 1, #REGIONS_ILKHANATE do
 			local region = cm:model():world():region_manager():region_by_key(REGIONS_ILKHANATE[i]);
 

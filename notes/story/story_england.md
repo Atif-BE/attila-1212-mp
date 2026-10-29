@@ -3,7 +3,14 @@
 **Purpose:** England–France war dilemma and Normandy mission, Magna Carta dilemmas, barons' civil war, and notification to an allied human HRE.
 
 ## Findings
-### ENG-1 MEDIUM — two humans (England + France) both drive the France invasion mission
+### ENG-1 MEDIUM (M1) — two humans (England + France) both drive the France invasion mission
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Decision (user, 2026-10-29):** France's own script decides France's mission.
+- **Fix:** `FactionTurnStart_England` no longer forces `mk_mission_story_france_survive_invasion` to succeed on France's mission turn (`src/.../story/story_england.lua`). `story_france.lua:149-157` alone decides it, by who holds Rouen.
+- **Correction:** this happened whenever France is human, not only with England human too. `FactionTurnStart_England` is registered unconditionally, so in SP with a human France both calls ran, success first.
+- **Proof:** `tests/story/story_england_test.lua`. On the mission turn, France holding Rouen gives one `true`, and England holding Rouen gives one `false`, with England human or AI. Against the previous code it was `true` then the Rouen result.
+- **SP change (probable, covered by the user decision):** England's branch needed only a human France and ran on the turn named `FRANCE_MISSION_WIN_TURN`. So 1212 probably meant a human France to always win this mission. If the forced success fires `MissionSucceeded` straight away, `MissionSucceeded_France` clears `FRANCE_MISSION_ACTIVE`, and France's own Rouen check never ran. A human France in SP most likely always succeeded, and now fails if England holds Rouen on turn 6.
+- **In-game:** not yet tested
 - Where: England's dilemma choice issues France's mission (`original/campaigns/main_attila/story/story_england.lua:211-222`). At France's turn 6 England's listener forces it succeeded (`:162-165`), while story_france.lua:149-157 overrides it to true/false depending on who holds Rouen.
 - What: both listeners run on France's FactionTurnStart. The result depends on listener registration order (England's listeners are added first, `story/main.lua:30-31`).
 - Why it desyncs / breaks MP: deterministic (same order on every machine), but the outcome is inconsistent: the mission is first forced to succeed, then possibly failed. This only matters with England and France both human.
