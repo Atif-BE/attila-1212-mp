@@ -22,7 +22,7 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 
 | ID | Script | Problem | Confidence |
 |---|---|---|---|
-| POPE (succession) | mechanics/pope/mechanics_pope.lua | Succession runs once per human turn start, so it rolls N times per round with N humans. Deterministic, but the odds differ from SP. | Code |
+| — | — | None known. Every finding that ran in MP is fixed, accepted with a reason, or skipped by decision (save/reload, S1). What is left needs in-game evidence (open questions below) or belongs to the SP-only features. | — |
 
 ## Fixed
 
@@ -137,7 +137,14 @@ These sessions resume a dropped campaign by creating a new lobby and loading the
    - SLOT-1: block in MP.
 
    Each one is test-first with a determinism test.
-2. **Remove the real-time timer state changes** (T1: VAS-1, PFAV-2 and COM-6 done), on the safe assumption for Q1.
+2. **Done (2026-10-29): remove the real-time timer state changes** (T1: VAS-1, PFAV-2, COM-6).
+2b. **Done (2026-10-29): remaining live MP items.**
+    - C1: WW-1 and DIFF-1 (Normal difficulty in MP until Q2).
+    - E1: EH-1 and START-1 (protected listeners and initializers).
+    - Same-on-every-machine errors: PFAV-3, MECCA-1, WW-2, FRA-1, ENG-3, NICK-2.
+    - L1: BOOT-1.
+    - M1: NAV-1, ENG-1, COM-2, POPE-2, MONG-4, TIM-3.
+    - S1: skipped by decision.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
 4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI.
 
