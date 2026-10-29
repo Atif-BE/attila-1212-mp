@@ -23,6 +23,7 @@
 --   M args result            math.random call (machine-local RNG: any M line in MP is suspect)
 --   X scope faction hash     fingerprint: "world"/"world_after_load" once per turn, a faction at its turn start/end
 --   S faction|regions ...    full world snapshot, once per turn
+--   A probe details          engine-timing probe (Q9: "liberation liberator liberated allied=bool at=event|turn_end:faction")
 --   ERR where message        tracer error (the game continues)
 --
 -- Not traced: model RNG draws made directly through cm:model():random_percent (cannot be wrapped
@@ -32,7 +33,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "3";
+local TRACER_VERSION = "4";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -45,6 +46,7 @@ local acting_faction = "-";
 local last_world_turn = nil;
 local session_started = false;
 local loaded_from_save = false;
+local pending_liberations = {}; -- Q9: { liberator, liberated } awaiting their turn-end probe
 
 local function now_turn()
 	if not session_started then return "boot" end
@@ -235,6 +237,32 @@ local function on_faction_turn(context, phase)
 	end
 end
 
+-- Q9: when FactionBecomesLiberationVassal fires, is the alliance (liberation, not vassal) already set?
+local function allied_text(liberator, liberated)
+	local world = cm:model():world();
+	return "allied=" .. tostring(world:faction_by_key(liberator):allied_with(world:faction_by_key(liberated)));
+end
+
+local function on_liberation(context)
+	local liberator = context:liberating_character():faction():name();
+	local liberated = context:faction():name();
+	emit("A", "liberation", liberator, liberated, allied_text(liberator, liberated), "at=event");
+	pending_liberations[#pending_liberations + 1] = { liberator, liberated };
+end
+
+local function on_liberation_turn_end(context)
+	if #pending_liberations == 0 then return end
+	local pending = pending_liberations;
+	pending_liberations = {};
+	local at = "at=turn_end:" .. context:faction():name();
+	for i = 1, #pending do
+		local liberator, liberated = pending[i][1], pending[i][2];
+		guard("liberation_probe", function()
+			emit("A", "liberation", liberator, liberated, allied_text(liberator, liberated), at);
+		end);
+	end
+end
+
 local function add_tracer_listeners()
 	for _, event in ipairs(MODEL_EVENTS) do
 		cm:add_listener("MK1212_MP_Tracer_" .. event, event, true, function(context)
@@ -242,7 +270,10 @@ local function add_tracer_listeners()
 			if event == "FactionTurnStart" then
 				guard(event, on_faction_turn, context, "start");
 			elseif event == "FactionTurnEnd" then
+				guard(event, on_liberation_turn_end, context);
 				guard(event, on_faction_turn, context, "end");
+			elseif event == "FactionBecomesLiberationVassal" then
+				guard(event, on_liberation, context);
 			end
 		end, true);
 	end

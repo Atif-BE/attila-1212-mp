@@ -392,3 +392,45 @@ test("falls back to the game folder when MK1212_mptrace does not exist", functio
 	local text, path = trace_text(written)
 	ok(path and path:find("^MK1212_mptrace_"), tostring(path))
 end)
+
+-- Q9: is the liberated faction already allied with the liberator when FactionBecomesLiberationVassal
+-- fires, or only later? The tracer logs allied_with at the event and at the next faction turn end.
+test("logs the liberation alliance state at the event and at the next turn end", function()
+	local m, env, written = machine()
+	local w = m.cm:model():world()
+	local function liberate(liberator, liberated)
+		m.fire("FactionBecomesLiberationVassal", {
+			liberating_character = function() return { faction = function() return w:faction_by_key(liberator) end } end,
+			faction = function() return w:faction_by_key(liberated) end,
+		})
+	end
+	liberate("mk_fact_latinempire", "mk_fact_vassal")
+	m.set_allied("mk_fact_latinempire", "mk_fact_vassal", true) -- the engine sets it after the event
+	m.fire("FactionTurnEnd", { faction = function() return w:faction_by_key("mk_fact_latinempire") end })
+	m.fire("FactionTurnEnd", { faction = function() return w:faction_by_key("mk_fact_seljuks") end })
+	local probes = {}
+	for _, f in ipairs(lines_of(trace_text(written), "A")) do
+		table.insert(probes, { f[4], f[5], f[6], f[7], f[8] })
+	end
+	eq(probes, {
+		{ "liberation", "mk_fact_latinempire", "mk_fact_vassal", "allied=false", "at=event" },
+		{ "liberation", "mk_fact_latinempire", "mk_fact_vassal", "allied=true", "at=turn_end:mk_fact_latinempire" },
+	})
+end)
+
+test("the liberation probe changes no game state", function()
+	local function run(with_tracer)
+		local m = Mock.new({ factions = WORLD.factions, multiplayer = true })
+		if with_tracer then Scenario.load(m, { "mk1212_mp_tracer.lua" }, { files = { ["used_mods.txt"] = USED_MODS } }) end
+		local w = m.cm:model():world()
+		m.fire("FactionBecomesLiberationVassal", {
+			liberating_character = function() return { faction = function() return w:faction_by_key("mk_fact_latinempire") end } end,
+			faction = function() return w:faction_by_key("mk_fact_vassal") end,
+		})
+		m.fire("FactionTurnEnd", { faction = function() return w:faction_by_key("mk_fact_latinempire") end })
+		return m
+	end
+	local with, without = run(true), run(false)
+	eq_log(non_io(with.log), non_io(without.log))
+	eq_log(with.draws, without.draws)
+end)
