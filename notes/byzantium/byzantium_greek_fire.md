@@ -1,0 +1,26 @@
+# byzantium/byzantium_greek_fire.lua
+**MP status:** ACTIVE — `Byzantium_Initializer` (`original/campaigns/main_attila/byzantium/main.lua:19-20`, called from `mk1212_start.lua:64`) always calls `Add_Byzantium_Greek_Fire_Listeners()`; there is no MP gate.
+**Purpose:** Periodic "maintain Greek Fire" dilemma for human Epirus/Nicaea/Trebizond; refusing removes the siphonatores unit; 1%/turn chance of an "explosion" dilemma that damages Constantinople's buildings.
+
+## Findings
+### GF-1 HIGH (latent) — `math.random` decides building damage
+- Where: `original/campaigns/main_attila/byzantium/byzantium_greek_fire.lua:174` inside `DillemaOrIncidentStarted_Byzantium_Greek_Fire` (`:161-189`), used by `cm:instant_set_building_health_percent` at `:182`.
+- What: each castle/city building in Constantinople loses `math.random(10, 40)` % health when the explosion dilemma starts.
+- Why it desyncs / breaks MP: the Lua RNG is per machine (no synced seed); host could set a building to 55%, client to 72% → model diverges. Currently unreachable: the explosion dilemma is only triggered behind `owning_faction():name() == faction_name` (`:69`, `:89`, `:109`) and `faction_name` is an undefined global (nil) in `Byzantium_Greek_Fire_Check` — no file assigns a global `faction_name` (only `local` uses, e.g. `common/ui/mk1212_global_ui.lua:140`). If that bug is fixed, this becomes CRITICAL.
+- Fix direction: use the model RNG (`cm:model():random_percent` / a synced helper) or a fixed damage amount.
+
+### GF-2 MEDIUM (UNVERIFIED) — timers rolled with `cm:random_number`
+- Where: `:51-53` (new game) and `:62`, `:82`, `:102` (each reset).
+- What: dilemma timers are drawn from `cm:random_number(50, 25)` for all three factions, even for AI ones.
+- Why it desyncs / breaks MP: if CA's `campaign_manager:random_number` wraps `math.random` (its source is engine-provided and not in `original/`), timers differ per machine → host triggers `trigger_dilemma` on a different turn than the client. If it wraps the model RNG it is safe. Confirm by checking the Attila `lua_scripts/campaign_manager.lua` in data.pack.
+- Fix direction: draw from a confirmed synced RNG (e.g. `cm:model():random_percent`-based helper).
+
+### GF-3 LOW — save of nil timers
+- Where: `:126`, `:129`, `:132` set timers to `nil`; `:198-202` save them; `:210-214` load with default 0.
+- What: after a refusal the timer is nil and reloads as 0. Harmless because the matching `GREEK_FIRE_*` flag is false. Deterministic.
+
+## Safe local-only uses
+- None. `is_human()` checks (`:64`, `:73`, …) read synced model state.
+
+## Dependencies
+- `EPIRUS_KEY`/`NICAEA_KEY`/`TREBIZOND_KEY` (byzantium/main.lua, kingdoms/kingdom_byzantium.lua). DilemmaChoiceMadeEvent / DillemaOrIncidentStarted assumed to fire on every machine (model events).

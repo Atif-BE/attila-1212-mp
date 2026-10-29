@@ -1,0 +1,39 @@
+# mechanics/hre/mechanics_hre_elections.lua
+**MP status:** DISABLED — `mkHRE:Add_Election_Listeners()` is only called from `Add_HRE_Listeners()` (`mechanics/hre/mechanics_hre.lua:30`), which is SP-only (`mechanics/main.lua:28-34`). Save/load callbacks (`:682-694`) run in MP and save empty tables.
+**Purpose:** Picks the prince-electors, runs AI votes, counts votes, and calls `Replace_Emperor` for the winner.
+
+## Findings
+
+### HREL-1 HIGH — Elector list seeded with `cm:get_local_faction()`
+- Where: `original/campaigns/main_attila/mechanics/hre/mechanics_hre_elections.lua:405-408`, and the weakest-elector trim that skips "the player" at `:418`.
+- What: `Add_New_Electors_HRE_Elections` adds the local faction to `elector_factions` if it is an HRE member, and never removes it when trimming.
+- Why it desyncs: host is `mk_fact_bavaria`, client is `mk_fact_saxony`, and both are HRE members. The host's elector list contains Bavaria and the client's contains Saxony, so the 7th elector slot differs. Vote counts, `Process_Election_Result` and `Replace_Emperor` then diverge, including effect bundles, wars and a region transfer.
+- Fix direction: add every human HRE member (or none) using a deterministic rule that does not depend on the local machine.
+
+### HREL-2 HIGH — `cm:random_number` decides AI votes
+- Where: `:556` (neutral faction picks one of three options), `:576` (a random HRE member).
+- What: the result picks the winner of the next election.
+- Why it desyncs: the same UNVERIFIED RNG question as HREF-3. Also, how many times this runs depends on how often `Refresh_HRE_Elections` runs (`:371-401`). That is called from `Set_Faction_State`, `Remove_From_Empire`, and the UI vote handlers. So even with a synced RNG, a UI-only call (HREU-1) shifts the RNG sequence on one machine.
+- Fix direction: use a synced RNG, and make sure votes are recalculated only from model events.
+
+### HREL-3 HIGH — Human votes only enter through UI clicks
+- Where: `Refresh_HRE_Elections` skips human factions (`:388, :396`). Human votes are written only by `Cast_Vote_For_Faction` and `Cast_Vote_For_Factions_Candidate_HRE` (`:617-664`), which are called from `ComponentLClickUp` (`mechanics_hre_ui.lua:221, :228`).
+- Why it desyncs: the clicking machine stores the vote in `elector_votes` and other machines do not. The next `Process_Election_Result_HRE_Elections` (`:135-267`) counts different totals, so a different emperor is chosen. See HREU-1.
+- Fix direction: send votes through a synced UI event (`UITriggerScriptEvent`-style) and change `elector_votes` only inside its handler.
+
+### HREL-4 MEDIUM — `election_in_progress` guard is not saved
+- Where: `:137-143, :254, :260`.
+- What: a re-entrancy flag kept in Lua and never saved. If an error escapes between setting and clearing it, elections stop until a reload clears it, and only on the machines that reload.
+- Fix direction: save it or remove it. It is only needed because of the recursion from `Replace_Emperor` back into elections.
+
+### HREL-5 LOW — Calls a function that does not exist
+- Where: `:550` calls `self:Find_Strongest_Faction_HRE_Elections` (singular). Only `Find_Strongest_Factions_HRE_Elections` (plural) exists (`:297`).
+- What: a loyal or puppet elector voting while the emperor is dead throws. The outer `pcall` in the wrapper (`:29`) catches it. It fails the same way on every machine, so it is not an MP issue on its own.
+
+## Notes on iteration order (checked; no finding)
+- `pairs(self.faction_states)` (`:306`) only builds a list used for membership tests, so order does not matter.
+- `pairs(self.elector_votes)` (`:372`, deleting while iterating, which Lua allows; `:608`, counting): the result does not depend on order.
+- `table.sort` (`:357`): same algorithm and same input on every machine, so ties resolve the same way.
+
+## Dependencies
+- `Get_Vassal_Overlord` (`common/mk1212_vassal_tracking.lua:262`), `FACTIONS_TO_FACTIONS_VASSALIZED`, `FactionIsAlive`, `mkHRE:Replace_Emperor` (factions file), `FACTIONS_DFN_LEVEL`.

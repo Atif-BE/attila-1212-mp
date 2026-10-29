@@ -1,0 +1,33 @@
+# mongols/mongol_invasion.lua
+**MP status:** ACTIVE — `Mongol_Initializer` (`original/campaigns/main_attila/mongols/main.lua:43-45`, called from `mk1212_start.lua:69`) always calls `Add_Mongol_Invasion_Listeners()`; no MP gate.
+**Purpose:** Turn-15 Mongol invasion (Golden Horde / Ilkhanate army spawns), AI Mongol army top-ups before turn 15, precursor incident, free-upkeep bundle tracking.
+
+## Findings
+### MONG-1 CRITICAL — spawn coordinates from unsynced `math.random`
+- Where: `original/campaigns/main_attila/mongols/mongol_invasion.lua:338-339` in `SpawnMongolArmyInZone`, feeding `cm:create_force` at `:341-352` (x, y and the army id string `faction..x..y..turn`).
+- What: every invasion army (10 at turn 15, `:206-222`) and every top-up army from `MongolArmyChecks` (`:372-373`, `:397-398`) is placed at a random tile in the spawn zone. Top-ups run on each AI Jochi/Tolui turn before 15 (`:154-156`, `:196-198`) and after their battles (`:279-299`).
+- Why it desyncs / breaks MP: host spawns an army at (897, 470), client at (899, 481), so the armies are in different positions and the model desyncs immediately. The id strings also differ per machine.
+- Fix direction: derive x/y deterministically (fixed tile list indexed by spawn count/turn) or from the synced model RNG.
+
+### MONG-2 MEDIUM — upkeep tracking loop removes during forward iteration
+- Where: `:253-275` (`for i = 1, #BUNDLES_APPLIED_JOCHI do ... table.remove(BUNDLES_APPLIED_JOCHI, i)`).
+- What: removing inside a numeric loop skips the next entry. The loop bound is fixed at start, so after a removal `BUNDLES_APPLIED_JOCHI[i]` becomes nil → "attempt to index nil" error that aborts the rest of the handler.
+- Why it desyncs / breaks MP: deterministic (same on all machines), but it is a script error. It runs on the "host" turn = `HUMAN_FACTIONS[1]` (`:91`, `:252`). That list is built from the model (`common/mk1212_common.lua:121-125`), so it is the same on every machine (SAFE as a host notion).
+- Fix direction: iterate backwards or rebuild the table.
+
+### MONG-3 MEDIUM — Tolui save string includes Jochi entries
+- Where: `:412-422`. `upkeep_savestring` is not reset before the Tolui loop, so `tolui_upkeep_savestring` holds Jochi + Tolui entries. The load at `:447-460` then puts Jochi forces into `BUNDLES_APPLIED_TOLUI`.
+- Why it desyncs / breaks MP: every machine loads the same save, so they stay consistent, but state after a reload differs from state before it (duplicate upkeep warnings). `free_upkeep_warned_this_turn` (`:32`) is unsaved and never set true, so it has no effect.
+- Fix direction: reset the string before the second loop.
+
+### MONG-4 MEDIUM — multi-human assumptions
+- Where: the precursor incident (`:94-113`) runs on *each* human faction's turn start at turn 10. Each time, it re-issues the incident to the first human owner of an Ilkhanate/Golden Horde region, so with 2+ humans the incident is duplicated. The `return` at `:101`/`:110` also skips the rest of the handler. The invasion message only goes to `HUMAN_FACTIONS[1]` and `[2]` (`:229-249`).
+- Why it desyncs / breaks MP: deterministic, but the behaviour is wrong with 2+ (or 3+) humans.
+- Fix direction: saved "issued" flag; loop all `HUMAN_FACTIONS`.
+
+### MONG-5 LOW — Tolui turn-1 war declares Jochi vs Khwarazm
+- Where: `:163-164` (`cm:force_declare_war(JOCHI_KEY, KHWARAZM_KEY)` in the Tolui branch). This is a bug in both SP and MP, and deterministic.
+
+## Dependencies
+- `HUMAN_FACTIONS` (common/mk1212_common.lua:15,121-125), `Get_Strongest_Faction`/`SetFactionsHostile` (common, deterministic), `REGIONS_GOLDEN_HORDE`/`REGIONS_ILKHANATE` (kingdoms/list_regions.lua), spawn zones and army strings (mongols/mongol_lists.lua, data only).
+- `ApplyMongolInvasionBundle` (`:301-316`) is a global and is overridden if mongol_historical_army.lua is loaded (see that note).

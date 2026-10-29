@@ -1,0 +1,25 @@
+# mechanics/hre/mechanics_hre.lua
+**MP status:** DISABLED — `Add_HRE_Listeners()` is only called in the SP branch of `Mechanic_Initializer` (`original/campaigns/main_attila/mechanics/main.lua:28-34`). Top-level code (the `mkHRE` table, sub-file requires, save/load callbacks at `:77-87`) still runs on every machine in MP.
+**Purpose:** Entry point for the HRE system. Requires the 8 sub-files, registers all HRE listeners, shows the intro message, and toggles the HRE button.
+
+## Findings
+
+### HRE-1 MEDIUM — Intro message sent to the local faction only
+- Where: `original/campaigns/main_attila/mechanics/hre/mechanics_hre.lua:24`, `:39-48`
+- What: on a new game, if `cm:get_local_faction()` is an HRE member or the pretender, `cm:show_message_event(local_faction, ...)` is called.
+- Why it matters in MP: each machine sends a different (or no) event-feed message. Host is `mk_fact_hre` and client is `mk_fact_france`: the host adds an event for HRE, the client adds nothing. This only matters if event-feed entries count as synced model state. That is UNVERIFIED and is the same question for every `show_message_event(cm:get_local_faction(), ...)` in this area (see HREF-6, HREG-2, HRED-3, HRER-4).
+- Fix direction: loop over the human factions (`is_human()`) that qualify and send each its own message, so every machine issues the same calls.
+
+### HRE-2 LOW — `DebugLog` writes to a hard-coded local file with `io.open`
+- Where: `mechanics_hre.lua:65-72`. Called from model code all over the HRE files (for example `mechanics_hre_factions.lua:446`, `mechanics_hre_elections.lua:31-43`).
+- What: appends to `C:\Users\mitch\...\mitch_debug_log.txt`. On other machines `io.open` returns nil and the write is skipped.
+- Why it matters in MP: nothing reads the file back, so it does not feed logic. But if `io` is nil in the game sandbox (UNVERIFIED), every `DebugLog` call throws. Calls inside `pcall` would abort part-way, and `State_Check` (`factions.lua:446`) is not inside a `pcall`. It would fail the same way on every machine, so it is deterministic but breaks behaviour.
+- Fix direction: route through the mod's normal logger or make it a no-op.
+
+## Safe local-only uses
+- `mkHRE:Button_Check()` (`:53-63`): uses the local faction only to show or hide `button_hre`. UI only.
+- Save/load callbacks (`:77-87`): registered unconditionally at require time, so identical on every machine. In MP they save and load the default `mkHRE.destroyed=false`. No issue.
+
+## Dependencies
+- `HasValue` (common), `mkHRE.factions`, `mkHRE.emperor_pretender_key`, `mkHRE.current_reform` (set in the sub-files).
+- Other MP-active areas read `mkHRE` globals: see HREF-1.

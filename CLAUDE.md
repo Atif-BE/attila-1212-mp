@@ -40,7 +40,9 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - `original/`: extracted 1212 scripts. **Never edit.** Baseline for diffs.
 - `src/`: modified copies, at the same internal pack path as in `original/`. Only files we change live here.
 - `tests/`: Lua test suite and game-API mocks.
-- `notes/`: findings, one file per script (`notes/<script_name>.md`), plus `STATUS.md`.
+- `notes/`: findings, one file per script, at the script's path relative to `original/campaigns/main_attila/` (or `original/` for other folders), e.g. `notes/mechanics/pope/mechanics_pope_favour.md`. `notes/STATUS.md` is the overview: settled questions, live MP issues, open in-game questions, shared blockers and the order of work.
+- `reference/vanilla/`: vanilla Attila scripts extracted from the game's `data.pack`, for reading CA library behaviour (e.g. `lib_campaign_manager.lua`). Git-ignored. Re-extract with `python tools/packtool.py extract "<Attila>/data/data.pack" reference/vanilla script/_lib/`.
+- `reference/1212ad_*/`: readable parts of Sol Invictus' MP-fix and LOD packs. Git-ignored, because their credits forbid copying or redistribution. The packs contain no scripts.
 - `build/`: built `.pack` files (git-ignored).
 - `source-packs/`: original 1212 packs (git-ignored, about 38 GB; never modify).
 - `tools/packtool.py`: read-only PFH4 lister/extractor.
@@ -58,6 +60,10 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
   - Never assert inside a game callback that might run under `pcall`. Record into the log during the scenario and assert afterwards.
 - `python tools/packtool.py list|extract <pack> ...` to pull more baseline files into `original/`.
 
+## How to resolve issues
+
+`notes/PLAYBOOK.md` holds the issue classes (R1 RNG, R2 draw order, L1 local faction, U1 UI-driven state, T1 timers, C1 per-machine config, O1 iteration order, S1 save/load, M1 multi-human, E1 errors, H1 coupling). For each class it gives the fix to use, the test that proves it, and the definitions of FIXED, VERIFIED, MP-READY and ENABLED. Classify every finding before fixing it.
+
 ## Workflow (TDD, always)
 
 For every change:
@@ -68,6 +74,7 @@ For every change:
 4. **Full suite.** Run all tests. Everything must pass. There is no skip mechanism, so never comment out a test to get to green.
 5. **Review.** Before committing, a separate reviewer subagent checks the diff (`src/` against `original/`, plus the tests). It isn't given my conclusions, only the code, the notes and this file. It checks for remaining desync risks, SP behaviour changes, and save-compatibility issues. Fix what it finds, re-run the tests, and review again if the fixes were not trivial.
 6. **Commit**, only after tests pass and the review is clean.
+7. **Record it**, in the same commit. Add a status block under the finding in its note: status, fix, proof (tests), **confidence (HIGH/MEDIUM/LOW) with the reason**, and the in-game result. Update its row in `notes/STATUS.md`. The format and the confidence levels are in `notes/PLAYBOOK.md`, "Recording a fix".
 
 ### Test harness design
 
@@ -77,11 +84,16 @@ For every change:
 - **SP regression test:** for any script that already works in SP, assert that SP behaviour after our change matches `original/` for the same scenario, unless the notes record a deliberate difference.
 - Tests run from the repo root with the single command in Tooling.
 
+## Load order (MP)
+
+Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack, so it must load above it.
+
 ## Testing in game
 
 - The usual setup is **one environment**. Use it for SP regression, and for MP via a hotseat-style or single-client check where possible, with `mp_debug.txt`/logs (git-ignored).
 - **Two environments sometimes.** True host+client MP campaigns are the only real desync check, so batch the scripts that need it. Mark in `notes/STATUS.md` which scripts are verified in 2-environment MP.
-- Unit and determinism tests are the gate for every commit. In-game checks are the gate for calling a script "done".
+- Unit and determinism tests are the gate for every commit, and for calling a script done or enabled. In-game MP sessions happen occasionally, in batches, and **never block** work. They raise or lower confidence, and they reopen a script if they find a desync.
+- The open in-game questions (Q1–Q6 in `notes/STATUS.md`) are minor. Work proceeds on the working assumptions in `notes/PLAYBOOK.md`.
 
 ## Rules
 

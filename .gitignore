@@ -3,3 +3,5 @@ build/
 mp_debug.txt
 *.log
 source-packs/
+reference/1212ad_*/
+reference/vanilla/

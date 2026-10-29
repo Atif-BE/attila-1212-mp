@@ -1,0 +1,77 @@
+# common/mk1212_common.lua
+**MP status:** ACTIVE — `Common_Initializer()` (common/main.lua:25-37) calls `Add_MK1212_Common_Listeners()` unconditionally; the save/load callbacks (`:699-719`) register at require time on every machine.
+**Purpose:** Shared globals, the global turn/garrison/selection listeners, and the shared helper library (save/load serializers, region/faction queries, `Transfer_Region_To_Faction`, CAI stance helpers) that most other areas call.
+
+## Findings
+
+### COM-1 MEDIUM (was CRITICAL; RNG question resolved) — Old-age traits rolled with `cm:random_number`
+- **Resolved 2026-10-29:** vanilla `campaign_manager:random_number` builds its result from `cm:model():random_percent(50)` draws (`reference/vanilla/script/_lib/lib_campaign_manager.lua:1868-1924`), so it uses the synced model RNG. The roll is MP-safe as long as every machine makes the same draws in the same order. What remains is that the roll runs once per human turn start (COM-2), so it happens N times per round with N humans. That is deterministic, but it changes the odds compared with SP.
+- Where: `original/campaigns/main_attila/common/mk1212_common.lua:229-270` (`Check_Character_Age`; draws at `:242`, `:251`, `:262`; `cm:force_add_trait` at `:244`, `:254`, `:265`). It is called from `FactionTurnStart_Global` (`:145-156`) for every faction leader whenever a human faction starts its turn, and on a new game for every character (`:113-117`, `random=false`, which still draws).
+- What: a 1-in-6 roll decides whether `mk_trait_old` is force-added.
+- Why it desyncs: it is safe only if Attila's `campaign_manager:random_number` draws from the synced model RNG. If it wraps `math.random` (unseeded or seeded per machine), the host adds the trait to leader X while the client does not, which changes character stats and death timing. The vanilla `lib_campaign_manager.lua` is not in `original/` or the 1212 packs. CONFIRM by extracting it from Attila's `data.pack` and reading `campaign_manager:random_number`. This one check decides the severity of every `cm:random_number` use across the mod.
+- Fix direction: if it is not model-backed, replace it with a deterministic, saved, seeded RNG shared by all machines.
+
+### COM-2 MEDIUM — Age roll frequency scales with the number of humans
+- Where: `:145-156`
+- What: the all-faction-leaders age check runs once per human `FactionTurnStart`. With N humans it runs N times per round.
+- Why it breaks MP: it is deterministic, but older leaders gain `mk_trait_old` (and die) noticeably faster in a 2+ human MP game than in SP. It is a "one player" assumption.
+- Fix direction: run once per round (e.g. on the first faction's turn start, or a round-start event) instead of per human turn.
+
+### COM-3 MEDIUM — UI-selection globals are per machine (cross-cutting hazard)
+- Where: `:193-196` (`CharacterSelected_Global` → `LAST_CHARACTER_SELECTED`, `Check_Last_Character_Force` `:272-289` → `ARMY_SELECTED_REGION`, `ARMY_SELECTED_TABLE`, `ARMY_SELECTED_STRENGTHS_TABLE`), `:223-227` (`OnSettlementSelected_Global` → `REGION_SELECTED`)
+- What: `CharacterSelected`/`SettlementSelected` are UI selection events. They fire on the machine whose player clicked, and the values never match across machines. (That they are local-only is standard CA behaviour but UNVERIFIED for Attila MP.)
+- Why it breaks MP: these globals are harmless in themselves. Any consumer that feeds them into a state change desyncs, e.g. `mechanics/pope/mechanics_pope_ui.lua:379` `cm:add_unit_to_force(..., LAST_CHARACTER_SELECTED:military_force()...)` (SP-only: Pope UI listeners are registered only when `cm:is_multiplayer() == false`, `mechanics_pope.lua:53-59`; verified 2026-10-29), `mechanics/mechanics_buffer_states.lua:130,202` `Transfer_Region_To_Faction(REGION_SELECTED, ...)` (SP-only), `mechanics/population/mechanics_population_ui.lua:395,430` `Change_Manpower_Region(...)` (SP-only). Other areas' notes should cite this ID.
+- Fix direction: state changes must take their target from a synced payload (e.g. a CQI or region key carried by a UI-trigger event), never from these globals.
+
+### COM-4 MEDIUM — `SACKED_SETTLEMENTS`/`SACKED_SETTLEMENTS2` are saved with the wrong serializer and always round-trip empty
+- Where: written as string-keyed maps at `:625-645` (`SACKED_SETTLEMENTS[region_key] = "sacked"`); saved at `:715-716` via `SaveTable` (`:725-733`, iterates `1..#tab`, so the result is `""`); loaded at `:704-705` via `LoadTable`.
+- What: after any load, both tables are empty. `SACKED_SETTLEMENTS` is reset every `FactionTurnStart` (`:131`), so only a mid-turn save/reload loses it. `SACKED_SETTLEMENTS2` (Population, SP-only) is never reset and never persists.
+- Why it breaks MP: `SackExploitCheck_Pope` (used by mechanics_pope_favour.lua:390 and mechanics_islam_mecca.lua:214, both active in MP) returns true again after a reload for a settlement already sacked this turn, which grants favour twice. Machines diverge only if some reloaded and others did not (e.g. a drop-in rejoin, if Attila supports it: UNVERIFIED). Otherwise it is a reload-vs-continuous difference.
+- Fix direction: save with `SaveKeyPairTable` / load with `LoadKeyPairTable`.
+
+### COM-5 MEDIUM — Deferred region transfer `REGION_TO_TRANSFER` is not saved and holds only one entry
+- Where: `:20`, `:133-143`, `:539-547`
+- What: an AI-turn transfer is parked in a single global until the next `FactionTurnStart` of another faction. It is not in the save callbacks (`:699-719`). A second deferral in the same turn overwrites the first.
+- Why it breaks MP: a save/reload between deferral and execution loses the transfer, which matters for rejoin and reload consistency. The single slot is deterministic but drops transfers (pope crusades `:309`/`:775` transfer several regions in a loop).
+- Fix direction: make it a saved queue.
+
+### COM-6 MEDIUM — Governor immortality is cleared on a real-time timer
+- Where: `:549-558` (`cm:set_character_immortality(..., true)`, `cm:transfer_region_to_faction`, then `cm:callback(__clear_temp_immortality, 0.1)`), `:25-33`
+- What: a model change (immortality off) runs 0.1 s of wall-clock time later. `__PENDING_IMMORTALITY_CLEAR` is not saved.
+- Why it breaks MP: a wall-clock callback lands at whatever model point each machine has reached. If the governor can die in that window (e.g. AI-turn processing continues), one machine has them immortal and another does not. A save inside the window leaves the governor permanently immortal after load. Whether `cm:callback` is real-time in Attila MP (vs. model-ticked) is UNVERIFIED.
+- Fix direction: clear immortality on a model event (next `FactionTurnStart` / `RegionChangesOwnership`) and persist the pending set.
+
+### COM-7 LOW — `math.random` in `Generate_Unit_List`
+- Where: `:471-482` (`math.random(#available_units)` at `:477`)
+- What: no callers in `original/` (grep), so it is dead today. It is non-deterministic if anyone uses it.
+- Fix direction: do not use it; switch it to the synced RNG if revived.
+
+### COM-8 LOW — Serializers iterate with `pairs()`, and `LoadKeyPairTables` drops empty lists
+- Where: `SaveKeyPairTable` `:763-771`, `SaveBooleanPairTable` `:773-781`, `SaveKeyPairTables` `:783-797` use `pairs`. `LoadKeyPairTables` `:871-873` only restores keys whose list is non-empty.
+- What: the saved string's order differs per machine, but the rebuilt table is identical, so no state divergence. The empty-list drop means `t[k]` is `{}` before a save and `nil` after a load. That breaks callers that do `#t[k]` or `table.insert(t[k], ...)` without a nil check (see notes/common/mk1212_vassal_tracking.md VAS-2). Values containing `,` or `;` corrupt the format (region display names after renaming, see notes/common/mk1212_update_region_loc.md).
+- Fix direction: when testing, compare tables, not saved strings; keep empty entries or nil-guard consumers.
+
+## Shared helpers (for other areas' notes)
+| Helper | Lines | Deterministic? | Notes |
+|---|---|---|---|
+| `Check_Character_Age(char, random)` | 229-270 | depends on `cm:random_number` (COM-1) | state-changing (`force_add_trait`) |
+| `Generate_Unit_List` | 471-482 | **NO** (`math.random`) | unused |
+| `Transfer_Region_To_Faction(region, faction)` | 539-562 | defers via unsaved global; real-time immortality clear | COM-5, COM-6 |
+| `FindClosestRegion` / `FindClosestPort(x,y,faction|"none")` | 369-453 | yes (index-ordered lists, strict `<` tie → first) | if nothing is found and `faction=="none"`, `faction:home_region()` is called on a string and errors |
+| `FactionIsAlive` | 357-367 | yes | returns nil (not false) for nil/"nil"; overridden by civil_war_fix.lua:85 |
+| `Get_Strongest_Faction` | 484-517 | yes (array order; ties → first) | |
+| `Religion_Check(faction)` | 526-537 | yes | fires custom `FactionReligionConverted`; the UI call path is SP-only (global_ui.lua:62) |
+| `Check_Razed_Regions` | 291-312 | yes | fires custom `RegionResettled` |
+| `SackExploitCheck_Pope/_Population` | 625-645 | yes, but state lost on load | COM-4 |
+| `CreateCivilWarArmy` | 314-355 | yes | `create_force` |
+| `SetFactionsHostile/Neutral/Friendly`, `Rename_Faction`, `Are_Regions_Religion`, `Has_Required_Regions`, `Does_Faction_Border_Faction`, `GetTurnFromYear` | 519-693 | yes | |
+| `SaveTable/LoadTable/LoadTableNumbers/SaveKeyPairTable(s)/Load*` | 725-878 | yes (see COM-8) | `pairs` order only affects the string |
+| `SplitString`, `HasValue` (ipairs), `DeepCopy` (`next`) | 880-922 | yes | DeepCopy's `next` order does not matter for copying |
+| UI-derived globals `REGION_SELECTED`, `LAST_CHARACTER_SELECTED`, `ARMY_SELECTED_*` | 16-22 | **per machine** | COM-3 |
+| `HUMAN_FACTIONS` | 15, 122-126 | yes (faction_list order, rebuilt each session) | consumers index only `[1]`/`[2]` (plague, mongols, timurids, islam_hajj) and so assume ≤2 humans |
+
+## Safe local-only uses
+- `:123`, `:145`: `is_human()` is model state (same on all machines).
+
+## Dependencies
+- Event custom-trigger plumbing in `script/_lib/lib_event_handler.lua` (`cm:trigger_event`), `SEPARATIST_FACTION_REBELLION_UNITS`.

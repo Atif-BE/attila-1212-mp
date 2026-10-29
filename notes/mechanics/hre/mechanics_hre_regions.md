@@ -1,0 +1,25 @@
+# mechanics/hre/mechanics_hre_regions.lua
+**MP status:** DISABLED — `mkHRE:Add_Region_Listeners()` is only called from `Add_HRE_Listeners()` (`mechanics/hre/mechanics_hre.lua:33`), which is SP-only (`mechanics/main.lua:28-34`). Save/load callbacks (`:206-220`) run in MP and save empty tables.
+**Purpose:** Tracks which HRE regions are inside the empire. It applies expansionism bundles, gains or loses authority when regions are reconquered or lost, and applies the unlawful-territory bundle.
+
+## Findings
+
+### HREG-1 MEDIUM — Region checks run once per human turn
+- Where: `:44-50`. `Check_Regions_In_Empire` runs on every human `FactionTurnStart`, and also from `GarrisonOccupiedEvent` (`mechanics_hre_factions.lua:387`) and the liberation timer (`mechanics_hre_factions.lua:426`, see HREF-2).
+- What: every time it runs, it removes and re-applies the expansionism bundles on all members (`:54-56`, `:102-110`).
+- Why it breaks MP: deterministic as long as the timer is fixed. With N humans it runs N times per round. When it is called from the timer (HREF-2), the bundle changes happen at different points in the model sequence on different machines.
+- Fix direction: run once per round from a model event.
+
+### HREG-2 MEDIUM — Reconquered/lost messages sent to the local faction
+- Where: `:117-137`, `:143-163`.
+- What: the message goes to `cm:get_local_faction()`. The authority change at `:139` and `:165` is outside the local check, which is correct. Only the message is local. This is the same UNVERIFIED event-feed question as HRE-1.
+
+### HREG-3 LOW — `pairs()` order when applying bundles
+- Where: `:102-110`.
+- What: `pairs` over `factions_to_regions_in_empire`, a table built fresh in the same order on every machine, so in practice it iterates the same way. Each bundle targets a different faction, so order does not change the result. Listed only for completeness.
+
+### HREG-4 LOW — `regions_unlawful_territory` is saved but never written
+- Where: `:17`, `:209`, `:217`. Dead state. No MP impact.
+
+## Dependencies
+- `mkHRE.regions`, `mkHRE.frankfurt_region_key`, `mkHRE.factions`, `Change_Imperial_Authority`.
