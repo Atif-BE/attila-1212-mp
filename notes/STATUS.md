@@ -42,6 +42,8 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | VAS-2 | common/mk1212_vassal_tracking.lua | Missing vassal list after a load is created before use. Also fixes the SP error after a reload. | HIGH | not yet |
 | VAS-4 | common/mk1212_vassal_tracking.lua | `Get_Vassal_Overlord` uses sorted keys, not `pairs` order | HIGH | not yet |
 | PFAV-2 | mechanics/pope/mechanics_pope_favour.lua | In MP the post-battle debounce is cleared at the next `PendingBattle`, not by a 1 s timer | HIGH (Q7) | not yet |
+| COM-6 | common/mk1212_common.lua | The governor's temporary immortality around `Transfer_Region_To_Faction` was never removed (the original called a function Attila doesn't have). It is now removed with Attila's real lookup: in MP at the next faction turn start/end, in SP by the 0.1 s callback. The pending set is saved. **SP gameplay change, decided.** | HIGH | not yet |
+| COM-5 | common/mk1212_common.lua | `REGION_TO_TRANSFER` is saved. Single slot kept as 1212 plays (decided). | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): listener callbacks run without `pcall`. An error that happens on only one machine skips every later listener for that event on that machine. This turns any machine-local error into a desync and makes deterministic errors silently drop features.
@@ -52,7 +54,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 
 | # | Question | Why it matters | Cheapest test |
 |---|---|---|---|
-| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | `Transfer_Region_To_Faction` (common:556, used by the England/France stories), and the HRE Frankfurt transfer. | Log the turn and the model state at each trigger on host and client. |
+| Q1 | Do `TimeTrigger` / `cm:callback` fire in model lockstep in MP, or on each machine's real-time clock? | No live MP case left (VAS-1, PFAV-2 and COM-6 fixed). Still relevant to SP-only scripts before they are enabled (HRE, Buffer States, Occupation). | Log the turn and the model state at each trigger on host and client. |
 | Q2 | Does `cm:model():difficulty_level()` return the same value on every machine in MP? | WW-1 | Log it on host and client with different difficulty settings. |
 | Q3 | Is `show_message_event(cm:get_local_faction(), ...)` model state or UI only? | It is used in almost every area. | Send one to the host's faction only and check whether the client still matches. |
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
@@ -118,7 +120,7 @@ These are not desyncs, but fixing them changes gameplay, so each fix needs a del
    - SLOT-1: block in MP.
 
    Each one is test-first with a determinism test.
-2. **Remove the real-time timer state changes** (T1: VAS-1 and PFAV-2 done, then `Transfer_Region_To_Faction`), on the safe assumption for Q1.
+2. **Remove the real-time timer state changes** (T1: VAS-1, PFAV-2 and COM-6 done), on the safe assumption for Q1.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
 4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI.
 
@@ -135,5 +137,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
 | Q9 | Liberate one faction and liberate-as-vassal another (tracer v4 or later). Read the `A liberation` lines: `allied=` at `at=event` vs `at=turn_end`. | 1 |
 | PFAV-2 | A human Catholic releases or slaughters captives after battles against Catholics: the favour change shows identically on both machines, once per battle | 2 |
+| COM-6 / COM-5 | England's Magna Carta refusal (or France's survive-invasion success) hands London to the rebels: both tracer logs show the same `set_character_immortality` false at the same turn boundary | 2 |
+| COM-6 (SP) | In SP, after a story handover of London, no script error in the log and the governor's immortality is removed (tracer `C set_character_immortality ... false` about 0.1 s later) | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |

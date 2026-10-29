@@ -29,13 +29,37 @@
 - Why it breaks MP: `SackExploitCheck_Pope` (used by mechanics_pope_favour.lua:390 and mechanics_islam_mecca.lua:214, both active in MP) returns true again after a reload for a settlement already sacked this turn, which grants favour twice. Machines diverge only if some reloaded and others did not (e.g. a drop-in rejoin, if Attila supports it: UNVERIFIED). Otherwise it is a reload-vs-continuous difference.
 - Fix direction: save with `SaveKeyPairTable` / load with `LoadKeyPairTable`.
 
-### COM-5 MEDIUM — Deferred region transfer `REGION_TO_TRANSFER` is not saved and holds only one entry
+### COM-5 MEDIUM (S1) — Deferred region transfer `REGION_TO_TRANSFER` is not saved and holds only one entry
+- **Status:** FIXED, save part only (2026-10-29) | Confidence: HIGH
+- **Fix:** `REGION_TO_TRANSFER` is saved as `"faction,region,"` and loaded back; a missing key (older saves) means nothing pending (`src/.../common/mk1212_common.lua` save/load callbacks).
+- **Proof:** `tests/common/mk1212_common_test.lua`, "a transfer deferred from the owner's own turn survives a save" (MP and SP): a reload between the deferral and the next turn start gives the same log as a continuous run. Against the previous code the transfer was lost.
+- **Confidence reason:** the test runs the real deferral, save/load callbacks and `FactionTurnStart_Global`.
+- **Not changed (decided 2026-10-29: keep as 1212 plays):** the single slot still keeps only the last deferred transfer of a turn. It is deterministic. In MP today, the only callers are the England/France stories, with one transfer each. A queue would change SP crusade results (`mechanics_pope_crusades.lua:309,775` would hand over every region, not just the last one).
+- **In-game:** not yet tested
 - Where: `:20`, `:133-143`, `:539-547`
 - What: an AI-turn transfer is parked in a single global until the next `FactionTurnStart` of another faction. It is not in the save callbacks (`:699-719`). A second deferral in the same turn overwrites the first.
 - Why it breaks MP: a save/reload between deferral and execution loses the transfer, which matters for rejoin and reload consistency. The single slot is deterministic but drops transfers (pope crusades `:309`/`:775` transfer several regions in a loop).
 - Fix direction: make it a saved queue.
 
-### COM-6 MEDIUM — Governor immortality is cleared on a real-time timer
+### COM-6 MEDIUM (T1, S1) — Governor immortality is cleared on a real-time timer
+- **Found while fixing:** the original callback calls `cm:get_character_by_cqi`. Attila has no such function: it is absent from vanilla `lib_campaign_manager.lua` and from the strings in `empire.retail.dll`, while `character_for_command_queue_index` is present. The block is marked "From AoC Kingdoms". So the callback always errored, in SP and MP alike, and governors handed over this way **stayed immortal for good**. The timer therefore never actually desynced. It only raised the same error on every machine.
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:**
+  - The governor lookup uses `cm:model():character_for_command_queue_index` (the lookup the rest of 1212 uses). The pending entry is removed *before* the engine call, so a failure can never leave it pending to error at every turn.
+  - In MP, `Transfer_Region_To_Faction` no longer calls `cm:callback(..., 0.1)`, which is a time trigger (vanilla `lib_misc_campaign.lua` `add_callback`).
+  - `__clear_all_pending_immortality` clears the pending governors in sorted cqi order at the start of `FactionTurnStart_Global`/`FactionTurnEnd_Global`. It runs first, so a transfer made in that same event waits for the next boundary.
+  - `__PENDING_IMMORTALITY_CLEAR` is saved as `"cqi,cqi,"`. Loaded entries are marked `"loaded"` and are cleared at the next boundary in SP too, because their callback died with the session.
+  - In SP the callback otherwise stays in charge, and it now does nothing if its entry was already cleared.
+- **Proof:** `tests/common/mk1212_common_test.lua`:
+  - MP: identical logs whether timers fire early or late (against `original/`, the clear lands before or after the turn end);
+  - MP: no callback, and the clear happens at the next turn boundary;
+  - a save made before the clear still clears after the reload, in MP and SP (the previous code left the governor immortal);
+  - SP: the 0.1 s callback now really removes the immortality, including on a fast AI turn where the turn end comes before the callback. Against `original/` it errors (`timer_error`);
+  - a governor who dies before the clear is skipped, and nothing stays pending or saved.
+- **SP change (decided 2026-10-29: fix to the intent):** governors handed over by `Transfer_Region_To_Faction` become mortal again 0.1 s after the handover, instead of staying immortal forever.
+- **Confidence reason:** no timer is left in the MP path. The only assumptions are the one 1212 already made (the transfer has been processed by the next model event) and that `character_for_command_queue_index` behaves as in 1212's Pope college code. The clear runs first in `FactionTurnStart_Global`/`FactionTurnEnd_Global`. A listener registered before common that transferred during those events would be cleared in the same event; none does today.
+- **Deliberate MP-only difference:** the governor stays immortal until the next turn boundary instead of for 0.1 s. When England is human, the Magna Carta handover happens at England's turn start, so that governor is immortal for England's whole turn, battles included.
+- **In-game:** not yet tested
 - Where: `:549-558` (`cm:set_character_immortality(..., true)`, `cm:transfer_region_to_faction`, then `cm:callback(__clear_temp_immortality, 0.1)`), `:25-33`
 - What: a model change (immortality off) runs 0.1 s of wall-clock time later. `__PENDING_IMMORTALITY_CLEAR` is not saved.
 - Why it breaks MP: a wall-clock callback lands at whatever model point each machine has reached. If the governor can die in that window (e.g. AI-turn processing continues), one machine has them immortal and another does not. A save inside the window leaves the governor permanently immortal after load. Whether `cm:callback` is real-time in Attila MP (vs. model-ticked) is UNVERIFIED.

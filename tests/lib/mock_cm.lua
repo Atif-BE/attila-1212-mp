@@ -13,7 +13,11 @@
 --
 -- cm:trigger_event is only logged; unlike vanilla it does not dispatch to script listeners.
 --
--- Timers (T1): cm:add_time_trigger is logged and queued. Nothing fires on its own; a test calls
+-- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
+-- cm:model():character_for_command_queue_index finds governors (null interface otherwise);
+-- m.remove_character(cqi) makes one disappear (death). Attila has no cm:get_character_by_cqi.
+--
+-- Timers (T1): cm:add_time_trigger and cm:callback are logged and queued. Nothing fires on its own; a test calls
 -- m.run_timers() wherever that machine's clock would fire them, so two machines can interleave
 -- timers and model events differently. An error in a timer handler is logged as
 -- { "timer_error", name } and the rest of the queue still runs.
@@ -38,6 +42,7 @@ local RECORDED = {
 	"force_declare_war", "force_make_peace", "treasury_mod", "transfer_region_to_faction",
 	"kill_character", "force_add_trait", "force_remove_trait", "force_add_ancillary",
 	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn",
+	"set_character_immortality",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -96,6 +101,7 @@ function Mock.new(opts)
 		})
 	end
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
+	local characters_by_cqi = {}
 	-- relations[kind][a .. "|" .. b] = true, stored both ways.
 	local relations = { allied = {}, war = {} }
 	local function set_relation(kind, a, b, on)
@@ -140,9 +146,20 @@ function Mock.new(opts)
 			at_war_with = function(_, other) return relations.war[f.name .. "|" .. other:name()] == true end,
 		})
 		for _, key in ipairs(f.regions or {}) do
+			local governor_cqi = (f.governors or {})[key]
+			local governor
+			if governor_cqi then
+				governor = strict("character", {
+					is_null_interface = function() return false end,
+					command_queue_index = function() return governor_cqi end,
+				})
+				characters_by_cqi[governor_cqi] = governor
+			end
 			local region = strict("region", {
 				name = function() return key end,
 				owning_faction = function() return faction end,
+				has_governor = function() return governor ~= nil end,
+				governor = function() return governor or null_interface end,
 			})
 			table.insert(own_regions, region)
 			table.insert(regions, region)
@@ -169,6 +186,8 @@ function Mock.new(opts)
 		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end
+	function model:character_for_command_queue_index(cqi) return characters_by_cqi[cqi] or null_interface end
+	function m.remove_character(cqi) characters_by_cqi[cqi] = nil end
 	function model:pending_battle()
 		return m.pending_battle or error("mock model: no pending battle set (m.pending_battle)", 2)
 	end
@@ -257,6 +276,12 @@ function Mock.new(opts)
 		table.insert(m.timers, name)
 	end
 
+	-- Vanilla cm:callback is built on add_time_trigger (lib_misc_campaign.lua add_callback).
+	function cm:callback(fn, seconds, name)
+		table.insert(m.log, { "callback", seconds })
+		table.insert(m.timers, fn)
+	end
+
 	for _, name in ipairs(RECORDED) do
 		engine[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
 	end
@@ -296,7 +321,13 @@ function Mock.new(opts)
 	function m.run_timers()
 		while #m.timers > 0 do
 			local name = table.remove(m.timers, 1)
-			local ok = pcall(m.fire, "TimeTrigger", { string = name })
+			local ok
+			if type(name) == "function" then
+				ok = pcall(name)
+				name = "<callback>"
+			else
+				ok = pcall(m.fire, "TimeTrigger", { string = name })
+			end
 			if not ok then table.insert(m.log, { "timer_error", name }) end
 		end
 	end
