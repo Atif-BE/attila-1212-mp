@@ -63,6 +63,14 @@ test("deep_eq handles cyclic tables", function()
 	ok(T.deep_eq(a, b))
 end)
 
+test("deep_eq handles cycles of different lengths", function()
+	local a = {}
+	a.k = a
+	local b1, b2 = {}, {}
+	b1.k, b2.k = b2, b1
+	ok(T.deep_eq(a, b1))
+end)
+
 test("serialize is order-independent for keys", function()
 	eq(T.serialize({ b = 1, a = 2 }), T.serialize({ a = 2, b = 1 }))
 end)

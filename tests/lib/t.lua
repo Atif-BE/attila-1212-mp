@@ -48,8 +48,9 @@ local function deep_eq(a, b, seen)
 	if a == b then return true end
 	if type(a) ~= "table" or type(b) ~= "table" then return false end
 	seen = seen or {}
-	if seen[a] == b then return true end
-	seen[a] = b
+	seen[a] = seen[a] or {}
+	if seen[a][b] then return true end
+	seen[a][b] = true
 	for k, v in pairs(a) do
 		if not deep_eq(v, rawget(b, k), seen) then return false end
 	end
