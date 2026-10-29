@@ -17,15 +17,23 @@
 -- Scenarios, each run once per campaign at the first human turn start of its turn (SP and MP).
 -- With the tracer installed, each writes "A scenario <name> ..." lines; the game's own effects show
 -- as the tracer's usual C/E lines.
---   Turn 3, com6_transfer: an AI-held region with a governor (London if it has one) goes to an AI faction via 1212's
+--   Turn 3, com6_transfer: an AI-held region with a governor (London if it has one), whose owner keeps at least one
+--     other region (so the governor survives the handover), goes to an AI faction via 1212's
 --     Transfer_Region_To_Faction. Expect set_character_immortality true, the transfer, then false, and
 --     no script error. This runs before 1212's own turn-start code, so the transfer may come just after
 --     the "done" note (deferred to the same turn start), and the "false" may come in the same turn start.
 --   Turn 4, pfav3_manual: an AI Catholic faction is excommunicated, then lifted with
 --     Remove_Excommunication_Manual. Expect the lifted message and no script error.
---   Turn 5, pfav3_new_leader: another AI Catholic faction is excommunicated silently and its leader
+--   Turn 5, pfav3_new_leader (SP only): another AI Catholic faction is excommunicated silently and its leader
 --     killed. Search for its CharacterBecomesFactionLeader (it may come later, e.g. at that faction's
---     own turn) and the excommunication bundle removed right after it.
+--     own turn) and the excommunication bundle removed right after it. Skipped in MP: in the 2026-10-29
+--     session this kill was followed by a host crash, with the leader change logged at once on the client
+--     but not on the host.
+--   Turn 5, pope_changeover: 1212's own Pope succession runs now (Pope_Changeover_Automatic, as its
+--     scheduled-Pope branch does). It kills the Papal States' leader at a human turn start, which 1212 does
+--     in every campaign at turn 10 (Honorius III, 1216.5) and at each later scheduled Pope. Expect the new
+--     Pope's spawn, the old Pope's kill, cha_trait_pope and hide_character on the new Pope, and "new Pope"
+--     messages, identical in both logs. It takes Honorius III's turn-10 change, so turn 10 then passes quietly.
 --   Turn 6, kpol2_regions: if Lesser Poland is human, the four Polish regions it lacks are given to it
 --     (Transfer_Region_To_Faction; a region held by the other human is taken from it too). The "Form the
 --     Kingdom of Poland" dilemma appears at its turn-6 start: answer "Not yet." once, then "Proclaim the Kingdom!" on turn 7.
@@ -56,6 +64,7 @@ local MANUAL_CANDIDATES = { "mk_fact_hungary", "mk_fact_bohemia" };
 local NEW_LEADER_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
 local VASSAL_MASTERS = { "mk_fact_france", "mk_fact_hungary", "mk_fact_scotland" };
 local VASSAL_CANDIDATES = { "mk_fact_bohemia", "mk_fact_aragon", "mk_fact_portugal" };
+local PAPACY_KEY_TT = "mk_fact_papacy";
 local POLAND_KEY_TT = "mk_fact_lesserpoland";
 local POLISH_REGIONS_TT = {
 	"att_reg_gothiscandza_ascaucalis",
@@ -90,7 +99,8 @@ local function pick_faction(keys, exclude, catholic)
 	end
 end
 
--- An AI-held region with a governor, so the governor-immortality path runs: London if it has one,
+-- An AI-held region with a governor, so the governor-immortality path runs, whose owner keeps another region
+-- (a faction's last region took its governor with it in the 2026-10-29 session): London if it qualifies,
 -- otherwise the first such region in the model's region list (the same order on every machine).
 local function pick_governed_region()
 	local region_manager = cm:model():world():region_manager();
@@ -98,7 +108,8 @@ local function pick_governed_region()
 
 	local function usable(region)
 		local owner = region:owning_faction();
-		return not owner:is_null_interface() and not owner:is_human() and region:has_governor();
+		return not owner:is_null_interface() and not owner:is_human() and owner:region_list():num_items() > 1
+			and region:has_governor();
 	end
 
 	if usable(london) then
@@ -151,6 +162,11 @@ local function Scenario_PFAV3_Manual()
 end
 
 local function Scenario_PFAV3_New_Leader()
+	if cm:is_multiplayer() then
+		note("pfav3_new_leader", "skipped", "multiplayer");
+		return;
+	end
+
 	local faction = pick_faction(NEW_LEADER_CANDIDATES, {}, true);
 
 	if not faction or PAPAL_FAVOUR_SYSTEM_ACTIVE ~= true then
@@ -168,6 +184,24 @@ local function Scenario_PFAV3_New_Leader()
 	note("pfav3_new_leader", "faction=" .. faction:name(), "leader_cqi=" .. tostring(leader:command_queue_index()));
 	Force_Excommunication(faction:name(), true);
 	cm:kill_character("character_cqi:" .. leader:command_queue_index(), false, false);
+end
+
+local function Scenario_Pope_Changeover()
+	local papacy = pick_faction({ PAPACY_KEY_TT }, {}, false);
+
+	if not papacy or PAPAL_STATES_DEAD == true or not Pope_Changeover_Automatic then
+		note("pope_changeover", "skipped", "papacy_human_dead_or_without_regions_or_pope_script_missing");
+		return;
+	end
+
+	local leader = papacy:faction_leader();
+	note("pope_changeover", "old_pope_cqi=" .. (leader:is_null_interface() and "none" or tostring(leader:command_queue_index())),
+		"current_pope=" .. tostring(CURRENT_POPE));
+
+	-- As FactionTurnStart_Pope does when a scheduled Pope's turn comes (mechanics_pope.lua).
+	CURRENT_POPE = CURRENT_POPE + 1;
+	LAST_POPE = cm:model():turn_number();
+	Pope_Changeover_Automatic();
 end
 
 local context_faction_name; -- the faction whose FactionTurnStart is running the scenarios
@@ -224,6 +258,7 @@ local SCENARIOS = {
 	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
 	{ turn = 4, name = "pfav3_manual", run = Scenario_PFAV3_Manual },
 	{ turn = 5, name = "pfav3_new_leader", run = Scenario_PFAV3_New_Leader },
+	{ turn = 5, name = "pope_changeover", run = Scenario_Pope_Changeover },
 	{ turn = 6, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
 	{ turn = 7, name = "vas1_vassal", run = Scenario_VAS1_Vassal },
 };

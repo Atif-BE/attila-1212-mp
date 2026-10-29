@@ -7,16 +7,17 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 - New co-op campaign. **Player 1: Lesser Poland. Player 2: any faction except England** (Hungary is fine, but avoid Almohads/Castile so the Las Navas battle stays out).
 - Host: if Lucky Nations or Ironman are ticked in the SP menu, leave them ticked (they must stay off in MP: LUCK-1, IRON).
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
+- Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order (e.g. after unticking our packs for a normal campaign, tick them again).
 
 ## What happens each turn, and what you do
 
 | Turn | Forced by the pack | You do |
 |---|---|---|
 | 1 | — | Both: open the Decisions panel. P1 sees "Form the Kingdom of Poland" (greyed), with tooltip and map; P2 sees an empty panel. Hover the accept button: "You will be asked at the start of your turn." Clicking it does nothing. |
-| 2 | Pop-up "The Fate of the Angevin" for both players (Q6) | **P1 picks the first option, P2 the second.** |
-| 3 | An AI region with a governor changes hands (COM-6) | Nothing. |
+| 2 | Pop-up "The Fate of the Angevin" for both players (Q6) | **P1 picks the first option, P2 the second** (different options, so the logs show a non-zero choice). |
+| 3 | An AI region with a governor changes hands; its old owner keeps another region (COM-6) | Nothing. |
 | 4 | An AI Catholic faction is excommunicated and lifted (PFAV-3) | Nothing (a "lifted" message may show). |
-| 5 | Another AI faction is excommunicated and its leader killed (PFAV-3) | Nothing. |
+| 5 | The Pope is replaced through 1212's own succession (Q11, POPE-6). In SP only: another AI faction is also excommunicated and its leader killed (PFAV-3) | Nothing (a "new Pope" message may show). **If the game crashes here, note who crashed and send both logs:** that is the answer to Q11. |
 | 6 | P1 (Lesser Poland) is given Gdansk, Poznan, Wroclaw and Krakow (KPOL-2); if P2 holds one, P2 loses it | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check the text reads well (blank line in the middle). Answer **"Not yet."** The panel entry is now active. |
 | 7 | An AI faction becomes another AI's vassal (VAS-1: the logs show whether the game reports it as an event) | P1: the pop-up comes again. Answer **"Proclaim the Kingdom!"**. Both: P1's faction is renamed to the Kingdom of Poland on both screens; the panel entry is gone. |
 | 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. |
@@ -33,3 +34,14 @@ Both: save, quit, and send the tracer logs. The logs show by themselves:
 - every script error (`SERR`).
 
 If the game desyncs at any point, note the turn and what was happening, and send the logs from both PCs.
+
+## Session log
+
+**2026-10-29, MP co-op, 2 PCs (host: Lesser Poland, client: Austria), tracer v6.** Logs: host `MK1212_mptrace_mk_fact_lesserpoland_20261029_234103.log` (Attila folder), client `sessions/29102026/friend/MK1212_mptrace_mk_fact_austria_20261029_234109.log`.
+- Turns 1-4: no desync. Apart from local lines (UI, nickname timers, dilemma starts), both logs match line for line. No `M`, `SERR` or `ERR` lines on either PC.
+- Decisions panel opened with its tooltip for Lesser Poland (DEC-UI-3).
+- Turn 2 (Q6): both players picked the first option; each choice appears in both logs (Q6 answered, see STATUS).
+- Turn 3 (COM-6): Dyrrhachium went from Epirus to Scotland, the same on both PCs; it was Epirus's last region, so no immortality clear could be seen.
+- Turn 4 (PFAV-3): Hungary excommunicated and lifted, the same on both PCs.
+- Turn 5: Portugal's leader was killed at Austria's turn start. The client logged the new leader at once, the host did not, and the host crashed soon after (Q11, POPE-6). The leader kill now runs in SP only, and turn 5 tests 1212's own Pope succession instead.
+- Afterwards the friend could not rejoin the reloaded campaign ("game versions are not the same"). Both PCs still had the same packs then (the host unticked ours only later, for a normal campaign), so the cause is unknown. Next time, note the exact message and which save was loaded (autosave or manual).

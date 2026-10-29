@@ -68,11 +68,12 @@ end)
 -- turn start of their turn, in SP and MP. The 1212 functions they drive are stubbed here.
 local WORLD = {
 	{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic" },
-	{ name = "mk_fact_england", religion = "att_rel_chr_catholic", regions = { "att_reg_britannia_superior_londinium" },
+	{ name = "mk_fact_england", religion = "att_rel_chr_catholic", regions = { "att_reg_britannia_superior_londinium", "r_york" },
 		governors = { att_reg_britannia_superior_londinium = 55 } },
 	{ name = "mk_fact_scotland", religion = "att_rel_chr_catholic", regions = { "r_sco" } },
 	{ name = "mk_fact_hungary", religion = "att_rel_chr_catholic", regions = { "r_hun" }, leader_cqi = 70 },
 	{ name = "mk_fact_portugal", religion = "att_rel_chr_catholic", regions = { "r_por" }, leader_cqi = 71 },
+	{ name = "mk_fact_papacy", religion = "att_rel_chr_catholic", regions = { "r_rome" }, leader_cqi = 72 },
 }
 
 local function scenario_turn(turn, multiplayer)
@@ -84,7 +85,11 @@ local function scenario_turn(turn, multiplayer)
 	stub("Force_Excommunication")
 	stub("Remove_Excommunication_Manual")
 	stub("MK1212_MP_TRACER_NOTE")
+	env.Pope_Changeover_Automatic = function() table.insert(m.log, { "Pope_Changeover_Automatic", env.CURRENT_POPE, env.LAST_POPE }) end
 	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
+	env.PAPAL_STATES_DEAD = false
+	env.CURRENT_POPE = 1
+	env.LAST_POPE = 0
 	turn_start(m, "mk_fact_france")
 	turn_start(m, "mk_fact_france")
 	local calls = {}
@@ -105,11 +110,41 @@ test("turn 4 (PFAV-3 manual): an AI Catholic faction is excommunicated, then the
 	})
 end)
 
-test("turn 5 (PFAV-3 new leader): another AI Catholic faction is excommunicated and its leader killed", function()
-	eq_log(scenario_turn(5, true), {
+test("turn 5 in SP: another AI Catholic faction is excommunicated and its leader killed, then the Pope is replaced", function()
+	eq_log(scenario_turn(5, false), {
 		{ "Force_Excommunication", "mk_fact_portugal", true },
 		{ "kill_character", "character_cqi:71", false, false },
+		{ "Pope_Changeover_Automatic", 2, 5 },
 	})
+end)
+
+-- Session 2026-10-29: killing an AI faction leader from a human's MP turn start was followed by a host
+-- crash, with CharacterBecomesFactionLeader logged at once on the client but not on the host. The
+-- new-leader path is already verified in SP, so in MP only 1212's own Pope succession kills a leader.
+test("turn 5 in MP: no faction leader is killed by the test; the Pope is replaced through 1212's own succession", function()
+	eq_log(scenario_turn(5, true), { { "Pope_Changeover_Automatic", 2, 5 } })
+end)
+
+test("turn 5 in MP: the new-leader scenario notes that it was skipped", function()
+	local _, m = scenario_turn(5, true)
+	local found = false
+	for _, e in ipairs(m.log) do
+		if e[1] == "MK1212_MP_TRACER_NOTE" and e[3] == "pfav3_new_leader" and e[4] == "skipped" and e[5] == "multiplayer" then found = true end
+	end
+	ok(found, "no skipped note for pfav3_new_leader in MP")
+end)
+
+test("turn 5 (Pope succession): skipped when the Papal States are dead", function()
+	local m = Mock.new({ multiplayer = true, turn = 5, factions = WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	local called = false
+	env.Pope_Changeover_Automatic = function() called = true end
+	env.PAPAL_STATES_DEAD = true
+	env.CURRENT_POPE = 1
+	env.LAST_POPE = 0
+	turn_start(m, "mk_fact_france")
+	eq({ called, env.CURRENT_POPE, env.LAST_POPE }, { false, 1, 0 })
 end)
 
 test("each scenario writes tracer notes (begin and done)", function()
@@ -127,6 +162,23 @@ test("scenarios do not raise when the tracer is not installed", function()
 	env.MK1212_TESTTRIGGER_ACTIVE = true -- a test campaign that had the pack from turn 1
 	env.Transfer_Region_To_Faction = function() end
 	turn_start(m, "mk_fact_france")
+end)
+
+-- Session 2026-10-29: the picked region was its owner's last one, and its governor disappeared with the
+-- faction's army, so the immortality clear (false) could not be observed. The owner must keep a region.
+test("turn 3 (COM-6): a region that is its owner's only region is not used", function()
+	local world = {
+		{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic" },
+		{ name = "mk_fact_epirus", regions = { "r_dyrrhachium" }, governors = { r_dyrrhachium = 230 } },
+		{ name = "mk_fact_england", regions = { "att_reg_britannia_superior_londinium", "r_york" }, governors = { r_york = 56 } },
+		{ name = "mk_fact_scotland", regions = { "r_sco" } },
+	}
+	local m = Mock.new({ turn = 3, factions = world })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.Transfer_Region_To_Faction = function(region, faction) table.insert(m.log, { "Transfer_Region_To_Faction", region, faction }) end
+	turn_start(m, "mk_fact_france")
+	eq_log(m.log, { { "Transfer_Region_To_Faction", "r_york", "mk_fact_scotland" } })
 end)
 
 test("turn 3 (COM-6): if London has no governor, the first AI region with a governor is used instead", function()

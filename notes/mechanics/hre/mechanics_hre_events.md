@@ -16,11 +16,11 @@
 - Why it desyncs: `PanelOpenedCampaign` only fires on the machine showing the panel. If `cm:random_number` uses the synced model RNG, that machine draws one extra number and every later roll (votes, decrees, AI) differs from other machines. If it is unsynced, every other `random_number` use in this area is a desync instead (HREF-3). Either way something breaks.
 - Fix direction: in UI code, use a non-model random source, or pick the variant deterministically, for example from the turn number.
 
-### HREV-3 MEDIUM — `DillemaOrIncidentStarted` catches every dilemma and incident, from any faction
+### HREV-3 HIGH (was MEDIUM) — `DillemaOrIncidentStarted` catches every dilemma and incident, from any faction
 - Where: `:125-128`.
 - What: there is no filter on event key or faction. Any dilemma or incident overwrites `hre_current_event` and redraws `hre_events_timer`.
-- Why it breaks MP: with 2+ humans (or AI incidents, if the event fires for them), another faction's incident overwrites the HRE event key before the panel opens. The text fix-up then fails or shows the wrong text, and the timer redraws an extra RNG value. The model stays deterministic only if every machine sees this event. UNVERIFIED whether it fires on every machine or only for the local faction's events. If it is local-only, `hre_events_timer` diverges, which would be HIGH.
-- Fix direction: filter on the HRE dilemma keys and on the emperor faction.
+- Why it breaks MP: with 2+ humans (or AI incidents, if the event fires for them), another faction's incident overwrites the HRE event key before the panel opens. The text fix-up then fails or shows the wrong text, and the timer redraws an extra RNG value. The model stays deterministic only if every machine sees this event. **Confirmed local-only** (MP session 2026-10-29: each PC saw only its own player's dilemma starts), so in MP `hre_events_timer` and the model RNG diverge. Raised to HIGH; a gate for enabling HRE in MP.
+- Fix direction: filter on the HRE dilemma keys and on the emperor faction, and move the timer draw and `hre_current_event` to the model event that triggers the dilemma (or to `DilemmaChoiceMadeEvent`).
 
 ### HREV-4 MEDIUM — Listeners are registered more than once, and removal does not match
 - Where: `Add_Event_Listeners` is called again from `Replace_Emperor` whenever a human becomes emperor (`mechanics_hre_factions.lua:786-790`) without removing earlier ones. `Remove_HRE_Event_Listeners` (`:90-99`) removes `"FactionTurnStart_HRE_Events"`, but the registered name is `"FactionTurnStart_HRE_Events_Wrapper"` (`:40`). Nothing calls `Remove_HRE_Event_Listeners`.

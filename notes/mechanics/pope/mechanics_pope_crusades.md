@@ -47,8 +47,8 @@
 
 ### CRUS-8 MEDIUM — `CRUSADE_END_EVENT_OPEN` is set by a model event, cleared by UI, and saved
 - Where: set in `DillemaOrIncidentStarted_Crusades` `:282-286`; cleared only in `mechanics_pope_ui.lua:484` (`PanelOpenedCampaign`, local only); saved at `:1024`.
-- Why it breaks MP: Only the machine that opens the events panel clears the flag, so the saved value differs per machine. Today it only affects UI button state, but per-machine saved state is a reload hazard.
-- Fix direction: clear it on `DilemmaChoiceMadeEvent` (model event) instead.
+- Why it breaks MP: `DillemaOrIncidentStarted` is itself local (MP session 2026-10-29), so the flag is also only *set* on the crusader's PC. Only the machine that opens the events panel clears the flag, so the saved value differs per machine. Today it only affects UI button state, but per-machine saved state is a reload hazard.
+- Fix direction: set it where the dilemma is triggered (a model event) and clear it on `DilemmaChoiceMadeEvent`.
 
 ## Safe local-only uses
 - None in this file. Every `get_local_faction()` use feeds a model call (see CRUS-1 to CRUS-3).

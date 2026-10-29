@@ -48,7 +48,7 @@ local RECORDED = {
 	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
-	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal",
+	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -92,6 +92,7 @@ function Mock.new(opts)
 
 	local model = {}
 	function model:turn_number() return opts.turn or 1 end
+	function m.set_turn(n) opts.turn = n end -- the next round
 	function model:random_percent(p)
 		local roll = next_raw() % 100
 		local result = roll < p

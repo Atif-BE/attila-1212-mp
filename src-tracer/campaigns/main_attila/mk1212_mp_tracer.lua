@@ -38,7 +38,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "6";
+local TRACER_VERSION = "7";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -52,6 +52,7 @@ local last_world_turn = nil;
 local session_started = false;
 local loaded_from_save = false;
 local pending_liberations = {}; -- Q9: { liberator, liberated } awaiting their turn-end probe
+local crash_watch = false; -- v7: true from a test-pack note until the next round's first turn start (write every line)
 
 local function now_turn()
 	if not session_started then return "boot" end
@@ -87,7 +88,7 @@ local function emit(kind, ...)
 		fields[#fields + 1] = v:gsub("[\t\r\n]", " ");
 	end
 	buffer[#buffer + 1] = table.concat(fields, "\t");
-	if #buffer >= FLUSH_EVERY then pcall(flush) end
+	if crash_watch or #buffer >= FLUSH_EVERY then pcall(flush) end
 end
 
 local function guard(where, fn, ...)
@@ -126,6 +127,8 @@ end
 guard("wrap_script_error", wrap_script_error);
 
 -- For the optional test-trigger pack: write an A line. Read-only; never raises into the caller.
+-- Also starts a crash watch: what a forced scenario sets off is written line by line for the rest of the
+-- round (an engine reaction may come at a later AI turn), so a crash cannot take it with the buffer.
 function MK1212_MP_TRACER_NOTE(...)
 	local args = { ... };
 	local n = select("#", ...);
@@ -136,6 +139,7 @@ function MK1212_MP_TRACER_NOTE(...)
 				args[i] = "<" .. t .. ">";
 			end
 		end
+		crash_watch = true;
 		emit("A", unpack(args, 1, n));
 	end);
 end
@@ -231,7 +235,7 @@ local MODEL_EVENTS = {
 	"CharacterCompletedBattle", "CharacterEntersGarrison", "SettlementOccupied", "GarrisonOccupiedEvent",
 	"CharacterBesiegesSettlement", "CharacterPerformsOccupationDecisionOccupy", "CharacterPerformsOccupationDecisionLoot",
 	"CharacterPerformsOccupationDecisionSack", "CharacterPerformsOccupationDecisionRaze",
-	"CharacterPerformsOccupationDecisionResettle", "DilemmaChoiceMadeEvent", "DillemaOrIncidentStarted",
+	"CharacterPerformsOccupationDecisionResettle", "DilemmaChoiceMadeEvent",
 	"MissionIssued", "MissionSucceeded", "MissionFailed", "FactionLeaderDeclaresWar",
 	"FactionLeaderSignsPeaceTreaty", "PositiveDiplomaticEvent", "FactionSubjugatesOtherFaction",
 	"FactionBecomesLiberationVassal", "FactionVassalized", "FactionUnvassalized", "RegionRebels",
@@ -240,8 +244,10 @@ local MODEL_EVENTS = {
 	"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave",
 };
 
+-- DillemaOrIncidentStarted fires only on the machine that shows the dilemma (session 2026-10-29: each log
+-- had its own player's dilemmas only), so it is local, unlike DilemmaChoiceMadeEvent.
 local LOCAL_EVENTS = {
-	"ComponentLClickUp", "PanelOpenedCampaign", "PanelClosedCampaign", "CharacterSelected",
+	"DillemaOrIncidentStarted", "ComponentLClickUp", "PanelOpenedCampaign", "PanelClosedCampaign", "CharacterSelected",
 	"SettlementSelected", "ShortcutTriggered", "TimeTrigger",
 };
 
@@ -269,6 +275,7 @@ local function on_faction_turn(context, phase)
 		local turn = now_turn();
 		if turn ~= last_world_turn then
 			last_world_turn = turn;
+			crash_watch = false;
 			-- LoadingGame also fires for new campaigns, and the first FactionTurnStart can come before
 			-- first tick, so decide here.
 			local scope = "world";
@@ -351,7 +358,7 @@ local STATE_COMMANDS = {
 	"treasury_mod", "transfer_region_to_faction", "kill_character", "force_add_trait", "force_remove_trait",
 	"force_add_ancillary", "set_character_immortality", "spawn_character_into_family_tree", "create_force",
 	"set_faction_name_override", "end_turn", "disable_saving_game", "trigger_event", "attack",
-	"add_time_trigger", "save_value", "show_message_event",
+	"add_time_trigger", "save_value", "show_message_event", "hide_character",
 };
 
 local wrapped = {};

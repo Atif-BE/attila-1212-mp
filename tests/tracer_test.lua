@@ -505,3 +505,60 @@ test("show_message_event calls are logged", function()
 	end
 	ok(found, "show_message_event not traced")
 end)
+
+-- v7: a test-pack note starts a crash watch. Every line is written straight away until the next round's first
+-- turn start, so a crash right after a scenario, or later in that round (e.g. when the host applies a leader
+-- change at an AI turn), still leaves its lines on disk (session 2026-10-29: the host log lost its last
+-- buffered lines in a crash after a scenario).
+test("after a test note, lines reach the file at once for the rest of that round", function()
+	local m, env, written = machine()
+	local human = m.cm:model():world():faction_by_key("mk_fact_latinempire")
+	local ai = m.cm:model():world():faction_by_key("mk_fact_vassal")
+	local function ctx(f) return { faction = function() return f end } end
+	m.fire("FactionTurnStart", ctx(human))
+	env.MK1212_MP_TRACER_NOTE("scenario", "pope_changeover", "begin")
+	m.cm:show_message_event("mk_fact_seljuks", "during_watch", "p", "s", true, 701)
+	ok((trace_text(written) or ""):find("during_watch", 1, true), "watched line not written at once")
+	m.fire("FactionTurnEnd", ctx(human))
+	m.fire("FactionTurnStart", ctx(ai))
+	m.cm:show_message_event("mk_fact_seljuks", "later_in_round", "p", "s", true, 701)
+	ok((trace_text(written) or ""):find("later_in_round", 1, true), "watch ended before the round did")
+	m.fire("FactionTurnEnd", ctx(ai))
+	m.set_turn(48)
+	m.fire("FactionTurnStart", ctx(human))
+	m.cm:show_message_event("mk_fact_seljuks", "next_round", "p", "s", true, 701)
+	ok(not (trace_text(written) or ""):find("next_round", 1, true), "lines in the next round were not buffered again")
+end)
+
+test("hide_character calls are logged", function()
+	local m, env, written = machine()
+	m.cm:hide_character("character_cqi:5", true)
+	fire_turn(m, "mk_fact_vassal")
+	local found = false
+	for _, f in ipairs(lines_of(trace_text(written), "C")) do
+		if f[4] == "hide_character" then found = true end
+	end
+	ok(found, "hide_character not traced")
+end)
+
+test("the header reports tracer version 7", function()
+	local m, env, written = machine()
+	fire_turn(m, "mk_fact_vassal")
+	local version
+	for _, f in ipairs(lines_of(trace_text(written), "H")) do
+		if f[4] == "tracer_version" then version = f[5] end
+	end
+	eq(version, "7")
+end)
+
+test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
+	local m, env, written = machine()
+	m.fire("DillemaOrIncidentStarted", { string = "some_dilemma" })
+	m.fire("DilemmaChoiceMadeEvent", {})
+	fire_turn(m, "mk_fact_vassal")
+	local kinds = {}
+	for _, f in ipairs(lines_of((trace_text(written)))) do
+		if f[4] == "DillemaOrIncidentStarted" or f[4] == "DilemmaChoiceMadeEvent" then kinds[f[4]] = f[3] end
+	end
+	eq(kinds, { DillemaOrIncidentStarted = "L", DilemmaChoiceMadeEvent = "E" })
+end)

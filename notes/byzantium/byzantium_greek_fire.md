@@ -25,8 +25,15 @@
 - Where: `:126`, `:129`, `:132` set timers to `nil`; `:198-202` save them; `:210-214` load with default 0.
 - What: after a refusal the timer is nil and reloads as 0. Harmless because the matching `GREEK_FIRE_*` flag is false. Deterministic.
 
+### GF-4 HIGH (latent) (L1) — The explosion damage runs on a local event
+- **Status:** OPEN (2026-10-30), latent: unreachable today for the same reason as GF-1 (the explosion dilemma is never issued).
+- Where: `DillemaOrIncidentStarted_Byzantium_Greek_Fire` (`original/campaigns/main_attila/byzantium/byzantium_greek_fire.lua:161-189`).
+- What: the building damage and its RNG draws (`cm:random_number` since GF-1) happen when the explosion dilemma *starts*. The MP session of 2026-10-29 showed that `DillemaOrIncidentStarted` fires only on the machine that shows the dilemma (STATUS, settled questions).
+- Why it breaks MP: if the dilemma is ever reachable, only the Byzantine player's PC damages Constantinople and draws from the model RNG, so both the city and the RNG sequence diverge. GF-1's fix alone does not make it safe.
+- Fix direction: apply the damage in `DilemmaChoiceMadeEvent` for the explosion dilemma, or right where the dilemma is triggered (`Byzantium_Greek_Fire_Check`, a model event). Do it before the nil `faction_name` bug is ever fixed.
+
 ## Safe local-only uses
 - None. `is_human()` checks (`:64`, `:73`, …) read synced model state.
 
 ## Dependencies
-- `EPIRUS_KEY`/`NICAEA_KEY`/`TREBIZOND_KEY` (byzantium/main.lua, kingdoms/kingdom_byzantium.lua). DilemmaChoiceMadeEvent / DillemaOrIncidentStarted assumed to fire on every machine (model events).
+- `EPIRUS_KEY`/`NICAEA_KEY`/`TREBIZOND_KEY` (byzantium/main.lua, kingdoms/kingdom_byzantium.lua). `DilemmaChoiceMadeEvent` fires on every machine; `DillemaOrIncidentStarted` does not (MP session 2026-10-29, see GF-4).

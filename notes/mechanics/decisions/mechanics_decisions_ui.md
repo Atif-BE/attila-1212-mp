@@ -28,7 +28,7 @@
 - **Status:** ENABLED (2026-10-29) | Confidence: MEDIUM (UI code never run in an MP game before; 1212's panel layout and maps are unchanged)
 - **Fix:** `src/.../mechanics/main.lua` MP branch calls `Add_Decisions_Listeners()`. Only Poland adds a decision in MP so far (KPOL-2); the other registrants are still SP-gated, so their decisions don't appear yet.
 - **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`: `Mechanic_Initializer` runs the Decisions listeners in MP; the SP list of mechanics is unchanged.
-- **In-game:** not yet tested
+- **In-game:** 2026-10-29, 2 environments (MP co-op, host Lesser Poland + Austria, tracer v6): the user opened the panel as Lesser Poland; it showed the decision with its tooltip. No `SERR` on either PC. Not yet reported: the other player's (empty) panel and the Accept message.
 - Where: `original/campaigns/main_attila/mechanics/main.lua:30-32` (`Add_Decisions_Listeners` only in SP).
 - Plan: also call `Add_Decisions_Listeners()` in the MP branch once DEC-1, DEC-UI-1 and DEC-UI-2 are fixed. Its listeners only touch UI in MP. MP saves already contain the (empty) decision lists.
 

@@ -15,7 +15,7 @@ In an MP campaign every machine runs the same Lua against its own copy of the ga
 
 | Fires on every machine, in step (**model events**) | Fires on one machine, or on each machine's own clock (**local**) |
 |---|---|
-| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `BattleCompleted` *(Q7)*, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent`, `MissionSucceeded/Failed`, `IncidentOccured`, … | `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
+| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `BattleCompleted` *(Q7)*, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent` *(confirmed in MP 2026-10-29)*, `MissionSucceeded/Failed`, `IncidentOccured`, … | `DillemaOrIncidentStarted` *(confirmed local in MP 2026-10-29: fires only on the PC that shows the dilemma)*, `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
 
 State changes may only happen inside model events. Local events may only touch UI, or read and display state.
 
@@ -71,7 +71,7 @@ Each class lists its symptom, why it desyncs, the fix to use, how to test it, an
 - **Mistakes:**
   - Issuing `trigger_dilemma` *from the click handler*. That is still a command from one machine only.
   - Assuming `DilemmaChoiceMadeEvent` is synced without the in-game check (Q6).
-- **Open:** Q6 (that a human's dilemma choice fires `DilemmaChoiceMadeEvent` on every machine with the same choice index) is assumed true, so dilemma-based fixes are MEDIUM confidence until an in-game session confirms it.
+- **Confirmed (MP session 2026-10-29):** a human's dilemma choice fires `DilemmaChoiceMadeEvent` on every machine with the same choice index (Q6; a non-zero index across machines is still to be seen once). Act on the choice there, never on `DillemaOrIncidentStarted`, which is local.
 
 ### T1. Real-time timers deciding state
 
@@ -260,13 +260,15 @@ The in-game questions are minor and don't block work. Until a session answers th
 
 `src-tracer/campaigns/main_attila/mk1212_mp_tracer.lua`, started from the fixes pack's `scripting.lua` hook when its pack is installed. It is read-only and logs, per machine, to `MK1212_mptrace_<local faction>_<time>.log` in the Attila folder. The line format is in the file header.
 
-- **Diffing two machines' logs:** drop `H`, `MOD`, `L`, `A` and `ERR` lines (`A` lines are probes and test notes). Keep `SERR` (v6: a game script called `script_error`): one that appears on one machine only is a desync lead. The first differing `E`, `C`, `R` or `X` line is where the machines diverged.
+- **Diffing two machines' logs:** drop `H`, `MOD`, `L`, `A` and `ERR` lines (`A` lines are probes and test notes), and the `C add_time_trigger`/`remove_time_trigger` lines (1212's nickname UI starts timers from clicks, so their number differs per PC). Before v7, also drop `E DillemaOrIncidentStarted` (it is local). Keep `SERR` (v6: a game script called `script_error`): one that appears on one machine only is a desync lead. The first differing `E`, `C`, `R` or `X` line is where the machines diverged.
   - Any `M` line (`math.random`) in an MP log is a lead in its own right (R1).
   - A `world_after_load` snapshot marks the first turn after a reload or rejoin. Compare from the next turn.
 - **Blind spots:**
   - Direct `cm:model():random_percent` draws aren't traced. They show up only through later diverging lines.
   - The fingerprint covers treasury, region and character counts, armies (position and size) and region owners. It does not cover diplomacy, effect bundles or buildings.
 - **Timing caveat (T1):** the tracer adds CPU work at faction turn start on the machine running it, which shifts that machine's real-time timers relative to the model. A desync that only shows up with the tracer is a lead on a T1 timer race, not a tracer bug.
+- **Crash watch (v7):** after a test-pack `A` note, every line is written at once until the next round's first turn start, so a crash right after a forced scenario, or later in that round, keeps its lines. Otherwise lines are written every 500, and a crash loses the last ones.
+- **Engine facts confirmed in MP (2026-10-29, co-op, 2 PCs, tracer v6):** `DilemmaChoiceMadeEvent` is shared and `DillemaOrIncidentStarted` is local (see the events table); co-op partners are `allied_with` each other (Q10); AI battles fire in the same order on both PCs. A test-trigger `kill_character` of an AI faction leader at a human's turn start fired `CharacterBecomesFactionLeader` at once on the client but not on the host, and the host crashed soon after (Q11, POPE-6).
 - **Engine facts confirmed in game (2026-10-29, SP new campaign, tracer v3):**
   - The player's first `FactionTurnStart` fires *before* first-tick callbacks, so header lines come after the first turn-1 snapshot.
   - `cm:is_new_game()` already returns true at that first `FactionTurnStart`.
