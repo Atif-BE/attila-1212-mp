@@ -3,7 +3,16 @@
 **Purpose:** Keeps a war-weariness score per faction in a Lua table, adjusted on turn start, battles and peace, and mirrors it into the model as `att_bundle_war_weariness_N` effect bundles.
 
 ## Findings
-### WW-1 MEDIUM (UNVERIFIED; CRITICAL if confirmed) — Difficulty-scaled constant may differ per machine
+### WW-1 MEDIUM (UNVERIFIED; CRITICAL if confirmed) (C1) — Difficulty-scaled constant may differ per machine
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** in MP, `Add_War_Weariness_Listeners` treats the difficulty as Normal (`difficulty = 0`), so `TURN_AT_WAR` stays 1 on every machine (`src/.../mechanics/mechanics_war_weariness.lua`). SP is unchanged. Decided by the user on 2026-10-29: fixed Normal rate in MP.
+- **Proof:** `tests/mechanics/mechanics_war_weariness_test.lua`:
+  - two MP machines with different difficulty settings give identical logs over 8 turns at war. Against `original/`, the hard machine applies `att_bundle_war_weariness_1` while the easy one still applies `_0`;
+  - `TURN_AT_WAR` is 1 in MP for every difficulty;
+  - SP keeps the original rates (0.5 / 1 / 1.5 / 2 / 2).
+- **Confidence reason:** the difficulty no longer reaches state in MP, whatever the answer to Q2.
+- **MP gameplay difference:** war weariness always builds at the Normal rate in MP.
+- **In-game:** not yet tested
 - Where: `original/campaigns/main_attila/mechanics/mechanics_war_weariness.lua:67-79` (`TURN_AT_WAR` multiplied by a modifier chosen from `cm:model():difficulty_level()`), used at `:119`.
 - What: `TURN_AT_WAR` is a Lua global computed once per session from difficulty. It then drives `Add_War_Weariness` → bundle level each turn.
 - Why it could desync: if `difficulty_level()` returns the *local* player's difficulty in an MP campaign where players picked different difficulties, the host gets 1.5/turn and the client 1.0/turn → different `att_bundle_war_weariness_N` applied to the same faction. If MP campaigns have one shared difficulty, this is safe. To confirm, check whether the Attila MP lobby allows per-player difficulty, or log `difficulty_level()` on host and client.

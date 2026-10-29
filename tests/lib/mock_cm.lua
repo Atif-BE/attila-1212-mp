@@ -144,6 +144,13 @@ function Mock.new(opts)
 			character_list = function() return list_of(characters, "character_list") end,
 			allied_with = function(_, other) return relations.allied[f.name .. "|" .. other:name()] == true end,
 			at_war_with = function(_, other) return relations.war[f.name .. "|" .. other:name()] == true end,
+			at_war = function()
+				for key in pairs(relations.war) do
+					if key:sub(1, #f.name + 1) == f.name .. "|" then return true end
+				end
+				return false
+			end,
+			is_horde = function() return f.horde == true end,
 		})
 		for _, key in ipairs(f.regions or {}) do
 			local governor_cqi = (f.governors or {})[key]
