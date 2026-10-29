@@ -12,7 +12,12 @@
 ### ENG-2 LOW — MP "co-op" heuristic for the war dilemma
 - Where: `:112-117`. In MP the war dilemma is only issued if England is not allied with France. Deterministic (model state).
 
-### ENG-3 LOW — `MissionSucceeded_England` uses an undefined `mission_name`
+### ENG-3 LOW (E1) — `MissionSucceeded_England` uses an undefined `mission_name`
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** `mission_name` is read from `context:mission():mission_record_key()`, as everywhere else in 1212 (`src/.../story/story_england.lua`).
+- **Proof:** `tests/story/story_france_england_test.lua`. Taking Normandy ends the English mission and neutralises England and France; other missions change nothing. Against the previous code the branch never ran.
+- **Gameplay change, SP and MP (decided 2026-10-29: fix to the intent):** once England takes Normandy, `SetFactionsNeutral` clears the forced England↔France AI stances that `SetFactionsHostile` set when the war began (`:209`). France's AI then goes back to normal diplomacy with England. Before, it stayed forced-hostile forever, because nothing else clears it; the turn check at `:143-150` only re-confirms the mission. `ENGLISH_MISSION_ACTIVE` now clears, so the Normandy garrison listener is no longer re-registered on every load (`:64-71`). The test runs the real `SetFactionsNeutral`.
+- **In-game:** not yet tested
 - Where: `:311-319` (`mission_name` is a nil global), so the branch never runs and `ENGLISH_MISSION_ACTIVE` stays true until the turn check at `:143-150`. Bug in both SP and MP; deterministic.
 
 ## Safe local-only uses

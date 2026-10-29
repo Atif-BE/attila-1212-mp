@@ -51,6 +51,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua | Razing Mecca passes the razer's faction instead of an undefined global, so it completes | HIGH | not yet |
 | WW-2 | mechanics/mechanics_war_weariness.lua | Unknown battle results count as 0 instead of erroring halfway | HIGH | not yet |
 | FRA-1 | story/story_france.lua | "Make peace" choice no longer errors; also makes peace with England's allies | HIGH | not yet |
+| ENG-3 | story/story_england.lua | Normandy mission success reads the real mission key | HIGH | not yet |
 | NICK-2 | nicknames/nicknames_tracking.lua | New-game historical faction-leader nicknames use the right faction key | HIGH | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
