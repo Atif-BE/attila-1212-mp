@@ -23,7 +23,10 @@
 --   M args result            math.random call (machine-local RNG: any M line in MP is suspect)
 --   X scope faction hash     fingerprint: "world"/"world_after_load" once per turn, a faction at its turn start/end
 --   S faction|regions ...    full world snapshot, once per turn
---   A probe details          engine-timing probe (Q9: "liberation liberator liberated allied=bool at=event|turn_end:faction")
+--   A probe details          engine probe or test note:
+--                              Q9  "liberation liberator liberated allied=bool at=event|turn_end:faction"
+--                              Q10 "humans_allied a b allied=bool" (once, at the first world snapshot)
+--                              "scenario name step ..." written by the test-trigger pack via MK1212_MP_TRACER_NOTE
 --   ERR where message        tracer error (the game continues)
 --
 -- Not traced: model RNG draws made directly through cm:model():random_percent (cannot be wrapped
@@ -33,7 +36,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "4";
+local TRACER_VERSION = "5";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -107,6 +110,21 @@ local function hash(s, observe)
 	return string.format("%04x%04x", h1, h2);
 end
 MK1212_MP_TRACER_HASH = hash;
+
+-- For the optional test-trigger pack: write an A line. Read-only; never raises into the caller.
+function MK1212_MP_TRACER_NOTE(...)
+	local args = { ... };
+	local n = select("#", ...);
+	guard("note", function()
+		for i = 1, n do
+			local t = type(args[i]);
+			if t ~= "string" and t ~= "number" and t ~= "boolean" then
+				args[i] = "<" .. t .. ">";
+			end
+		end
+		emit("A", unpack(args, 1, n));
+	end);
+end
 
 --------------------------------------------------------------------------------------------------
 -- State fingerprints (read-only)
@@ -204,13 +222,31 @@ local MODEL_EVENTS = {
 	"FactionLeaderSignsPeaceTreaty", "PositiveDiplomaticEvent", "FactionSubjugatesOtherFaction",
 	"FactionBecomesLiberationVassal", "FactionVassalized", "FactionUnvassalized", "RegionRebels",
 	"RegionResettled", "CharacterBecomesFactionLeader", "FactionReligionConverted", "FactionEncountersOtherFaction",
-	"UnitTrained",
+	"UnitTrained", "CharacterParticipatedAsSecondaryGeneralInBattle", "CharacterPostBattleRelease",
+	"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave",
 };
 
 local LOCAL_EVENTS = {
 	"ComponentLClickUp", "PanelOpenedCampaign", "PanelClosedCampaign", "CharacterSelected",
 	"SettlementSelected", "ShortcutTriggered", "TimeTrigger",
 };
+
+-- Q10: are the human factions (co-op partners in MP) allied_with each other? Logged once per session.
+local humans_allied_logged = false;
+
+local function log_humans_allied()
+	local faction_list = cm:model():world():faction_list();
+	local humans = {};
+	for i = 0, faction_list:num_items() - 1 do
+		local faction = faction_list:item_at(i);
+		if faction:is_human() then humans[#humans + 1] = faction end
+	end
+	for i = 1, #humans do
+		for j = i + 1, #humans do
+			emit("A", "humans_allied", humans[i]:name(), humans[j]:name(), "allied=" .. tostring(humans[i]:allied_with(humans[j])));
+		end
+	end
+end
 
 local function on_faction_turn(context, phase)
 	local faction = context:faction();
@@ -229,6 +265,10 @@ local function on_faction_turn(context, phase)
 			end
 			loaded_from_save = false;
 			emit("X", scope, "-", world_snapshot(), "new_game=" .. tostring(new_game));
+			if not humans_allied_logged then
+				humans_allied_logged = true;
+				guard("humans_allied", log_humans_allied);
+			end
 		end
 	end
 	emit("X", phase, faction:name(), hash(faction_fingerprint(faction)));

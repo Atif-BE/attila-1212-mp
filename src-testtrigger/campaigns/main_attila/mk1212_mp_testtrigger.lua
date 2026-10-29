@@ -13,11 +13,117 @@
 -- (choice 1) or apply a dummy payload (choice 2). Each player picks a different option; both
 -- tracer logs must then show both factions' DilemmaChoiceMadeEvent with the same choice numbers.
 -- Do not play England in the test: 1212's England story reacts to this dilemma when England is human.
+--
+-- Scenarios, each run once per campaign at the first human turn start of its turn (SP and MP).
+-- With the tracer installed, each writes "A scenario <name> ..." lines; the game's own effects show
+-- as the tracer's usual C/E lines.
+--   Turn 3, com6_transfer: London (if AI-held) goes to an AI neighbour via 1212's
+--     Transfer_Region_To_Faction. Expect set_character_immortality true, the transfer, then false, and
+--     no script error. This runs before 1212's own turn-start code, so the transfer may come just after
+--     the "done" note (deferred to the same turn start), and the "false" may come in the same turn start.
+--   Turn 4, pfav3_manual: an AI Catholic faction is excommunicated, then lifted with
+--     Remove_Excommunication_Manual. Expect the lifted message and no script error.
+--   Turn 5, pfav3_new_leader: another AI Catholic faction is excommunicated silently and its leader
+--     killed. Search for its CharacterBecomesFactionLeader (it may come later, e.g. at that faction's
+--     own turn) and the excommunication bundle removed right after it.
+-- Scenarios only use AI factions (human ones are skipped), so the one rule is: do not play England.
 
 local Q6_TURN = 2;
 local Q6_DILEMMA = "mk_dilemma_story_england_war_with_france";
 
 MK1212_TESTTRIGGER_Q6_ISSUED = {}; -- faction key -> true once the Q6 dilemma was issued (saved)
+MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
+
+local LONDON_KEY = "att_reg_britannia_superior_londinium";
+local TRANSFER_TARGETS = { "mk_fact_scotland", "mk_fact_france", "mk_fact_hungary" };
+-- Separate lists, so the two excommunication scenarios use different factions even after a reload.
+local MANUAL_CANDIDATES = { "mk_fact_hungary", "mk_fact_bohemia" };
+local NEW_LEADER_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
+
+local function note(...)
+	if MK1212_MP_TRACER_NOTE then
+		pcall(MK1212_MP_TRACER_NOTE, "scenario", ...);
+	end
+end
+
+-- An alive AI faction from the list (in list order), not excluded, optionally Catholic.
+local function pick_faction(keys, exclude, catholic)
+	local by_key = {};
+	local faction_list = cm:model():world():faction_list();
+
+	for i = 0, faction_list:num_items() - 1 do
+		local faction = faction_list:item_at(i);
+		by_key[faction:name()] = faction;
+	end
+
+	for i = 1, #keys do
+		local faction = by_key[keys[i]];
+
+		if faction and not faction:is_human() and faction:region_list():num_items() > 0 and not exclude[keys[i]]
+		and (not catholic or faction:state_religion() == "att_rel_chr_catholic") then
+			return faction;
+		end
+	end
+end
+
+local function Scenario_COM6_Transfer()
+	local london = cm:model():world():region_manager():region_by_key(LONDON_KEY);
+	local owner = london:owning_faction();
+
+	if owner:is_null_interface() or owner:is_human() then
+		note("com6_transfer", "skipped", "london_owner_not_ai");
+		return;
+	end
+
+	local target = pick_faction(TRANSFER_TARGETS, { [owner:name()] = true }, false);
+
+	if not target then
+		note("com6_transfer", "skipped", "no_target");
+		return;
+	end
+
+	note("com6_transfer", "has_governor=" .. tostring(london:has_governor()), "from=" .. owner:name(), "to=" .. target:name());
+	Transfer_Region_To_Faction(LONDON_KEY, target:name());
+end
+
+local function Scenario_PFAV3_Manual()
+	local faction = pick_faction(MANUAL_CANDIDATES, {}, true);
+
+	if not faction or PAPAL_FAVOUR_SYSTEM_ACTIVE ~= true then
+		note("pfav3_manual", "skipped", "no_candidate_or_favour_inactive");
+		return;
+	end
+
+	note("pfav3_manual", "faction=" .. faction:name());
+	Force_Excommunication(faction:name(), false);
+	Remove_Excommunication_Manual(faction:name());
+end
+
+local function Scenario_PFAV3_New_Leader()
+	local faction = pick_faction(NEW_LEADER_CANDIDATES, {}, true);
+
+	if not faction or PAPAL_FAVOUR_SYSTEM_ACTIVE ~= true then
+		note("pfav3_new_leader", "skipped", "no_candidate_or_favour_inactive");
+		return;
+	end
+
+	local leader = faction:faction_leader();
+
+	if leader:is_null_interface() then
+		note("pfav3_new_leader", "skipped", "no_leader");
+		return;
+	end
+
+	note("pfav3_new_leader", "faction=" .. faction:name(), "leader_cqi=" .. tostring(leader:command_queue_index()));
+	Force_Excommunication(faction:name(), true);
+	cm:kill_character("character_cqi:" .. leader:command_queue_index(), false, false);
+end
+
+local SCENARIOS = {
+	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
+	{ turn = 4, name = "pfav3_manual", run = Scenario_PFAV3_Manual },
+	{ turn = 5, name = "pfav3_new_leader", run = Scenario_PFAV3_New_Leader },
+};
 
 local function FactionTurnStart_TestTrigger(context)
 	local faction = context:faction();
@@ -25,6 +131,25 @@ local function FactionTurnStart_TestTrigger(context)
 	if cm:model():turn_number() == Q6_TURN and faction:is_human() and not MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] then
 		MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] = true;
 		cm:trigger_dilemma(faction:name(), Q6_DILEMMA);
+	end
+
+	if faction:is_human() then
+		for i = 1, #SCENARIOS do
+			local scenario = SCENARIOS[i];
+
+			if scenario.turn == cm:model():turn_number() and not MK1212_TESTTRIGGER_DONE[scenario.name] then
+				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+				note(scenario.name, "begin");
+
+				local ok, err = pcall(scenario.run);
+
+				if ok then
+					note(scenario.name, "done");
+				else
+					note(scenario.name, "error", tostring(err));
+				end
+			end
+		end
 	end
 end
 
@@ -52,6 +177,21 @@ cm:register_saving_game_callback(
 		end
 
 		cm:save_value("MK1212_TESTTRIGGER_Q6_ISSUED", issued, context);
+
+		local done = "";
+		local names = {};
+
+		for name, _ in pairs(MK1212_TESTTRIGGER_DONE) do
+			table.insert(names, name);
+		end
+
+		table.sort(names);
+
+		for i = 1, #names do
+			done = done .. names[i] .. ",";
+		end
+
+		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 	end
 );
 
@@ -61,6 +201,12 @@ cm:register_loading_game_callback(
 
 		for key in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_Q6_ISSUED", "", context), "[^,]+") do
 			MK1212_TESTTRIGGER_Q6_ISSUED[key] = true;
+		end
+
+		MK1212_TESTTRIGGER_DONE = {};
+
+		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do
+			MK1212_TESTTRIGGER_DONE[name] = true;
 		end
 	end
 );

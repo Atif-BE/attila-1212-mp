@@ -434,3 +434,42 @@ test("the liberation probe changes no game state", function()
 	eq_log(non_io(with.log), non_io(without.log))
 	eq_log(with.draws, without.draws)
 end)
+
+test("MK1212_MP_TRACER_NOTE writes A lines for other test packs and never raises", function()
+	local m, env, written = machine()
+	env.MK1212_MP_TRACER_NOTE("scenario", "com6", "begin")
+	env.MK1212_MP_TRACER_NOTE(nil, {}, function() end)
+	fire_turn(m, "mk_fact_vassal")
+	local notes = {}
+	for _, f in ipairs(lines_of(trace_text(written), "A")) do
+		if f[4] == "scenario" then table.insert(notes, { f[5], f[6] }) end
+	end
+	eq(notes, { { "com6", "begin" } })
+end)
+
+-- Q10: in MP, are the human co-op partners allied_with each other? Logged once at the first world snapshot.
+test("logs allied_with between human factions once, at the first world snapshot", function()
+	local m, env, written = machine()
+	m.set_allied("mk_fact_latinempire", "mk_fact_seljuks", true)
+	fire_turn(m, "mk_fact_vassal")
+	fire_turn(m, "mk_fact_latinempire")
+	local probes = {}
+	for _, f in ipairs(lines_of(trace_text(written), "A")) do
+		if f[4] == "humans_allied" then table.insert(probes, { f[5], f[6], f[7] }) end
+	end
+	eq(probes, { { "mk_fact_latinempire", "mk_fact_seljuks", "allied=true" } })
+end)
+
+-- Q7: post-battle captive events are logged as model events, so the battle event order is visible.
+test("logs post-battle captive and secondary-general events", function()
+	local m, env, written = machine()
+	for _, event in ipairs({ "CharacterParticipatedAsSecondaryGeneralInBattle", "CharacterPostBattleRelease",
+		"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave" }) do
+		m.fire(event, {})
+	end
+	fire_turn(m, "mk_fact_vassal")
+	local seen = {}
+	for _, f in ipairs(lines_of(trace_text(written), "E")) do seen[f[4]] = true end
+	ok(seen.CharacterPostBattleRelease and seen.CharacterPostBattleSlaughter and seen.CharacterPostBattleEnslave
+		and seen.CharacterParticipatedAsSecondaryGeneralInBattle, "post-battle events not traced")
+end)

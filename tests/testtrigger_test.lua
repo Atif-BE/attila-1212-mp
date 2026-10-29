@@ -60,3 +60,66 @@ test("both machines issue the same dilemmas in the same order", function()
 	end
 	eq_log(run("mk_fact_france").log, run("mk_fact_hungary").log)
 end)
+
+-- Scenarios on turns 3-5 (COM-6, PFAV-3 manual, PFAV-3 new leader): run once, at the first human
+-- turn start of their turn, in SP and MP. The 1212 functions they drive are stubbed here.
+local WORLD = {
+	{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic" },
+	{ name = "mk_fact_england", religion = "att_rel_chr_catholic", regions = { "att_reg_britannia_superior_londinium" },
+		governors = { att_reg_britannia_superior_londinium = 55 } },
+	{ name = "mk_fact_scotland", religion = "att_rel_chr_catholic", regions = { "r_sco" } },
+	{ name = "mk_fact_hungary", religion = "att_rel_chr_catholic", regions = { "r_hun" }, leader_cqi = 70 },
+	{ name = "mk_fact_portugal", religion = "att_rel_chr_catholic", regions = { "r_por" }, leader_cqi = 71 },
+}
+
+local function scenario_turn(turn, multiplayer)
+	local m = Mock.new({ multiplayer = multiplayer, turn = turn, factions = WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	local function stub(name) env[name] = function(...) table.insert(m.log, { name, ... }) end end
+	stub("Transfer_Region_To_Faction")
+	stub("Force_Excommunication")
+	stub("Remove_Excommunication_Manual")
+	stub("MK1212_MP_TRACER_NOTE")
+	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_france")
+	local calls = {}
+	for _, e in ipairs(m.log) do
+		if e[1] ~= "MK1212_MP_TRACER_NOTE" then table.insert(calls, e) end
+	end
+	return calls, m
+end
+
+test("turn 3 (COM-6): London goes to the first AI candidate through Transfer_Region_To_Faction, once", function()
+	eq_log(scenario_turn(3, false), { { "Transfer_Region_To_Faction", "att_reg_britannia_superior_londinium", "mk_fact_scotland" } })
+end)
+
+test("turn 4 (PFAV-3 manual): an AI Catholic faction is excommunicated, then the excommunication is lifted", function()
+	eq_log(scenario_turn(4, false), {
+		{ "Force_Excommunication", "mk_fact_hungary", false },
+		{ "Remove_Excommunication_Manual", "mk_fact_hungary" },
+	})
+end)
+
+test("turn 5 (PFAV-3 new leader): another AI Catholic faction is excommunicated and its leader killed", function()
+	eq_log(scenario_turn(5, true), {
+		{ "Force_Excommunication", "mk_fact_portugal", true },
+		{ "kill_character", "character_cqi:71", false, false },
+	})
+end)
+
+test("each scenario writes tracer notes (begin and done)", function()
+	local _, m = scenario_turn(3, false)
+	local notes = {}
+	for _, e in ipairs(m.log) do
+		if e[1] == "MK1212_MP_TRACER_NOTE" then table.insert(notes, e[4]) end
+	end
+	ok(notes[1] == "begin" and notes[#notes] == "done", "notes: " .. table.concat(notes, ","))
+end)
+
+test("scenarios do not raise when the tracer is not installed", function()
+	local m = Mock.new({ turn = 3, factions = WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.Transfer_Region_To_Faction = function() end
+	turn_start(m, "mk_fact_france")
+end)
