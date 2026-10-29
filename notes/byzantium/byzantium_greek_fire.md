@@ -3,13 +3,19 @@
 **Purpose:** Periodic "maintain Greek Fire" dilemma for human Epirus/Nicaea/Trebizond; refusing removes the siphonatores unit; 1%/turn chance of an "explosion" dilemma that damages Constantinople's buildings.
 
 ## Findings
-### GF-1 HIGH (latent) — `math.random` decides building damage
+### GF-1 HIGH (latent) (R1) — `math.random` decides building damage
+- **Status:** FIXED (2026-10-29) | Confidence: HIGH
+- **Fix:** the damage is `cm:random_number(40, 10)` (synced model RNG) in `src/campaigns/main_attila/byzantium/byzantium_greek_fire.lua`. The nil `faction_name` bug that keeps the explosion dilemma from ever being issued is left alone, so gameplay is unchanged today. This only makes sure it cannot desync if that bug is ever fixed.
+- **Proof:** `tests/byzantium/byzantium_greek_fire_test.lua`. Machines with different `math.random` streams give identical building health and RNG draws (against `original/`, the city came out 8 on one and 16 on the other). Damage stays 10-40 below current health, never below 0, and ports are destroyed.
+- **Confidence reason:** `cm:random_number` is confirmed synced (STATUS, settled questions), and the handler runs on a model event.
+- **In-game:** not reachable today (see above)
 - Where: `original/campaigns/main_attila/byzantium/byzantium_greek_fire.lua:174` inside `DillemaOrIncidentStarted_Byzantium_Greek_Fire` (`:161-189`), used by `cm:instant_set_building_health_percent` at `:182`.
 - What: each castle/city building in Constantinople loses `math.random(10, 40)` % health when the explosion dilemma starts.
 - Why it desyncs / breaks MP: the Lua RNG is per machine (no synced seed); host could set a building to 55%, client to 72% → model diverges. Currently unreachable: the explosion dilemma is only triggered behind `owning_faction():name() == faction_name` (`:69`, `:89`, `:109`) and `faction_name` is an undefined global (nil) in `Byzantium_Greek_Fire_Check` — no file assigns a global `faction_name` (only `local` uses, e.g. `common/ui/mk1212_global_ui.lua:140`). If that bug is fixed, this becomes CRITICAL.
 - Fix direction: use the model RNG (`cm:model():random_percent` / a synced helper) or a fixed damage amount.
 
 ### GF-2 MEDIUM (UNVERIFIED) — timers rolled with `cm:random_number`
+- **Resolved 2026-10-29 (no change needed):** `cm:random_number` uses the synced model RNG (STATUS, settled questions). The rolls happen at new game and on model events, the same on every machine.
 - Where: `:51-53` (new game) and `:62`, `:82`, `:102` (each reset).
 - What: dilemma timers are drawn from `cm:random_number(50, 25)` for all three factions, even for AI ones.
 - Why it desyncs / breaks MP: if CA's `campaign_manager:random_number` wraps `math.random` (its source is engine-provided and not in `original/`), timers differ per machine → host triggers `trigger_dilemma` on a different turn than the client. If it wraps the model RNG it is safe. Confirm by checking the Attila `lua_scripts/campaign_manager.lua` in data.pack.
