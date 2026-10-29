@@ -59,6 +59,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | Q5 | Is `set_faction_name_override` saved? Does an MP drop/rejoin rerun the first-tick initializer on one machine only? | DFN-1 | Rename, save, reload or rejoin, then compare. |
 | Q6 | Does a human's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine with the same choice index? | Decides whether dilemmas can carry player choices (blocker 1) | Custom dilemma for the client's faction at turn start; log on both machines. |
 | Q8 | Does a mod pack that only one MP player has (e.g. the optional tracer pack) trip a lobby or data-checksum check? | Moot for our sessions: both players always run the tracer (decided 2026-10-29). Only matters if someone else ever runs it alone. | — |
+| Q9 | When `FactionBecomesLiberationVassal` fires, is the liberated faction already allied with the liberator (liberation), or is the alliance only set afterwards? | Why 1212 waits 0.1 s before checking. If it is already set, VAS-1 could resolve at the event itself instead of at turn end, which keeps MP timing closer to SP. | Needs a tracer addition first: log `allied_with` at the event and again at that faction's `FactionTurnEnd`. Then liberate one faction and liberate-as-vassal another. |
 | Q7 | Do `PendingBattle` / `BattleCompleted` fire on every machine at the same model point, including autoresolve and battles fought by one player? | Spawns and RNG draws in Mongol/Timurid army checks (MONG-1, TIM-1), Pope post-battle favour, Lucky Nations battle hooks | Log the turn and the model RNG draw count in a `BattleCompleted` listener on host and client, for a battle the client fights. |
 
 ## Shared blockers for enabling the disabled scripts
@@ -132,5 +133,6 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | Q1–Q3, Q6, Q7 | Log timer turn/state, `difficulty_level()`, message events, a client dilemma choice, and `BattleCompleted` timing on host and client | 2 |
 | MONG-1 / TIM-1 | Mongols reach turn 15 (or debug-trigger the invasion); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
+| Q9 | Liberate one faction and liberate-as-vassal another; compare `allied_with` at the event and at turn end. Requires the tracer addition (not built yet). | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |

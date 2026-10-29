@@ -230,6 +230,7 @@ The in-game questions are minor and don't block work. Until a session answers th
 | Q4 Las Navas first-tick attack | Deterministic | No change unless a session shows a problem. |
 | Q5 name overrides / rejoin initializer | Not saved / may rerun | Re-apply names from saved Lua state at load. Make initializers safe to run twice. |
 | Q6 dilemma choice | Synced (standard engine command path) | The dilemma route for U1 is allowed. Those fixes are MEDIUM confidence until confirmed. |
+| Q9 liberation alliance timing | Not yet set when the event fires | Resolve liberation checks at the next turn boundary, not inside the event (VAS-1). |
 | Q7 battle events | `PendingBattle` / `BattleCompleted` fire in step on every machine | Script work in battle events is treated as model-side. Fixes that depend on it name Q7 in their confidence reason. |
 
 ## What usually goes wrong
