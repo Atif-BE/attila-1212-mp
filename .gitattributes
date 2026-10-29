@@ -1,0 +1,2 @@
+# Vendored Lua runtime: never convert line endings.
+tools/lua51/** -text

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(tools/lua51/lua5.1.exe tests/run.lua)",
+      "Bash(tools/lua51/lua5.1.exe tests/run.lua *)",
+      "PowerShell(tools/lua51/lua5.1.exe tests/run.lua)",
+      "PowerShell(tools/lua51/lua5.1.exe tests/run.lua *)"
+    ]
+  }
+}

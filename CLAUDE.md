@@ -1,0 +1,93 @@
+# attila-1212-mp
+
+A private submod for the **Medieval Kingdoms 1212 AD** mod for Total War: Attila. It fixes multiplayer desyncs and turns back on the campaign scripts that 1212 switches off in MP.
+
+## Goal
+
+1. **No desyncs in MP campaigns.** Every script that runs in MP must give the same result on every machine.
+2. **Turn MP-disabled scripts back on**, one at a time, each made deterministic first.
+
+A script is "done" only when it has a passing determinism test, has been reviewed, and has been checked in game (see Testing).
+
+## What 1212 disables in MP (baseline)
+
+`original/campaigns/main_attila/mechanics/main.lua` (`Mechanic_Initializer`) only registers these in SP:
+
+- Annex Vassals, Buffer States, Decisions, HRE, Population, Region Trading
+
+These are already on in MP (and may already desync): Dynamic Faction Names, Islam, Plague, Pope, Settle Upkeep, Silk Road, War Weariness.
+
+Other gates to track:
+
+- `common/main.lua`: occupation decisions (`mk1212_occupation_decisions`) are SP-only.
+- `kingdoms/*.lua`, `byzantium/byzantium_reconquest.lua`: kingdom-formation events branch on `cm:is_multiplayer()`.
+- `mechanics_dynamic_faction_names.lua`, `common/ui/mk1212_global_ui.lua`: mixed SP/MP branches.
+
+Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game verified).
+
+## Common desync causes to look for
+
+- **`math.random` without a synced seed.** Each machine rolls its own number.
+- **Local-player checks that change state.** `cm:get_local_faction()`, `is_local`, or `is_human()` used to decide anything other than UI. In MP there is more than one human, and the local faction differs per machine.
+- **UI events driving state.** `ComponentLClickUp`, panel-open events and similar fire only on the clicking machine. In MP, state changes from UI must go through a synced path (e.g. a `UITriggerScriptEvent` / `cm:trigger_custom_ui_event`-style mechanism), never directly.
+- **Iteration order.** `pairs()` over a table, when the loop changes state or uses random numbers. Use sorted keys or `ipairs`.
+- **Local file I/O and clocks.** `io.*`, `os.time`, `os.clock` feeding into logic.
+- **Save/load differences.** Values kept in Lua globals but not saved with `cm:save_value`/`cm:load_value`, so a reloaded or rejoining client differs.
+- **Listener registration that differs per machine** (e.g. registered only for the local faction).
+
+## Repo layout
+
+- `original/`: extracted 1212 scripts. **Never edit.** Baseline for diffs.
+- `src/`: modified copies, at the same internal pack path as in `original/`. Only files we change live here.
+- `tests/`: Lua test suite and game-API mocks.
+- `notes/`: findings, one file per script (`notes/<script_name>.md`), plus `STATUS.md`.
+- `build/`: built `.pack` files (git-ignored).
+- `source-packs/`: original 1212 packs (git-ignored, about 38 GB; never modify).
+- `tools/packtool.py`: read-only PFH4 lister/extractor.
+
+## Tooling
+
+- **RPFM** is installed and is used to build the submod `.pack` from `src/` into `build/`. Don't hand-roll a pack writer.
+- **Lua runtime:** Attila uses Lua 5.1. A portable Lua 5.1.5 (LuaBinaries Win64, with the VC80 CRT DLLs it needs) is committed at `tools/lua51/`. Nothing is installed system-wide.
+- **Run tests** (from the repo root, in bash or PowerShell): `tools/lua51/lua5.1.exe tests/run.lua [filter]`. It finds `tests/**/*_test.lua`, and the optional filter matches on path. The framework is in `tests/lib/t.lua` (`test`, `eq`, `ok`, `raises`). The run fails if a file registers no tests or the whole run has zero tests.
+- **Test-writing rules:**
+  - Each test file runs in its own environment, but the `require` cache and scripts loaded with `dofile` share `_G`. Mocks must offer a fresh instance per scenario, so state never carries over from earlier runs.
+  - Compare logs with `eq` (exact), never by comparing `serialize()` strings.
+  - Log entries hold names and keys, never functions or object references.
+  - Give `raises` a pattern.
+  - Never assert inside a game callback that might run under `pcall`. Record into the log during the scenario and assert afterwards.
+- `python tools/packtool.py list|extract <pack> ...` to pull more baseline files into `original/`.
+
+## Workflow (TDD, always)
+
+For every change:
+
+1. **Note it.** Write down the desync cause or MP gate in `notes/<script>.md`, with file:line references into `original/`.
+2. **Red.** Write a failing test in `tests/` that shows the problem, then run it and confirm it fails for the expected reason.
+3. **Green.** Copy the file from `original/` to `src/` (if it isn't there yet) and make the smallest change that passes.
+4. **Full suite.** Run all tests. Everything must pass. There is no skip mechanism, so never comment out a test to get to green.
+5. **Review.** Before committing, a separate reviewer subagent checks the diff (`src/` against `original/`, plus the tests). It isn't given my conclusions, only the code, the notes and this file. It checks for remaining desync risks, SP behaviour changes, and save-compatibility issues. Fix what it finds, re-run the tests, and review again if the fixes were not trivial.
+6. **Commit**, only after tests pass and the review is clean.
+
+### Test harness design
+
+- `tests/mocks/` provides a fake game API (`cm`, `model`, `world`, factions, regions, characters, `core`/event system) good enough to load scripts from `src/` and fire events into their listeners.
+- The mocks **record every state-changing call** (`cm:apply_effect_bundle`, `cm:transfer_region_to_faction`, `cm:treasury_mod`, `cm:save_value`, and so on) into an ordered log.
+- **Determinism test (the core MP test):** run the same scenario two or more times, varying only what can differ between machines (the local faction, the order listeners were added, the `pairs` iteration order where it can be perturbed, an unseeded RNG). Assert that the state-change logs are identical. This simulates host and client on a single machine.
+- **SP regression test:** for any script that already works in SP, assert that SP behaviour after our change matches `original/` for the same scenario, unless the notes record a deliberate difference.
+- Tests run from the repo root with the single command in Tooling.
+
+## Testing in game
+
+- The usual setup is **one environment**. Use it for SP regression, and for MP via a hotseat-style or single-client check where possible, with `mp_debug.txt`/logs (git-ignored).
+- **Two environments sometimes.** True host+client MP campaigns are the only real desync check, so batch the scripts that need it. Mark in `notes/STATUS.md` which scripts are verified in 2-environment MP.
+- Unit and determinism tests are the gate for every commit. In-game checks are the gate for calling a script "done".
+
+## Rules
+
+- Never edit `original/` or `source-packs/`.
+- Never commit `.pack` files or logs.
+- Keep changes small and in the original code style (1212 uses tabs, `PascalCase` functions and trailing `;`).
+- Keep SP behaviour unchanged unless it is a bug fix recorded in notes.
+- Keep save compatibility. If a saved key changes, handle the old key on load.
+- **Git:** never add Claude as a co-author or add any AI attribution to commits or PRs. Commit as the repo's configured user only.
