@@ -234,3 +234,95 @@ test("random_number with invalid bounds behaves like vanilla: script_error, 0, n
 	eq(#m.draws, 0)
 	eq(m.log[1][1], "script_error")
 end)
+
+-- World detail for state snapshots ---------------------------------------------------------
+
+local RICH = {
+	difficulty = 2,
+	factions = {
+		{ name = "a", human = true, treasury = 1500, characters = 3,
+			regions = { "r1", "r2" }, forces = { { cqi = 11, x = 5, y = 6, units = 9 } } },
+		{ name = "b", treasury = 300, regions = { "r3" } },
+	},
+}
+
+test("factions expose treasury, regions, forces and characters", function()
+	local w = Mock.new(RICH).cm:model():world()
+	local a = w:faction_by_key("a")
+	eq(a:treasury(), 1500)
+	eq(a:region_list():num_items(), 2)
+	eq(a:region_list():item_at(1):name(), "r2")
+	eq(a:character_list():num_items(), 3)
+	local force = a:military_force_list():item_at(0)
+	eq(force:command_queue_index(), 11)
+	eq(force:has_general(), true)
+	eq(force:general_character():logical_position_x(), 5)
+	eq(force:general_character():logical_position_y(), 6)
+	eq(force:unit_list():num_items(), 9)
+end)
+
+test("region manager lists every faction's regions with their owner", function()
+	local rm = Mock.new(RICH).cm:model():world():region_manager()
+	local list = rm:region_list()
+	eq(list:num_items(), 3)
+	eq(list:item_at(2):name(), "r3")
+	eq(list:item_at(2):owning_faction():name(), "b")
+	eq(rm:region_by_key("r1"):owning_faction():name(), "a")
+end)
+
+test("difficulty_level comes from options", function()
+	eq(Mock.new(RICH).cm:model():difficulty_level(), 2)
+end)
+
+test("scenario records written file contents in opts.written", function()
+	local written = {}
+	local env = Scenario.load(Mock.new(), {}, { written = written })
+	local f = env.io.open("out.log", "a")
+	f:write("one\n", "two\n")
+	f:close()
+	eq(written["out.log"], "one\ntwo\n")
+end)
+
+test("first tick callbacks run on m.first_tick()", function()
+	local m = Mock.new()
+	local ran = false
+	m.cm:register_first_tick_callback(function() ran = true end)
+	m.first_tick()
+	ok(ran)
+end)
+
+test("scripts in src-tracer/ resolve when not in src/ or original/", function()
+	eq(Scenario.resolve("mk1212_mp_tracer.lua"), "src-tracer/campaigns/main_attila/mk1212_mp_tracer.lua")
+end)
+
+-- Vanilla boot semantics: engine methods only exist after NewSession ------------------------
+
+test("before NewSession, engine methods are missing (script_error, nil) but lib methods work", function()
+	local m = Mock.new({ session = false })
+	eq(m.cm.treasury_mod, nil)
+	eq(m.log[1][1], "script_error")
+	ok(type(m.cm.add_listener) == "function", "lib method missing before session")
+	ok(type(rawget(getmetatable(m.cm), "create_force")) == "function", "lib methods must live on the class")
+end)
+
+test("new_session makes engine methods available and runs session callbacks in order", function()
+	local m = Mock.new({ session = false })
+	local order = {}
+	m.cm:register_session_created_callback(function() table.insert(order, 1) end)
+	m.cm:register_session_created_callback(function() table.insert(order, 2) end)
+	m.new_session()
+	eq(order, { 1, 2 })
+	ok(type(m.cm.treasury_mod) == "function")
+end)
+
+test("abandoned regions have a null owning faction", function()
+	local m = Mock.new({ factions = { { name = "a", regions = { "r1" } } }, abandoned = { "r9" } })
+	local owner = m.cm:model():world():region_manager():region_by_key("r9"):owning_faction()
+	eq(owner:is_null_interface(), true)
+	raises(function() owner:name() end, "null interface")
+end)
+
+test("read-only filesystem: io.open for writing returns nil", function()
+	local env = Scenario.load(Mock.new(), {}, { readonly_fs = true })
+	eq(env.io.open("x.log", "a"), nil)
+end)

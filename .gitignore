@@ -5,3 +5,4 @@ mp_debug.txt
 source-packs/
 reference/1212ad_*/
 reference/vanilla/
+__pycache__/

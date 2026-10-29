@@ -1,0 +1,380 @@
+--------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------
+--
+-- 	MEDIEVAL KINGDOMS 1212 - MP DESYNC TRACER (optional test pack)
+--
+--------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------
+-- Writes a per-machine log of what the campaign scripts see and do, so the logs of two MP machines
+-- can be diffed after a session. Strictly passive: it only reads the game model and appends to its
+-- own file. It never issues game commands and never draws from the model RNG. Every tracer step is
+-- protected, so a tracer failure can never break a game listener.
+--
+-- Must be required right after `cm` is created in scripting.lua (before any other campaign script),
+-- so its wrappers are in place before other scripts run and its listeners are registered first.
+--
+-- Line format (tab-separated): turn, acting faction, kind, then kind-specific fields.
+--   H key value              header (machine environment)
+--   MOD line                 one line of used_mods.txt (pack list and order; may contain local paths)
+--   E event details          model event (fires on every machine)
+--   L event details          local-only event (UI, timers): expected to differ between machines
+--   C method args            state-changing cm call made by a script (forwarded unchanged)
+--   R max,min result         cm:random_number call (synced model RNG)
+--   M args result            math.random call (machine-local RNG: any M line in MP is suspect)
+--   X scope faction hash     fingerprint: "world"/"world_after_load" once per turn, a faction at its turn start/end
+--   S faction|regions ...    full world snapshot, once per turn
+--   ERR where message        tracer error (the game continues)
+--
+-- Not traced: model RNG draws made directly through cm:model():random_percent (cannot be wrapped
+-- passively). They show up indirectly when later R/C/X lines diverge.
+
+if MK1212_MP_TRACER_DISABLED then
+	return;
+end
+
+local TRACER_VERSION = "2";
+local FLUSH_EVERY = 500;
+local BUFFER_CAP = 50000;
+local MAX_ARG_TEXT = 256; -- longer arguments (e.g. serialized save tables) are cut, plus a hash of the full value
+
+local buffer = {};
+local dropped = 0;
+local file_path = nil;
+local acting_faction = "-";
+local last_world_turn = nil;
+local session_started = false;
+local loaded_from_save = false;
+
+local function now_turn()
+	if not session_started then return "boot" end
+	local ok, turn = pcall(function() return cm:model():turn_number() end);
+	if ok then return tostring(turn) end
+	return "?";
+end
+
+local function flush()
+	if not file_path or #buffer == 0 then return end
+	local lines = buffer;
+	buffer = {};
+	local f = io.open(file_path, "a");
+	if not f then return end
+	pcall(function()
+		if dropped > 0 then
+			f:write("?\t-\tERR\tbuffer\tdropped " .. dropped .. " lines\n");
+			dropped = 0;
+		end
+		f:write(table.concat(lines, "\n"), "\n");
+	end);
+	pcall(function() f:close() end);
+end
+
+local function emit(kind, ...)
+	if #buffer >= BUFFER_CAP then
+		dropped = dropped + 1;
+		return;
+	end
+	local fields = { now_turn(), acting_faction, kind };
+	for i = 1, select("#", ...) do
+		local v = tostring((select(i, ...)));
+		fields[#fields + 1] = v:gsub("[\t\r\n]", " ");
+	end
+	buffer[#buffer + 1] = table.concat(fields, "\t");
+	if #buffer >= FLUSH_EVERY then pcall(flush) end
+end
+
+local function guard(where, fn, ...)
+	local ok, err = pcall(fn, ...);
+	if not ok then
+		pcall(emit, "ERR", where, err);
+	end
+end
+
+-- Simple deterministic string hash (djb2, kept below 2^32 so doubles stay exact).
+local function hash(s)
+	local h = 5381;
+	for i = 1, #s do
+		h = (h * 33 + s:byte(i)) % 4294967296;
+	end
+	return string.format("%08x", h);
+end
+
+--------------------------------------------------------------------------------------------------
+-- State fingerprints (read-only)
+--------------------------------------------------------------------------------------------------
+
+local function faction_fingerprint(faction)
+	local parts = {
+		faction:name(),
+		"t=" .. tostring(faction:treasury()),
+		"r=" .. tostring(faction:region_list():num_items()),
+		"c=" .. tostring(faction:character_list():num_items()),
+	};
+	local forces = faction:military_force_list();
+	for i = 0, forces:num_items() - 1 do
+		local force = forces:item_at(i);
+		local pos = "-";
+		if force:has_general() then
+			local general = force:general_character();
+			pos = tostring(general:logical_position_x()) .. "," .. tostring(general:logical_position_y());
+		end
+		parts[#parts + 1] = "f" .. tostring(force:command_queue_index()) .. "@" .. pos .. "#" .. tostring(force:unit_list():num_items());
+	end
+	return table.concat(parts, "|");
+end
+
+local function region_owners()
+	local regions = cm:model():world():region_manager():region_list();
+	local parts = {};
+	for i = 0, regions:num_items() - 1 do
+		local region = regions:item_at(i);
+		local owner = region:owning_faction();
+		local owner_name = "-";
+		if not owner:is_null_interface() then owner_name = owner:name() end
+		parts[#parts + 1] = region:name() .. "=" .. owner_name;
+	end
+	return table.concat(parts, ";");
+end
+
+-- Full world state, once per turn: every faction plus every region's owner.
+local function world_snapshot()
+	local factions = cm:model():world():faction_list();
+	local parts = {};
+	for i = 0, factions:num_items() - 1 do
+		local faction = factions:item_at(i);
+		local fp = faction_fingerprint(faction);
+		parts[#parts + 1] = fp;
+		emit("S", "faction", faction:name(), fp);
+	end
+	local owners = region_owners();
+	emit("S", "regions", owners);
+	parts[#parts + 1] = owners;
+	return hash(table.concat(parts, "\n"));
+end
+
+--------------------------------------------------------------------------------------------------
+-- Event details (read-only, every accessor optional)
+--------------------------------------------------------------------------------------------------
+
+local function try_field(context, method, read)
+	local ok, fn = pcall(function() return context[method] end);
+	if not ok or type(fn) ~= "function" then return nil end
+	local ok2, value = pcall(function() return read(fn(context)) end);
+	if not ok2 then error(method .. ": " .. tostring(value), 0) end
+	return value;
+end
+
+local function describe(context)
+	local parts = {};
+	local function add(key, value)
+		if value ~= nil then parts[#parts + 1] = key .. "=" .. tostring(value) end
+	end
+	if type(context) == "table" or type(context) == "userdata" then
+		add("faction", try_field(context, "faction", function(f) return f:name() end));
+		add("character", try_field(context, "character", function(c) return c:command_queue_index() end));
+		add("region", try_field(context, "region", function(r) return r:name() end));
+		add("dilemma", try_field(context, "dilemma", function(d) return d end));
+		add("choice", try_field(context, "choice", function(c) return c end));
+		local ok, s = pcall(function() return context.string end);
+		if ok and s ~= nil then add("string", s) end
+	end
+	return table.concat(parts, ";");
+end
+
+--------------------------------------------------------------------------------------------------
+-- Listeners
+--------------------------------------------------------------------------------------------------
+
+local MODEL_EVENTS = {
+	"FactionTurnStart", "FactionTurnEnd", "FactionAboutToEndTurn", "PendingBattle", "BattleCompleted",
+	"CharacterCompletedBattle", "CharacterEntersGarrison", "SettlementOccupied", "GarrisonOccupiedEvent",
+	"CharacterBesiegesSettlement", "CharacterPerformsOccupationDecisionOccupy", "CharacterPerformsOccupationDecisionLoot",
+	"CharacterPerformsOccupationDecisionSack", "CharacterPerformsOccupationDecisionRaze",
+	"CharacterPerformsOccupationDecisionResettle", "DilemmaChoiceMadeEvent", "DillemaOrIncidentStarted",
+	"MissionIssued", "MissionSucceeded", "MissionFailed", "FactionLeaderDeclaresWar",
+	"FactionLeaderSignsPeaceTreaty", "PositiveDiplomaticEvent", "FactionSubjugatesOtherFaction",
+	"FactionBecomesLiberationVassal", "FactionVassalized", "FactionUnvassalized", "RegionRebels",
+	"RegionResettled", "CharacterBecomesFactionLeader", "FactionReligionConverted", "FactionEncountersOtherFaction",
+	"UnitTrained",
+};
+
+local LOCAL_EVENTS = {
+	"ComponentLClickUp", "PanelOpenedCampaign", "PanelClosedCampaign", "CharacterSelected",
+	"SettlementSelected", "ShortcutTriggered", "TimeTrigger",
+};
+
+local function on_faction_turn(context, phase)
+	local faction = context:faction();
+	if phase == "start" then
+		acting_faction = faction:name();
+		local turn = now_turn();
+		if turn ~= last_world_turn then
+			last_world_turn = turn;
+			local scope = "world";
+			if loaded_from_save then
+				scope = "world_after_load";
+				loaded_from_save = false;
+			end
+			emit("X", scope, "-", world_snapshot());
+		end
+	end
+	emit("X", phase, faction:name(), hash(faction_fingerprint(faction)));
+	if phase == "end" then
+		flush();
+	end
+end
+
+local function add_tracer_listeners()
+	for _, event in ipairs(MODEL_EVENTS) do
+		cm:add_listener("MK1212_MP_Tracer_" .. event, event, true, function(context)
+			guard(event, function() emit("E", event, describe(context)) end);
+			if event == "FactionTurnStart" then
+				guard(event, on_faction_turn, context, "start");
+			elseif event == "FactionTurnEnd" then
+				guard(event, on_faction_turn, context, "end");
+			end
+		end, true);
+	end
+	for _, event in ipairs(LOCAL_EVENTS) do
+		cm:add_listener("MK1212_MP_Tracer_" .. event, event, true, function(context)
+			guard(event, function() emit("L", event, describe(context)) end);
+		end, true);
+	end
+end
+
+--------------------------------------------------------------------------------------------------
+-- Command wrappers: log, then forward unchanged
+--------------------------------------------------------------------------------------------------
+
+local STATE_COMMANDS = {
+	"add_unit_to_force", "apply_effect_bundle", "apply_effect_bundle_to_characters_force",
+	"apply_effect_bundle_to_force", "apply_effect_bundle_to_region", "remove_effect_bundle",
+	"remove_effect_bundle_from_characters_force", "remove_effect_bundle_from_force",
+	"remove_effect_bundle_from_region", "trigger_incident", "trigger_dilemma", "trigger_mission",
+	"trigger_custom_dilemma", "trigger_custom_mission", "force_declare_war", "force_make_peace",
+	"treasury_mod", "transfer_region_to_faction", "kill_character", "force_add_trait", "force_remove_trait",
+	"force_add_ancillary", "set_character_immortality", "spawn_character_into_family_tree", "create_force",
+	"set_faction_name_override", "end_turn", "disable_saving_game", "trigger_event", "attack",
+	"add_time_trigger", "save_value",
+};
+
+local wrapped = {};
+
+local function args_text(...)
+	local parts = {};
+	for i = 1, select("#", ...) do
+		local v = select(i, ...);
+		local t = type(v);
+		if t == "function" then v = "<fn>" elseif t == "table" or t == "userdata" then v = "<" .. t .. ">" end
+		local ok, s = pcall(tostring, v);
+		s = ok and s or "<?>";
+		if #s > MAX_ARG_TEXT then
+			s = s:sub(1, 200) .. "...(" .. #s .. " chars)#" .. hash(s);
+		end
+		parts[#parts + 1] = s;
+	end
+	return table.concat(parts, ",");
+end
+
+local function wrap(name, original)
+	wrapped[name] = true;
+	cm[name] = function(self, ...)
+		local n = select("#", ...);
+		local args = { ... };
+		guard(name, function() emit("C", name, args_text(unpack(args, 1, n))) end);
+		return original(self, ...);
+	end
+end
+
+-- Lua-library methods live on the campaign_manager class and exist from the start. Look them up
+-- with rawget so the lookup never reaches the engine forwarder before the session exists.
+local function wrap_library_methods()
+	local class = getmetatable(cm);
+	for _, name in ipairs(STATE_COMMANDS) do
+		local original = class and rawget(class, name);
+		if type(original) == "function" then wrap(name, original) end
+	end
+
+	local random_number = class and rawget(class, "random_number");
+	if type(random_number) == "function" then
+		cm.random_number = function(self, max_num, min_num)
+			local result = random_number(self, max_num, min_num);
+			guard("random_number", function() emit("R", tostring(max_num) .. "," .. tostring(min_num), result) end);
+			return result;
+		end
+	end
+end
+
+-- Engine methods are only reachable once the game interface exists (NewSession).
+local function wrap_engine_methods()
+	for _, name in ipairs(STATE_COMMANDS) do
+		if not wrapped[name] then
+			local ok, original = pcall(function() return cm[name] end);
+			if ok and type(original) == "function" then wrap(name, original) end
+		end
+	end
+end
+
+-- math.random is machine-local: log every call made by campaign scripts, forwarding unchanged.
+local function wrap_math_random()
+	local original = math.random;
+	math.random = function(...)
+		local result = original(...);
+		local args = args_text(...);
+		guard("math.random", function() emit("M", args, result) end);
+		return result;
+	end
+end
+
+--------------------------------------------------------------------------------------------------
+-- Start: header once the local faction is known
+--------------------------------------------------------------------------------------------------
+
+local function header_field(key, read)
+	local ok, value = pcall(read);
+	if ok then emit("H", key, tostring(value)) else emit("H", key, "unknown") end
+end
+
+local function write_header()
+	local local_faction = "unknown";
+	pcall(function() local_faction = cm:get_local_faction() end);
+	file_path = "MK1212_mptrace_" .. tostring(local_faction) .. "_" .. os.date("%Y%m%d_%H%M%S") .. ".log";
+
+	emit("H", "tracer_version", TRACER_VERSION);
+	emit("H", "local_faction", local_faction);
+	header_field("multiplayer", function() return cm:is_multiplayer() end);
+	header_field("new_game", function() return cm:is_new_game() end);
+	header_field("difficulty", function() return cm:model():difficulty_level() end);
+	header_field("slots_patch", function() return svr:LoadBool("SBOOL_Hardcoded_Limits_Modified") end);
+
+	guard("used_mods", function()
+		local mods = io.open("used_mods.txt", "r");
+		if not mods then
+			emit("H", "used_mods", "not found");
+			return;
+		end
+		local text = "";
+		pcall(function() text = mods:read("*a") or "" end);
+		pcall(function() mods:close() end);
+		for line in text:gmatch("[^\r\n]+") do
+			emit("MOD", line);
+		end
+	end);
+	flush();
+end
+
+guard("wrap_library_methods", wrap_library_methods);
+guard("wrap_math_random", wrap_math_random);
+guard("add_tracer_listeners", add_tracer_listeners);
+cm:register_session_created_callback(function()
+	session_started = true;
+	guard("wrap_engine_methods", wrap_engine_methods);
+end);
+cm:register_loading_game_callback(function() loaded_from_save = true end);
+cm:register_first_tick_callback(function()
+	-- Vanilla fires LoadingGame for new campaigns too, so only a non-new game counts as loaded.
+	guard("load_marker", function()
+		if cm:is_new_game() then loaded_from_save = false end
+	end);
+	guard("write_header", write_header);
+end);
+cm:register_saving_game_callback(function() pcall(flush) end);

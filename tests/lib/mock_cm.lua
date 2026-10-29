@@ -3,7 +3,14 @@
 -- model RNG draws are appended to m.draws. Unknown cm/model methods raise an error, so a
 -- script that needs more API fails loudly instead of silently passing.
 --
--- Options: seed (model RNG), turn, multiplayer, local_faction, new_game, factions.
+-- Options: seed (model RNG), turn, multiplayer, local_faction, new_game, factions, abandoned
+-- (region keys with no owner), session (false = start before NewSession; see below).
+--
+-- Boot semantics follow vanilla lib_campaign_manager.lua. Lua-library methods live on the class
+-- (the instance's metatable) and always work. Engine methods (model, treasury_mod, ...) are
+-- forwarded by __index only once the session exists. Before that, vanilla logs a script_error
+-- and returns nil, and the mock does the same. m.new_session() starts the session and runs
+-- register_session_created_callback callbacks. Tests that don't care start with the session running.
 --
 -- Known simplification: create_force runs its callback immediately. Vanilla with the command
 -- queue defers it to a ScriptedForceCreated event, so tests that depend on that ordering
@@ -18,8 +25,14 @@ local RECORDED = {
 	"remove_effect_bundle_from_region", "trigger_incident", "trigger_dilemma", "trigger_mission",
 	"force_declare_war", "force_make_peace", "treasury_mod", "transfer_region_to_faction",
 	"kill_character", "force_add_trait", "force_remove_trait", "force_add_ancillary",
-	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn",
+	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn", "add_time_trigger",
 }
+
+-- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
+local null_interface = setmetatable({}, { __index = function(_, k)
+	if k == "is_null_interface" then return function() return true end end
+	return function() error("mock: method " .. tostring(k) .. " called on a null interface", 2) end
+end })
 
 -- Park-Miller minimal standard generator: exact in double precision.
 local function new_rng(seed)
@@ -49,7 +62,8 @@ end
 
 function Mock.new(opts)
 	opts = opts or {}
-	local m = { log = {}, draws = {}, listeners = {}, saving = {}, loading = {}, saved = {} }
+	local m = { log = {}, draws = {}, listeners = {}, saving = {}, loading = {}, saved = {}, first_tick_callbacks = {},
+		session_callbacks = {}, session_started = opts.session ~= false }
 	local next_raw = new_rng(opts.seed or 1)
 	local next_cqi = 1000
 
@@ -61,29 +75,80 @@ function Mock.new(opts)
 		table.insert(m.draws, { "random_percent", p, result })
 		return result
 	end
-	-- World: opts.factions = { { name = "mk_fact_x", human = true }, ... }
-	local factions, by_key = {}, {}
+	-- World: opts.factions = { { name, human, treasury, characters (count), regions = { keys },
+	--   forces = { { cqi, x, y, units } } }, ... }. Regions are owned by the faction that lists them.
+	local function list_of(items, name)
+		return strict(name or "list", {
+			num_items = function() return #items end,
+			item_at = function(_, i) return items[i + 1] end,
+		})
+	end
+	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
 	for _, f in ipairs(opts.factions or {}) do
-		local faction = strict("faction", {
+		local faction
+		local own_regions, forces, characters = {}, {}, {}
+		for _ = 1, (f.characters or 0) do table.insert(characters, strict("character", {})) end
+		for _, fc in ipairs(f.forces or {}) do
+			local general = strict("character", {
+				logical_position_x = function() return fc.x end,
+				logical_position_y = function() return fc.y end,
+				command_queue_index = function() return fc.cqi end,
+			})
+			local units = {}
+			for _ = 1, (fc.units or 0) do table.insert(units, strict("unit", {})) end
+			table.insert(forces, strict("military_force", {
+				command_queue_index = function() return fc.cqi end,
+				has_general = function() return true end,
+				general_character = function() return general end,
+				unit_list = function() return list_of(units, "unit_list") end,
+			}))
+		end
+		faction = strict("faction", {
+			is_null_interface = function() return false end,
 			name = function() return f.name end,
 			is_human = function() return f.human == true end,
+			treasury = function() return f.treasury or 0 end,
+			region_list = function() return list_of(own_regions, "region_list") end,
+			military_force_list = function() return list_of(forces, "military_force_list") end,
+			character_list = function() return list_of(characters, "character_list") end,
 		})
+		for _, key in ipairs(f.regions or {}) do
+			local region = strict("region", {
+				name = function() return key end,
+				owning_faction = function() return faction end,
+			})
+			table.insert(own_regions, region)
+			table.insert(regions, region)
+			region_by_key[key] = region
+		end
 		table.insert(factions, faction)
 		by_key[f.name] = faction
 	end
-	local faction_list = strict("faction_list", {
-		num_items = function() return #factions end,
-		item_at = function(_, i) return factions[i + 1] end,
+	for _, key in ipairs(opts.abandoned or {}) do
+		local region = strict("region", {
+			name = function() return key end,
+			owning_faction = function() return null_interface end,
+		})
+		table.insert(regions, region)
+		region_by_key[key] = region
+	end
+	local region_manager = strict("region_manager", {
+		region_list = function() return list_of(regions, "region_list") end,
+		region_by_key = function(_, key) return region_by_key[key] or error("mock world: unknown region " .. tostring(key), 2) end,
 	})
 	local world = strict("world", {
-		faction_list = function() return faction_list end,
+		faction_list = function() return list_of(factions, "faction_list") end,
 		faction_by_key = function(_, key) return by_key[key] or error("mock world: unknown faction " .. tostring(key), 2) end,
+		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end
+	function model:difficulty_level() return opts.difficulty or 0 end
 	strict("model", model)
 
+	-- Lua-library methods (the class); engine methods are added to `engine` below.
 	local cm = {}
-	function cm:model() return model end
+	local engine = {}
+	function engine:model() return model end
 	function cm:is_multiplayer() return opts.multiplayer == true end
 	function cm:is_new_game() return opts.new_game == true end
 	function cm:get_local_faction() return opts.local_faction or "" end
@@ -138,17 +203,41 @@ function Mock.new(opts)
 		return v
 	end
 
+	function cm:register_first_tick_callback(fn) table.insert(m.first_tick_callbacks, fn) end
+	function cm:register_session_created_callback(fn) table.insert(m.session_callbacks, fn) end
+
 	function cm:add_listener(name, event, condition, callback, persistent)
 		m.listeners[event] = m.listeners[event] or {}
 		table.insert(m.listeners[event], { name = name, condition = condition, callback = callback, persistent = persistent })
 	end
 
 	for _, name in ipairs(RECORDED) do
-		cm[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
+		engine[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
 	end
 
-	m.cm = strict("cm", cm)
+	-- Class lookup like vanilla campaign_manager:__index: class first, then the engine interface
+	-- once the session exists; before that, script_error + nil.
+	cm.__index = function(_, key)
+		local f = rawget(cm, key)
+		if f ~= nil then return f end
+		if not m.session_started then
+			table.insert(m.log, { "script_error", "looked up [" .. tostring(key) .. "] before the game_interface is created" })
+			return nil
+		end
+		if engine[key] ~= nil then return engine[key] end
+		error("mock cm: unsupported method " .. tostring(key), 2)
+	end
+	m.cm = setmetatable({}, cm)
 	m.model = model
+
+	function m.new_session()
+		m.session_started = true
+		for _, fn in ipairs(m.session_callbacks) do fn({}) end
+	end
+
+	function m.first_tick()
+		for _, fn in ipairs(m.first_tick_callbacks) do fn() end
+	end
 
 	function m.save()
 		for _, fn in ipairs(m.saving) do fn({}) end

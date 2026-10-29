@@ -7,6 +7,8 @@
 --   math_seed  seeds this scenario's own math.random stream
 --   registry   { KEY = bool } for the machine-local ScriptedValueRegistry
 --   files      { path = contents } readable through io.open; every other read returns nil
+--   written    table that receives { path = contents } for files the scripts write
+--   readonly_fs  true makes io.open for writing return nil (unwritable game folder)
 --   modules    { "lua_scripts/x" = function(env) ... end } stubs for non-campaign requires
 
 local Scenario = {}
@@ -19,9 +21,11 @@ function Scenario.exists(path)
 	return false
 end
 
+-- Fixes pack (src/) wins, then the optional tracer pack (src-tracer/), then the 1212 baseline.
 function Scenario.resolve(rel)
-	local src = "src/" .. CAMPAIGN .. rel
-	if Scenario.exists(src) then return src end
+	for _, root in ipairs({ "src/", "src-tracer/" }) do
+		if Scenario.exists(root .. CAMPAIGN .. rel) then return root .. CAMPAIGN .. rel end
+	end
 	return "original/" .. CAMPAIGN .. rel
 end
 
@@ -67,10 +71,17 @@ local function sandbox_os(log)
 	}, { __index = function(_, k) error("scenario: os." .. tostring(k) .. " is not available to campaign scripts", 2) end })
 end
 
-local function sandbox_io(log, files)
-	local function new_file(contents)
+local function sandbox_io(log, files, written, readonly)
+	local function new_file(contents, path)
 		local f = { pos = 1 }
-		function f:write() return self end
+		function f:write(...)
+			if path then
+				for i = 1, select("#", ...) do
+					written[path] = (written[path] or "") .. tostring((select(i, ...)))
+				end
+			end
+			return self
+		end
 		function f:read(fmt)
 			if contents == nil or self.pos > #contents then return nil end
 			local out = contents:sub(self.pos)
@@ -88,7 +99,9 @@ local function sandbox_io(log, files)
 		open = function(path, mode)
 			mode = mode or "r"
 			table.insert(log, { "io.open", path, mode })
-			if mode:find("[wa]") then return new_file(nil) end
+			if mode:find("[wa]") and readonly then return nil end
+			if mode:find("w") then written[path] = "" end
+			if mode:find("[wa]") then return new_file(nil, path) end
 			if files[path] == nil then return nil end
 			return new_file(files[path])
 		end,
@@ -112,7 +125,7 @@ function Scenario.load(mock, paths, opts)
 	local modules = opts.modules or {}
 	local env = {
 		os = sandbox_os(mock.log),
-		io = sandbox_io(mock.log, opts.files or {}),
+		io = sandbox_io(mock.log, opts.files or {}, opts.written or {}, opts.readonly_fs),
 		UIComponent = function() return ui_component end,
 		svr = reg,
 		ScriptedValueRegistry = { new = function() return reg end },

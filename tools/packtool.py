@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Minimal reader for Total War: Attila PFH4 .pack files.
+"""Minimal reader and writer for Total War: Attila PFH4 .pack files.
 
 Usage:
   packtool.py list <pack> [prefix]
   packtool.py extract <pack> <out_dir> [prefix ...]
+  packtool.py build <src_root> <out.pack>
 Paths inside packs use backslashes; prefixes are matched case-insensitively with forward slashes.
+`build` packs every .lua file under src_root (hidden files skipped) at its path relative to src_root,
+as a PFH4 Mod pack (type 3, no flags, no dependencies, timestamp 0, index sorted), the same
+layout RPFM writes for Attila mod packs.
 """
 import struct, sys, os
 
@@ -34,12 +38,46 @@ def read_index(path):
         offset += size
     return entries
 
+PACK_TYPE_MOD = 3
+PACKED_EXTENSIONS = (".lua",)  # only scripts ship; editor backups or notes under src/ never do
+
+def build(src_root, out_path):
+    files = []
+    for dirpath, dirnames, filenames in os.walk(src_root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for fn in filenames:
+            if fn.startswith(".") or not fn.lower().endswith(PACKED_EXTENSIONS):
+                continue
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, src_root).replace(os.sep, "\\")
+            files.append((rel, full))
+    files.sort(key=lambda f: f[0].lower())
+    index, blobs = bytearray(), []
+    for rel, full in files:
+        with open(full, "rb") as f:
+            data = f.read()
+        index += struct.pack("<I", len(data)) + rel.encode("latin-1") + b"\0"
+        blobs.append(data)
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    with open(out_path, "wb") as o:
+        o.write(b"PFH4")
+        o.write(struct.pack("<6I", PACK_TYPE_MOD, 0, 0, len(files), len(index), 0))
+        o.write(index)
+        for data in blobs:
+            o.write(data)
+    return len(files)
+
 def match(name, prefixes):
     n = name.lower()
     return not prefixes or any(n.startswith(p.lower()) for p in prefixes)
 
 def main():
     cmd, pack = sys.argv[1], sys.argv[2]
+    if cmd == "build":
+        src_root, out = sys.argv[2], sys.argv[3]
+        count = build(src_root, out)
+        print(f"{out}: packed {count} files from {src_root}")
+        return
     if cmd == "list":
         prefixes = sys.argv[3:]
         for name, _, size in read_index(pack):

@@ -56,6 +56,7 @@ These are minor and **not blocking**. Work proceeds on the working assumptions i
 | Q4 | Does the Las Navas forced `cm:attack` on the first tick behave in MP? | NAV-1..3 | First turn of an MP campaign as Castile/Navarre. |
 | Q5 | Is `set_faction_name_override` saved? Does an MP drop/rejoin rerun the first-tick initializer on one machine only? | DFN-1 | Rename, save, reload or rejoin, then compare. |
 | Q6 | Does a human's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine with the same choice index? | Decides whether dilemmas can carry player choices (blocker 1) | Custom dilemma for the client's faction at turn start; log on both machines. |
+| Q8 | Does a mod pack that only one MP player has (e.g. the optional tracer pack) trip a lobby or data-checksum check? | Whether the tracer can run on just one machine | Host with the tracer pack, client without it, and see whether the lobby allows the game. |
 | Q7 | Do `PendingBattle` / `BattleCompleted` fire on every machine at the same model point, including autoresolve and battles fought by one player? | Spawns and RNG draws in Mongol/Timurid army checks (MONG-1, TIM-1), Pope post-battle favour, Lucky Nations battle hooks | Log the turn and the model RNG draw count in a `BattleCompleted` listener on host and client, for a battle the client fights. |
 
 ## Shared blockers for enabling the disabled scripts

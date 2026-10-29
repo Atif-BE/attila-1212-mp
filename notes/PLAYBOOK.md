@@ -255,6 +255,19 @@ The in-game questions are minor and don't block work. Until a session answers th
 | Save → fresh state → load cycle | S1 |
 | `eq_log` helper that reports the first differing entry | all |
 
+## MP desync tracer (optional test pack)
+
+`src-tracer/campaigns/main_attila/mk1212_mp_tracer.lua`, started from the fixes pack's `scripting.lua` hook when its pack is installed. It is read-only and logs, per machine, to `MK1212_mptrace_<local faction>_<time>.log` in the Attila folder. The line format is in the file header.
+
+- **Diffing two machines' logs:** drop `H`, `MOD`, `L` and `ERR` lines. The first differing `E`, `C`, `R` or `X` line is where the machines diverged.
+  - Any `M` line (`math.random`) in an MP log is a lead in its own right (R1).
+  - A `world_after_load` snapshot marks the first turn after a reload or rejoin. Compare from the next turn.
+- **Blind spots:**
+  - Direct `cm:model():random_percent` draws aren't traced. They show up only through later diverging lines.
+  - The fingerprint covers treasury, region and character counts, armies (position and size) and region owners. It does not cover diplomacy, effect bundles or buildings.
+- **Timing caveat (T1):** the tracer adds CPU work at faction turn start on the machine running it, which shifts that machine's real-time timers relative to the model. A desync that only shows up with the tracer is a lead on a T1 timer race, not a tracer bug.
+- **Privacy:** `MOD` lines copy `used_mods.txt`, which can contain local folder paths. Check logs before sharing them publicly.
+
 ## In-game questions (extends `STATUS.md` Q1–Q5)
 
 - **Q6:** does a human player's dilemma choice fire `DilemmaChoiceMadeEvent` on every machine, with the same choice index? This decides whether the dilemma route for U1 works. Test: trigger a custom dilemma for the client's faction at its turn start, choose option 2, and log the event on both machines.

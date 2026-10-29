@@ -2,6 +2,15 @@
 
 A private submod for the **Medieval Kingdoms 1212 AD** mod for Total War: Attila. It fixes multiplayer desyncs and turns back on the campaign scripts that 1212 switches off in MP.
 
+## Deliverables
+
+Nothing about 1212 itself changes. Its packs are never edited, and `original/` is only our reference copy. The project produces **separate submod packs that anyone can add to their load order** to play 1212 MP with the fixes:
+
+1. **Fixes pack** (working name `!!1212ad_mp_desync_fixes.pack`): the files in `src/` (modified copies of 1212 scripts at their original pack paths). It overrides those files only. It must load **above** `1-1212scripts.pack`, and every MP player must have the same version. This is what gets handed to other players.
+2. **Tracer pack** (working name `!!1212ad_mp_tracer.pack`, optional): the read-only MP desync logger. It is only for test sessions and never needs to go to ordinary players. The fixes pack starts it only if it's installed (`pcall(require, ...)`), so having it on one machine and not the other is safe: it never changes game state.
+
+Because the fixes pack overrides whole 1212 files, each release is tied to the 1212 scripts version it was built from. If 1212 updates a file we override, our copy would undo their change. So re-extract `original/`, review the diff, and update `src/` before releasing for a new 1212 version.
+
 ## Goal
 
 1. **No desyncs in MP campaigns.** Every script that runs in MP must give the same result on every machine.
@@ -45,11 +54,15 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - `reference/1212ad_*/`: readable parts of Sol Invictus' MP-fix and LOD packs. Git-ignored, because their credits forbid copying or redistribution. The packs contain no scripts.
 - `build/`: built `.pack` files (git-ignored).
 - `source-packs/`: original 1212 packs (git-ignored, about 38 GB; never modify).
-- `tools/packtool.py`: read-only PFH4 lister/extractor.
+- `tools/packtool.py`: PFH4 lister, extractor and pack builder (see Tooling).
 
 ## Tooling
 
-- **RPFM** is installed and is used to build the submod `.pack` from `src/` into `build/`. Don't hand-roll a pack writer.
+- **Building packs.** RPFM has no CLI release, so packs are built with our own PFH4 writer, which matches the layout RPFM writes (Mod type 3, no flags, sorted backslash index, timestamp 0):
+  - Fixes pack: `python tools/packtool.py build src "build/!!1212ad_mp_desync_fixes.pack"`
+  - Tracer pack: `python tools/packtool.py build src-tracer "build/!!1212ad_mp_tracer.pack"`
+  - Writer tests: `python -m unittest discover -s tools -p "test_*.py"`
+- **RPFM 5.3.3** (UI only, `C:\Tools\rpfm_ui.exe`) is for opening and inspecting packs, e.g. to check a built pack.
 - **Lua runtime:** Attila uses Lua 5.1. A portable Lua 5.1.5 (LuaBinaries Win64, with the VC80 CRT DLLs it needs) is committed at `tools/lua51/`. Nothing is installed system-wide.
 - **Run tests** (from the repo root, in bash or PowerShell): `tools/lua51/lua5.1.exe tests/run.lua [filter]`. It finds `tests/**/*_test.lua`, and the optional filter matches on path. The framework is in `tests/lib/t.lua` (`test`, `eq`, `ok`, `raises`). The run fails if a file registers no tests or the whole run has zero tests.
 - **Test-writing rules:**
