@@ -1,0 +1,5 @@
+#guid	f804f0ee-3cee-44a4-8bd9-641c5ee75a3f
+#version	0
+choice_key	dilemma_key
+FIRST	mpfix_form_kingdom_poland
+SECOND	mpfix_form_kingdom_poland

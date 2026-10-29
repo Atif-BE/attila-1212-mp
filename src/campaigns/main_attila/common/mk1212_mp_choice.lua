@@ -35,6 +35,18 @@ local function mp_choice_valid_key(value)
 	return type(value) == "string" and value ~= "" and not string.find(value, MP_CHOICE_RESERVED);
 end
 
+-- Drop this faction's offers from earlier turns: unanswered by now, they will never be answered.
+-- Also run on each offer, so a feature listener that runs before FactionTurnStart_MP_Choice is not blocked.
+local function mp_choice_expire(faction_name)
+	local turn_number = cm:model():turn_number();
+
+	for i = #MP_CHOICE_PENDING, 1, -1 do
+		if MP_CHOICE_PENDING[i].faction == faction_name and MP_CHOICE_PENDING[i].turn < turn_number then
+			table.remove(MP_CHOICE_PENDING, i);
+		end
+	end
+end
+
 function MP_Choice_Register(dilemma_key, handler)
 	if not mp_choice_valid_key(dilemma_key) or string.sub(dilemma_key, 1, 6) ~= "mpfix_" then
 		error("MP_Choice_Register: dilemma keys must be mpfix_ keys (" .. tostring(dilemma_key) .. ")", 2);
@@ -79,6 +91,8 @@ function MP_Choice_Offer(faction_name, dilemma_key, data)
 		return false;
 	end
 
+	mp_choice_expire(faction_name);
+
 	if MP_Choice_Is_Pending(faction_name, dilemma_key) then
 		return false;
 	end
@@ -106,16 +120,8 @@ function Add_MP_Choice_Listeners()
 	);
 end
 
--- Drop this faction's offers from earlier turns: unanswered by now, they will never be answered.
 function FactionTurnStart_MP_Choice(context)
-	local faction_name = context:faction():name();
-	local turn_number = cm:model():turn_number();
-
-	for i = #MP_CHOICE_PENDING, 1, -1 do
-		if MP_CHOICE_PENDING[i].faction == faction_name and MP_CHOICE_PENDING[i].turn < turn_number then
-			table.remove(MP_CHOICE_PENDING, i);
-		end
-	end
+	mp_choice_expire(context:faction():name());
 end
 
 function DilemmaChoiceMadeEvent_MP_Choice(context)

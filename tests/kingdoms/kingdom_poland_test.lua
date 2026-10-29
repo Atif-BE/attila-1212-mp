@@ -1,0 +1,197 @@
+-- KPOL-2 (blocker 1, phase 3): in MP a human Lesser Poland holding the Polish regions is asked through a
+-- synced dilemma (MP_Choice) instead of the kingdom forming on its own. AI factions and SP are unchanged.
+
+local Mock = require("lib/mock_cm")
+local Scenario = require("lib/scenario")
+
+local SCRIPTS = { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "kingdoms/list_regions.lua", "kingdoms/kingdom_poland.lua" }
+local POLISH_REGIONS = { "att_reg_gothiscandza_ascaucalis", "att_reg_gothiscandza_gothiscandza", "att_reg_hercynia_budorgis", "att_reg_transcarpathia_belz" }
+local DILEMMA = "mpfix_form_kingdom_poland"
+
+local function machine(opts)
+	opts = opts or {}
+	local poland = { name = "mk_fact_lesserpoland", human = opts.poland_human ~= false, regions = opts.poland_regions or POLISH_REGIONS }
+	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction, turn = opts.turn,
+		factions = { poland, { name = "mk_fact_hungary", human = true, regions = opts.hungary_regions }, { name = "mk_fact_ai", regions = opts.ai_regions } } })
+	local env = Scenario.load(m, SCRIPTS)
+	env.FACTIONS_DFN_LEVEL = {}
+	-- SP decisions API (mechanics_decisions.lua): recorded, not under test.
+	for _, name in ipairs({ "Register_Decision", "Add_Decision", "Enable_Decision", "Remove_Decision" }) do
+		env[name] = function(key) table.insert(m.log, { name, key }) end
+	end
+	env.Add_MK1212_Common_Listeners()
+	env.Add_MP_Choice_Listeners()
+	env.Add_Kingdom_Poland_Listeners()
+	return m, env
+end
+
+local function faction(m, key) return m.cm:model():world():faction_by_key(key) end
+
+local function turn_start(m, key)
+	local f = faction(m, key)
+	m.fire("FactionTurnStart", { faction = function() return f end })
+end
+
+local function choose(m, key, choice)
+	local f = faction(m, key)
+	m.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return DILEMMA end, choice = function() return choice end })
+end
+
+-- Only the calls this feature makes (common's turn-start housekeeping is not under test).
+local function poland_log(m)
+	local out = {}
+	for _, e in ipairs(m.log) do
+		if e[1] == "trigger_dilemma" or e[1] == "set_faction_name_override" or e[1] == "show_message_event" or e[1] == "Enable_Decision" then
+			table.insert(out, { e[1], e[2], e[3] })
+		end
+	end
+	return out
+end
+
+local FORMED = {
+	{ "set_faction_name_override", "mk_fact_lesserpoland", "campaign_localised_strings_string_mk_fact_lesserpoland_lvl2" },
+	{ "show_message_event", "mk_fact_lesserpoland", "message_event_text_text_mk_event_polish_kingdom_formed_title" },
+}
+
+test("MP: a human Lesser Poland holding the regions is asked at its turn start, and nothing forms yet", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
+	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)
+
+test("MP: answering 'Proclaim the Kingdom' forms Poland on every machine, and it is not asked again", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction })
+		turn_start(m, "mk_fact_lesserpoland")
+		choose(m, "mk_fact_lesserpoland", 0)
+		m.model.turn_number = function() return 2 end
+		turn_start(m, "mk_fact_lesserpoland")
+		return m, env
+	end
+	local m1, env1 = run("mk_fact_lesserpoland")
+	local m2 = run("mk_fact_hungary")
+	eq(poland_log(m1), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA }, FORMED[1], FORMED[2] })
+	eq(env1.POLISH_KINGDOM_FACTION, "mk_fact_lesserpoland")
+	eq(env1.FACTIONS_DFN_LEVEL["mk_fact_lesserpoland"], 2)
+	eq_log(m1.log, m2.log)
+	eq_log(m1.draws, m2.draws)
+end)
+
+test("MP: 'Not yet' forms nothing and is asked again at the next turn start", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	choose(m, "mk_fact_lesserpoland", 1)
+	m.model.turn_number = function() return 2 end
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA }, { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
+	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)
+
+test("MP: an offer left unanswered is asked again at the next turn start", function()
+	local m = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	m.model.turn_number = function() return 2 end
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(#poland_log(m), 2)
+end)
+
+test("MP: the answer re-checks that Poland has not formed meanwhile", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	env.POLISH_KINGDOM_FACTION = "mk_fact_ai"
+	choose(m, "mk_fact_lesserpoland", 0)
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
+end)
+
+test("MP: a pending offer is answered after a save and load", function()
+	local m = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	m.save()
+	local m2, env2 = machine()
+	m2.saved = m.saved
+	m2.load()
+	choose(m2, "mk_fact_lesserpoland", 0)
+	eq(poland_log(m2), FORMED)
+	eq(env2.POLISH_KINGDOM_FACTION, "mk_fact_lesserpoland")
+end)
+
+test("MP: an AI Lesser Poland still forms the kingdom on its own", function()
+	local m, env = machine({ poland_human = false })
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), FORMED)
+end)
+
+test("MP: a human of another faction taking the last region is not asked (as in SP, the decision is Lesser Poland's)", function()
+	local m, env = machine({ poland_regions = {}, hungary_regions = POLISH_REGIONS })
+	env.FACTION_TURN = "mk_fact_hungary"
+	local f = faction(m, "mk_fact_hungary")
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	eq(poland_log(m), {})
+	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)
+
+test("MP: no second pop-up while the offer is pending (turn start, then a capture)", function()
+	local m = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	choose(m, "mk_fact_lesserpoland", 1)
+	local f = faction(m, "mk_fact_lesserpoland")
+	m.model.turn_number = function() return 2 end
+	turn_start(m, "mk_fact_lesserpoland") -- asked again
+	m.fire("SettlementOccupied", { faction = function() return f end }) -- already pending: no second pop-up
+	eq(#poland_log(m), 2)
+end)
+
+test("MP: not asked while a region is missing", function()
+	local m = machine({ poland_regions = { POLISH_REGIONS[1], POLISH_REGIONS[2], POLISH_REGIONS[3] }, ai_regions = { POLISH_REGIONS[4] } })
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), {})
+end)
+
+test("MP: the Holy Roman Emperor is not asked (as in SP)", function()
+	local m, env = machine()
+	env.mkHRE = { emperor_key = "mk_fact_lesserpoland" }
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), {})
+end)
+
+test("SP: unchanged, a human Lesser Poland gets the decision enabled and no dilemma", function()
+	local m, env = machine({ multiplayer = false })
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), { { "Enable_Decision", "form_kingdom_poland" } })
+	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)
+
+test("SP: unchanged, an AI Lesser Poland forms the kingdom on its own", function()
+	local m = machine({ multiplayer = false, poland_human = false })
+	turn_start(m, "mk_fact_lesserpoland")
+	eq(poland_log(m), FORMED)
+end)
+
+test("MP: after 'Not yet', capturing more settlements that turn does not ask again", function()
+	local m = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	choose(m, "mk_fact_lesserpoland", 1)
+	local f = faction(m, "mk_fact_lesserpoland")
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	eq(#poland_log(m), 1)
+end)
+
+test("MP: Lesser Poland completing the regions mid-turn is asked then", function()
+	local m, env = machine()
+	env.POLISH_KINGDOM_REGIONS_OWNED = false -- its last check (e.g. its turn start) found a region missing
+	env.FACTION_TURN = "mk_fact_lesserpoland"
+	local f = faction(m, "mk_fact_lesserpoland")
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
+end)
+
+test("MP: the answer re-checks that the regions are still held", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_lesserpoland")
+	env.Has_Required_Regions = function() return false end -- a region was lost before the answer
+	choose(m, "mk_fact_lesserpoland", 0)
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
+	eq(env.POLISH_KINGDOM_FACTION, "NIL")
+end)

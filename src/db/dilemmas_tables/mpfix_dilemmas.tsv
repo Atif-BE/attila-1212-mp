@@ -1,0 +1,4 @@
+#guid	926c313c-daf5-4fc0-8a2e-cf8de6f1641b
+#version	3
+generate	key	localised_description	localised_title	ui_icon	ui_image	prioritized	event_category
+false	mpfix_form_kingdom_poland	Proclaim the Kingdom of Poland?	Form the Kingdom of Poland	rom_event_document.png	mk_eur_faction_generic	true	Ybor

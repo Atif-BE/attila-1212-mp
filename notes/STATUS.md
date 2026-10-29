@@ -58,6 +58,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | NAV-1 | startingbattles/startingbattle_lasnavas.lua | MP co-op skips the forced Almohads-vs-Castile battle between partners; head-to-head keeps it (user decision) | MEDIUM (Q10) | not yet |
 | ENG-1 / FRA-2 | story/story_england.lua | France's survive mission is decided only by France's script (who holds Rouen); England's no longer forces success (user decision) | HIGH | not yet |
 | COM-2 / POPE-2 / MONG-4 / TIM-3 | common, pope, mongols, timurids | In MP, the old-age check, Pope succession and the Mongol/Timurid precursor incidents run once per round (`MP_Once_Per_Round`), not once per human | HIGH | not yet |
+| KPOL-2 | kingdoms/kingdom_poland.lua | First MP decision (blocker 1, phase 3): a human Lesser Poland is asked through a synced dilemma ("Proclaim the Kingdom!" / "Not yet.", asked again each turn) instead of auto-forming. AI and SP unchanged. | MEDIUM (Q6; new DB rows unseen in game) | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | not yet |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is fixed separately in the same way.
@@ -103,7 +104,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
 | Mongol historical army | Off (flag) | HIGH | Real-time callback retries |
 | Lucky Nations / Ironman / Challenges | Off in MP (fixed) | — | LUCK-1, IRON-1..3, CHAL-1 fixed |
-| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. |
+| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland: human asked by synced dilemma in MP (KPOL-2); the other 7 next. |
 | Byzantium (greek fire, reconquest) | Partial | HIGH | Greek fire `math.random` is hidden only by a nil bug. `BYZ_ANATOLA` typo. |
 | Story (England, France, Reconquista, ...) | Active | MEDIUM | Nil errors, unsaved trackers, missions overridden when two humans play |
 | Nicknames | Active | MEDIUM | `cm:random_number` inside `pairs()`, on display-only state |
@@ -174,4 +175,5 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | COM-6 (SP) | In SP, after a story handover of London, no script error in the log and the governor's immortality is removed (tracer `C set_character_immortality ... false` about 0.1 s later) | 1 |
 | EH-1 | No visible change expected. Any `SCRIPT ERROR: event_handler: listener [...]` line (script log, or 1212's dev log with logging on) names a 1212 bug worth a finding | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
+| KPOL-2 | Co-op with one player as Lesser Poland. Once it holds Gdansk, Poznan, Wroclaw and Krakow, at its turn start the "Form the Kingdom of Poland" dilemma appears with readable text (check the blank line in the description renders). "Not yet." asks again next turn; "Proclaim the Kingdom!" renames it on both PCs, with the same `C set_faction_name_override` line in both tracer logs. | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |

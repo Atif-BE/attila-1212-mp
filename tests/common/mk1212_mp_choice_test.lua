@@ -229,3 +229,13 @@ test("an answer to an mpfix_ dilemma with no pending offer is reported, not sile
 	choose(m, "mk_fact_hungary", "mk_dilemma_story_hungary_golden_bull_1222", 0)
 	eq(#errors, 1)
 end)
+
+test("an offer from an earlier turn does not block a new offer, even before the expiry listener has run", function()
+	local m, env = machine()
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	m.model.turn_number = function() return 2 end
+	ok(offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "stale offer blocked the new one")
+	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
+	eq(m.log[#m.log], { "handled", "mk_fact_hungary", 0, "b" })
+	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "stale entry kept")
+end)

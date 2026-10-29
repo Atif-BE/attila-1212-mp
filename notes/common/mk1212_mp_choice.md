@@ -1,6 +1,6 @@
 # common/mk1212_mp_choice.lua (new, MP fixes submod)
 
-**MP status:** ACTIVE in SP and MP, loaded by `common/main.lua` (src). The `DilemmaChoiceMadeEvent_MP_Choice` listener is registered in `Common_Initializer`. Nothing uses it yet.
+**MP status:** ACTIVE in SP and MP, loaded by `common/main.lua` (src). The `DilemmaChoiceMadeEvent_MP_Choice` listener is registered in `Common_Initializer`. Used by: Poland's kingdom formation (KPOL-2).
 **Purpose:** blocker 1, phase 2 (`notes/BLOCKER1.md`). It gives any feature a synced path from a player's choice to game state:
 - `MP_Choice_Register(dilemma_key, handler)` runs when the feature's script loads.
 - `MP_Choice_Offer(faction, dilemma_key, data)` runs from a model event. It issues `cm:trigger_dilemma` and stores the offer with explicit keys.
@@ -13,7 +13,7 @@
 - **Human factions only, during their own turn.** An offer to an AI faction, or to a human outside its own turn (1212's saved `FACTION_TURN`), returns false. AI factions keep 1212's automatic paths. An offer made in another faction's turn could expire at the target's next turn start before being answered.
 - **Unmatched answers are reported.** An answer to an `mpfix_` dilemma with no pending offer raises a `script_error` (an `SERR` line in tracer logs) instead of vanishing.
 - **Pending offers are saved** as `MP_CHOICE_PENDING` (`faction|dilemma|turn|k=v,...;`, data keys sorted), so a reload or rejoin before the answer still applies it. Older saves load with nothing pending.
-- **Expiry.** At a faction's turn start, its offers from earlier turns are dropped: a human must answer before ending the turn, so they are stuck (e.g. the dilemma failed to appear). Offers made during this turn start are kept, whatever the listener order.
+- **Expiry.** At a faction's turn start, its offers from earlier turns are dropped: a human must answer before ending the turn, so they are stuck (e.g. the dilemma failed to appear). Offers made during this turn start are kept, whatever the listener order. Each new offer also drops that faction's offers from earlier turns first, so a feature listener that runs before the library's turn-start listener is not blocked by last turn's unanswered offer.
 - **No duplicate pop-ups.** A second offer of a dilemma already pending for that faction returns false and keeps the first offer's data.
 - **The offer is removed before the handler runs,** so a failing handler cannot leave it pending. EH-1 keeps a handler error from stopping other listeners. A saved offer whose handler is not registered (e.g. the feature is off) is dropped with a `script_error`. A handler may make a new offer.
 
@@ -34,7 +34,8 @@
 - data copied;
 - unregistered handler dropped with a script error;
 - identical save strings whatever the data insertion order;
-- re-offer from a handler.
+- re-offer from a handler;
+- a stale offer from an earlier turn does not block a new offer made before the expiry listener runs.
 
 ## Depends on
 Q6 (the choice reaches every machine with the same index). The SP dry run passed; the two-PC check is pending. 1212's own story dilemmas already rely on this in MP.
