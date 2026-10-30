@@ -14,7 +14,7 @@
 -- tracer logs must then show both factions' DilemmaChoiceMadeEvent with the same choice numbers.
 -- Do not play England in the test: 1212's England story reacts to this dilemma when England is human.
 --
--- Scenarios, each run once per campaign at the first human turn start of its turn (SP and MP).
+-- Scenarios, each run once per campaign at the first human turn start of its turn (SP and MP), unless noted.
 -- With the tracer installed, each writes "A scenario <name> ..." lines; the game's own effects show
 -- as the tracer's usual C/E lines.
 --   Turn 3, com6_transfer: an AI-held region with a governor (London if it has one), whose owner keeps at least one
@@ -40,6 +40,24 @@
 --     both tracer logs show the vassal events at the same turn boundary (VAS-1).
 --   Turn 8, Mongol invasion: the pack moves 1212's Mongol precursor turn to 7 and invasion turn to 8 (from 10
 --     and 15), so the Golden Horde armies spawn on turn 8 (MONG-1: same tiles in both logs).
+--   Turns 9-11, Q11 probes (MP only; POPE-6): where does a script kill reach every PC? A kill at the client's
+--     turn start is already answered (2026-10-29/30: it reached the client only), so it is not repeated. Save at
+--     the end of turn 8 and after each probe turn that passes: a probe may desync (resync then) or crash the host,
+--     and a reload replays every probe after that save. Each writes the leader it reads back right after the kill
+--     (leader_after_kill=... / leader_after_changeover=...); compare that line, CharacterBecomesFactionLeader and
+--     the trait lines between the two logs.
+--     Turn 9, q11_pope_ai_turn: 1212's Pope succession (Pope_Changeover_Automatic: spawn, kill, trait, hide) at
+--       the Papal States' own (AI) turn start, the candidate moment for bringing it back in MP. It passes when
+--       both logs show cha_trait_pope on the same new cqi, not on old_pope_cqi. Papal States dead or human: a
+--       skip note at the first human turn start.
+--     Turn 10, q11_kill_ai_turn: an AI leader (Sweden, else Norway) is killed at that faction's own turn start:
+--       a plain kill at an AI turn, without the spawn of turn 9. It comes before the host-turn kill because it
+--       decides POPE-6 option 2, and a host-turn kill that crashes every time would otherwise block it. No
+--       candidate: a skip note at the first human turn start.
+--     Turn 11, q11_kill_second_human_turn: an AI leader (Portugal, else Aragon) is killed at the turn start of the
+--       human who does NOT go first (q11_first_human notes who did). The first human has been the client in
+--       every session so far, so this is most likely the host's turn; the tracer header says which PC is the host.
+--       With only one human it never runs.
 -- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human
 -- Lesser Poland. Rules: do not play England; one player plays Lesser Poland.
 --
@@ -52,6 +70,7 @@ local Q6_DILEMMA = "mk_dilemma_story_england_war_with_france";
 MK1212_TESTTRIGGER_Q6_ISSUED = {}; -- faction key -> true once the Q6 dilemma was issued (saved)
 MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
 MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
+MK1212_TESTTRIGGER_Q11_HUMAN = ""; -- the first human to start turn 11 (q11_first_human; saved)
 
 local TEST_MONGOL_PRECURSOR_TURN = 7;
 local TEST_MONGOL_INVASION_TURN = 8;
@@ -63,6 +82,8 @@ local MANUAL_CANDIDATES = { "mk_fact_hungary", "mk_fact_bohemia" };
 local NEW_LEADER_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
 local VASSAL_MASTERS = { "mk_fact_france", "mk_fact_hungary", "mk_fact_scotland" };
 local VASSAL_CANDIDATES = { "mk_fact_bohemia", "mk_fact_aragon", "mk_fact_portugal" };
+local Q11_KILL_A_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
+local Q11_KILL_B_CANDIDATES = { "mk_fact_sweden", "mk_fact_norway" };
 local PAPACY_KEY_TT = "mk_fact_papacy";
 local POLAND_KEY_TT = "mk_fact_lesserpoland";
 local POLISH_REGIONS_TT = {
@@ -258,6 +279,109 @@ local function Scenario_VAS1_Vassal()
 	cm:force_make_vassal(master:name(), vassal:name());
 end
 
+-- Q11: the Pope succession at the Papal States' own turn start (see the header).
+local function Scenario_Q11_Pope_AI_Turn()
+	if not cm:is_multiplayer() then
+		note("q11_pope_ai_turn", "skipped", "singleplayer");
+		return;
+	end
+
+	local papacy = cm:model():world():faction_by_key(PAPACY_KEY_TT);
+
+	if papacy:is_null_interface() or papacy:is_human() or PAPAL_STATES_DEAD == true or not Pope_Changeover_Automatic then
+		note("q11_pope_ai_turn", "skipped", "papacy_human_dead_or_pope_script_missing");
+		return;
+	end
+
+	local leader = papacy:faction_leader();
+	note("q11_pope_ai_turn", "turn_of=" .. context_faction_name,
+		"old_pope_cqi=" .. (leader:is_null_interface() and "none" or tostring(leader:command_queue_index())),
+		"current_pope=" .. tostring(CURRENT_POPE));
+
+	-- As FactionTurnStart_Pope does when a scheduled Pope's turn comes (mechanics_pope.lua).
+	CURRENT_POPE = CURRENT_POPE + 1;
+	LAST_POPE = cm:model():turn_number();
+	Pope_Changeover_Automatic();
+
+	local new_leader = papacy:faction_leader();
+	note("q11_pope_ai_turn", "leader_after_changeover=" .. (new_leader:is_null_interface() and "none" or tostring(new_leader:command_queue_index())));
+end
+
+-- Q11: kills an AI faction leader now and notes the leader read back straight after, as Pope_Changeover does.
+local function Q11_Kill_Leader(name, candidates)
+	if not cm:is_multiplayer() then
+		note(name, "skipped", "singleplayer");
+		return;
+	end
+
+	local faction = pick_faction(candidates, {}, false);
+
+	if not faction then
+		note(name, "skipped", "no_candidate");
+		return;
+	end
+
+	local leader = faction:faction_leader();
+
+	if leader:is_null_interface() then
+		note(name, "skipped", "no_leader");
+		return;
+	end
+
+	local cqi = leader:command_queue_index();
+	note(name, "turn_of=" .. context_faction_name, "faction=" .. faction:name(), "old_leader_cqi=" .. tostring(cqi));
+	cm:set_character_immortality("character_cqi:" .. cqi, false);
+	cm:kill_character("character_cqi:" .. cqi, false, false);
+
+	local after = faction:faction_leader();
+	note(name, "leader_after_kill=" .. (after:is_null_interface() and "none" or tostring(after:command_queue_index())));
+end
+
+local function Scenario_Q11_First_Human()
+	MK1212_TESTTRIGGER_Q11_HUMAN = context_faction_name;
+	note("q11_first_human", "faction=" .. context_faction_name);
+end
+
+local function Scenario_Q11_Kill_Second_Human_Turn()
+	Q11_Kill_Leader("q11_kill_second_human_turn", Q11_KILL_A_CANDIDATES);
+end
+
+local function Scenario_Q11_Kill_AI_Turn()
+	Q11_Kill_Leader("q11_kill_ai_turn", Q11_KILL_B_CANDIDATES);
+end
+
+local function Is_Human_Turn(faction)
+	return faction:is_human();
+end
+
+-- The Papal States' own turn start; or the first human's when they cannot take a turn as AI, so the skip is noted.
+local function Is_Papacy_Turn(faction)
+	local papacy = cm:model():world():faction_by_key(PAPACY_KEY_TT);
+	local available = not papacy:is_null_interface() and not papacy:is_human() and PAPAL_STATES_DEAD ~= true;
+
+	if available then
+		return faction:name() == PAPACY_KEY_TT;
+	end
+
+	return faction:is_human();
+end
+
+local function Is_Other_Human_Turn(faction)
+	return faction:is_human() and MK1212_TESTTRIGGER_Q11_HUMAN ~= "" and faction:name() ~= MK1212_TESTTRIGGER_Q11_HUMAN;
+end
+
+-- The kill candidate's own turn start; or the first human's when there is none, so the skip is noted.
+local function Is_Kill_Candidate_Turn(faction)
+	local candidate = pick_faction(Q11_KILL_B_CANDIDATES, {}, false);
+
+	if candidate then
+		return faction:name() == candidate:name();
+	end
+
+	return faction:is_human();
+end
+
+-- when: whose turn start runs the scenario (the first one in that turn that matches). Default: a human's.
 local SCENARIOS = {
 	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
 	{ turn = 4, name = "pfav3_manual", run = Scenario_PFAV3_Manual },
@@ -265,6 +389,10 @@ local SCENARIOS = {
 	{ turn = 5, name = "pope_changeover", run = Scenario_Pope_Changeover },
 	{ turn = 6, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
 	{ turn = 7, name = "vas1_vassal", run = Scenario_VAS1_Vassal },
+	{ turn = 9, name = "q11_pope_ai_turn", run = Scenario_Q11_Pope_AI_Turn, when = Is_Papacy_Turn },
+	{ turn = 10, name = "q11_kill_ai_turn", run = Scenario_Q11_Kill_AI_Turn, when = Is_Kill_Candidate_Turn },
+	{ turn = 11, name = "q11_first_human", run = Scenario_Q11_First_Human },
+	{ turn = 11, name = "q11_kill_second_human_turn", run = Scenario_Q11_Kill_Second_Human_Turn, when = Is_Other_Human_Turn },
 };
 
 local function Move_Mongol_Invasion()
@@ -294,21 +422,20 @@ local function FactionTurnStart_TestTrigger(context)
 		cm:trigger_dilemma(faction:name(), Q6_DILEMMA);
 	end
 
-	if faction:is_human() then
-		for i = 1, #SCENARIOS do
-			local scenario = SCENARIOS[i];
+	for i = 1, #SCENARIOS do
+		local scenario = SCENARIOS[i];
+		local when = scenario.when or Is_Human_Turn;
 
-			if scenario.turn == cm:model():turn_number() and not MK1212_TESTTRIGGER_DONE[scenario.name] then
-				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-				note(scenario.name, "begin");
+		if scenario.turn == cm:model():turn_number() and not MK1212_TESTTRIGGER_DONE[scenario.name] and when(faction) then
+			MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+			note(scenario.name, "begin");
 
-				local ok, err = pcall(scenario.run);
+			local ok, err = pcall(scenario.run);
 
-				if ok then
-					note(scenario.name, "done");
-				else
-					note(scenario.name, "error", tostring(err));
-				end
+			if ok then
+				note(scenario.name, "done");
+			else
+				note(scenario.name, "error", tostring(err));
 			end
 		end
 	end
@@ -354,6 +481,7 @@ cm:register_saving_game_callback(
 
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
+		cm:save_value("MK1212_TESTTRIGGER_Q11_HUMAN", MK1212_TESTTRIGGER_Q11_HUMAN, context);
 	end
 );
 
@@ -366,6 +494,7 @@ cm:register_loading_game_callback(
 		end
 
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
+		MK1212_TESTTRIGGER_Q11_HUMAN = cm:load_value("MK1212_TESTTRIGGER_Q11_HUMAN", "", context);
 		Move_Mongol_Invasion(); -- mongol_invasion.lua sets 10/15 when it loads; battles may read them before the next turn start
 		MK1212_TESTTRIGGER_DONE = {};
 

@@ -1,4 +1,4 @@
-# One co-op test campaign (about 8 turns)
+# One co-op test campaign (about 11 turns)
 
 One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue for the next in-game session"). Afterwards, delete it and start the real campaign **without** the test-trigger pack.
 
@@ -20,14 +20,19 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 | 5 | Nothing in MP. In SP only: an AI faction is excommunicated and its leader killed (PFAV-3), then the Pope is replaced through 1212's own succession | Nothing. |
 | 6 | P1 (Lesser Poland) is given Gdansk, Poznan, Wroclaw and Krakow (KPOL-2); if P2 holds one, P2 loses it | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check the text reads well (blank line in the middle). Answer **"Not yet."** The panel entry is now active. |
 | 7 | An AI faction becomes another AI's vassal (VAS-1: the logs show whether the game reports it as an event) | P1: the pop-up comes again. Answer **"Proclaim the Kingdom!"**. Both: P1's faction is renamed to the Kingdom of Poland on both screens; the panel entry is gone. |
-| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. |
+| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. **At the end of turn 8, the host makes a manual save** (`q11_before`): turns 9-11 may desync or crash on purpose. |
+| 9 | Q11/POPE-6, MP only: the Pope is replaced at the Papal States' own (AI) turn start | Nothing (a "new Pope" message may show). If the game desyncs, resync as before and note it. If it passes, **the host saves again** (`q11_after_9`). |
+| 10 | Q11, MP only: Sweden's leader is killed at Sweden's own (AI) turn start | Nothing. Note whether the game desynced or crashed. If it passes, the host saves again (`q11_after_10`). |
+| 11 | Q11, MP only: Portugal's leader is killed at the start of the turn of the human who does **not** go first (so far that is the host) | Nothing. Same as turn 10. |
+
+After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
-## After turn 8
-Both: save, quit, and send the tracer logs. The logs show by themselves:
+## After turn 11
+Both: save, quit, and send the tracer logs. Turns 9-11 answer Q11 from the logs alone: compare the `leader_after_kill` / `leader_after_changeover` notes, `CharacterBecomesFactionLeader` and the trait lines between the two PCs. The logs show by themselves:
 - the difficulty on each PC (Q2);
 - whether the humans are allied (Q10);
 - the slots-patch state (SLOT-1);

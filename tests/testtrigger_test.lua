@@ -289,3 +289,142 @@ test("the moved Mongol turns are applied again when a test campaign is loaded", 
 	m.load()
 	eq(env.MONGOL_INVASION_TURN, 8)
 end)
+
+-- Q11 / POPE-6 probes (turns 9-11, MP only): where does a script kill reach every PC? Turn 9 runs 1212's Pope
+-- succession at the Papal States' own (AI) turn start, the candidate moment for bringing it back in MP.
+-- Turn 10 kills an AI leader at an AI faction's own turn start; turn 11 at the second human's turn start (most likely the host).
+local Q11_WORLD = {
+	{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic" },
+	{ name = "mk_fact_hungary", human = true, religion = "att_rel_chr_catholic" },
+	{ name = "mk_fact_portugal", religion = "att_rel_chr_catholic", regions = { "r_por" }, leader_cqi = 71 },
+	{ name = "mk_fact_sweden", religion = "att_rel_chr_catholic", regions = { "r_swe" }, leader_cqi = 81 },
+	{ name = "mk_fact_papacy", religion = "att_rel_chr_catholic", regions = { "r_rome" }, leader_cqi = 72 },
+}
+
+local function q11_machine(turn, multiplayer, saved)
+	local m = Mock.new({ multiplayer = multiplayer, turn = turn, factions = Q11_WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	if saved then m.saved = saved m.load() end
+	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
+	env.Pope_Changeover_Automatic = function() table.insert(m.log, { "Pope_Changeover_Automatic", env.CURRENT_POPE, env.LAST_POPE }) end
+	env.PAPAL_STATES_DEAD = false
+	env.CURRENT_POPE = 1
+	env.LAST_POPE = 0
+	return m, env
+end
+
+local function state_calls(m)
+	local calls = {}
+	for _, e in ipairs(m.log) do
+		if e[1] ~= "MK1212_MP_TRACER_NOTE" then table.insert(calls, e) end
+	end
+	return calls
+end
+
+local function has_note(m, ...)
+	local want = { ... }
+	for _, e in ipairs(m.log) do
+		if e[1] == "MK1212_MP_TRACER_NOTE" and e[2] == "scenario" then
+			local match = true
+			for i = 1, #want do
+				if e[2 + i] ~= want[i] then match = false end
+			end
+			if match then return true end
+		end
+	end
+	return false
+end
+
+test("Q11 turn 9 in MP: the Pope is replaced at the Papal States' own turn start, not at a human's", function()
+	local m = q11_machine(9, true)
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {})
+	turn_start(m, "mk_fact_papacy")
+	turn_start(m, "mk_fact_papacy")
+	eq_log(state_calls(m), { { "Pope_Changeover_Automatic", 2, 9 } })
+	ok(has_note(m, "q11_pope_ai_turn", "turn_of=mk_fact_papacy", "old_pope_cqi=72", "current_pope=1"), "no begin note with the old Pope")
+end)
+
+test("Q11 turn 9 in SP: nothing happens (SP keeps 1212's own succession)", function()
+	local m = q11_machine(9, false)
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_papacy")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q11_pope_ai_turn", "skipped", "singleplayer"), "no skip note")
+end)
+
+test("Q11 turn 9 in MP: a skip is noted at the first human turn start when the Papal States are dead", function()
+	local m, env = q11_machine(9, true)
+	env.PAPAL_STATES_DEAD = true
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_papacy")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q11_pope_ai_turn", "skipped", "papacy_human_dead_or_pope_script_missing"), "no skip note")
+end)
+
+test("Q11 turn 11 in MP: the first human is only noted; the kill comes at the other human's turn start", function()
+	local m = q11_machine(11, true)
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q11_first_human", "faction=mk_fact_france"), "no first-human note")
+	turn_start(m, "mk_fact_hungary")
+	turn_start(m, "mk_fact_hungary")
+	eq_log(state_calls(m), {
+		{ "set_character_immortality", "character_cqi:71", false },
+		{ "kill_character", "character_cqi:71", false, false },
+	})
+	ok(has_note(m, "q11_kill_second_human_turn", "turn_of=mk_fact_hungary", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
+	ok(has_note(m, "q11_kill_second_human_turn", "leader_after_kill=71"), "no read-back note")
+end)
+
+test("Q11 turn 11 in MP: the second human is still found after a reload between the two turn starts", function()
+	local m = q11_machine(11, true)
+	turn_start(m, "mk_fact_france")
+	m.save()
+	local m2 = q11_machine(11, true, m.saved)
+	turn_start(m2, "mk_fact_france")
+	eq_log(state_calls(m2), {})
+	turn_start(m2, "mk_fact_hungary")
+	eq_log(state_calls(m2), {
+		{ "set_character_immortality", "character_cqi:71", false },
+		{ "kill_character", "character_cqi:71", false, false },
+	})
+end)
+
+test("Q11 turn 10 in MP: an AI leader is killed at that faction's own turn start, not at a human's", function()
+	local m = q11_machine(10, true)
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_portugal")
+	eq_log(state_calls(m), {})
+	turn_start(m, "mk_fact_sweden")
+	turn_start(m, "mk_fact_sweden")
+	eq_log(state_calls(m), {
+		{ "set_character_immortality", "character_cqi:81", false },
+		{ "kill_character", "character_cqi:81", false, false },
+	})
+	ok(has_note(m, "q11_kill_ai_turn", "turn_of=mk_fact_sweden", "faction=mk_fact_sweden", "old_leader_cqi=81"), "no begin note")
+end)
+
+test("Q11 turns 10-11 in SP: nothing is killed", function()
+	for _, turn in ipairs({ 10, 11 }) do
+		local m = q11_machine(turn, false)
+		for _, key in ipairs({ "mk_fact_france", "mk_fact_hungary", "mk_fact_sweden" }) do turn_start(m, key) end
+		eq_log(state_calls(m), {})
+	end
+end)
+
+test("Q11 probes give the same state log and draws on both machines", function()
+	local function run(local_faction)
+		local m = Mock.new({ multiplayer = true, turn = 10, local_faction = local_faction, factions = Q11_WORLD })
+		local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+		env.MK1212_TESTTRIGGER_ACTIVE = true
+		for _, key in ipairs({ "mk_fact_france", "mk_fact_hungary", "mk_fact_sweden" }) do turn_start(m, key) end
+		m.set_turn(11)
+		for _, key in ipairs({ "mk_fact_france", "mk_fact_hungary", "mk_fact_sweden" }) do turn_start(m, key) end
+		return m
+	end
+	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+end)
