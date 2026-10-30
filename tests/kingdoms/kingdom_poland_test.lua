@@ -97,7 +97,7 @@ test("MP: an offer left unanswered is asked again at the next turn start", funct
 	turn_start(m, "mk_fact_lesserpoland")
 	m.model.turn_number = function() return 2 end
 	turn_start(m, "mk_fact_lesserpoland")
-	eq(#poland_log(m), 2)
+	eq(poland_log(m), { { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA }, { "trigger_dilemma", "mk_fact_lesserpoland", DILEMMA } })
 end)
 
 test("MP: the answer re-checks that Poland has not formed meanwhile", function()

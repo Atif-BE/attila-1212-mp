@@ -53,6 +53,7 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - `src/`: modified copies, at the same internal pack path as in `original/`. Only files we change live here.
 - `tests/`: Lua test suite and game-API mocks.
 - `notes/`: findings, one file per script, at the script's path relative to `original/campaigns/main_attila/` (or `original/` for other folders), e.g. `notes/mechanics/pope/mechanics_pope_favour.md`. `notes/STATUS.md` is the overview: settled questions, live MP issues, open in-game questions, shared blockers and the order of work.
+- `reference/1212loc/`: 1212's own DB tables and `.loc` text dumped as TSV (`packtool.py totext`), for copying wording and checking IDs. Git-ignored.
 - `reference/vanilla/`: vanilla Attila scripts extracted from the game's `data.pack`, for reading CA library behaviour (e.g. `lib_campaign_manager.lua`). Git-ignored. Re-extract with `python tools/packtool.py extract "<Attila>/data/data.pack" reference/vanilla script/_lib/`.
 - `reference/1212ad_*/`: readable parts of Sol Invictus' MP-fix and LOD packs. Git-ignored, because their credits forbid copying or redistribution. The packs contain no scripts.
 - `build/`: built `.pack` files (git-ignored).

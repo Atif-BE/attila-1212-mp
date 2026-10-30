@@ -5,3 +5,9 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_pol
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandFIRST	Become the Kingdom of Poland.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_polandSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_form_kingdom_armenia	Form the Kingdom of Armenia	true
+dilemmas_localised_description_mpfix_form_kingdom_armenia	We hold Dvin and Van, the heart of the old Armenian kingdom. The time has come to restore the Kingdom of Armenia.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaFIRST	Proclaim the Kingdom!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaFIRST	Become the Kingdom of Armenia.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaSECOND	We will be asked again at the start of our next turn.	true

@@ -2,3 +2,4 @@
 #version	3
 generate	key	localised_description	localised_title	ui_icon	ui_image	prioritized	event_category
 false	mpfix_form_kingdom_poland	Proclaim the Kingdom of Poland?	Form the Kingdom of Poland	rom_event_document.png	mk_eur_faction_generic	true	Ybor
+false	mpfix_form_kingdom_armenia	Proclaim the Kingdom of Armenia?	Form the Kingdom of Armenia	rom_event_document.png	mk_eur_faction_generic	true	Ybor

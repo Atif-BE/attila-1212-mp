@@ -4,3 +4,6 @@ dilemma_key	id	option_key	value
 mpfix_form_kingdom_poland	7712000	CND_CAMPAIGN	main_attila
 mpfix_form_kingdom_poland	7712001	VAR_CHANCE	100
 mpfix_form_kingdom_poland	7712002	GEN_TARGET_NONE	\N
+mpfix_form_kingdom_armenia	7712003	CND_CAMPAIGN	main_attila
+mpfix_form_kingdom_armenia	7712004	VAR_CHANCE	100
+mpfix_form_kingdom_armenia	7712005	GEN_TARGET_NONE	\N
