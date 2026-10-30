@@ -32,6 +32,13 @@
 - Where: `original/campaigns/main_attila/mechanics/main.lua:30-32` (`Add_Decisions_Listeners` only in SP).
 - Plan: also call `Add_Decisions_Listeners()` in the MP branch once DEC-1, DEC-UI-1 and DEC-UI-2 are fixed. Its listeners only touch UI in MP. MP saves already contain the (empty) decision lists.
 
+### DEC-UI-4 — automatic decisions say so in MP
+- **Decided (user, 2026-10-30):** in MP the rank-ups and the Roman Empire stay automatic, as their effect is only a rename (plus the rank number, a message and, for Rome, the "the Glorious" nickname); no bonuses or effect bundles. They are shown in the Decisions panel with 1212's own conditions, and the accept button says they happen automatically.
+- **Status:** DONE (2026-10-30) | Confidence: HIGH (UI text only)
+- **Fix:** `src/.../mechanics/decisions/mechanics_decisions_ui.lua`: `MP_AUTOMATIC_DECISIONS` (`found_a_kingdom`, `found_an_empire`, `restore_roman_empire`) get the accept-button tooltip "This happens automatically once the conditions are met." in MP; the others keep "You will be asked at the start of your turn."; SP keeps 1212's "enact" text.
+- **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`, "DEC-UI-4" tests (MP wording for all three, SP unchanged).
+- **In-game:** not yet tested.
+
 ## Safe local-only uses
 - `CreateDecisionsPanel` (`:44-71`), `Create_Decisions_Map`/`Refresh_Decisions_Map` (`:73-169`, `get_local_faction` at `:144` only colours the map), `OnComponentMouseOn_Decisions_UI` (`:171-193`), `CloseDecisionsPanel` (`:255-293`), `Highlight/Unhighlight_Decisions_Button`: UI only.
 - `FactionTurnEnd_Decisions_UI` (`:240-249`): on any human's turn end it closes the local panel. UI only; with 2 humans it may close a panel the other player has open (cosmetic).

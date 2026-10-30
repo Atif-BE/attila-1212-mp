@@ -11,6 +11,10 @@ DECISION_PANEL_OPEN = false;
 -- MP fixes submod (DEC-UI-1): a click only runs on the clicking machine, so in MP the panel is view only and a
 -- decision is taken through that faction's synced turn-start dilemma (MP_Choice_Offer).
 local MP_DECISION_TOOLTIP = "You will be asked at the start of your turn.";
+-- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). They are
+-- shown with their conditions, and the accept button says they happen on their own.
+local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true, ["restore_roman_empire"] = true};
+local MP_AUTOMATIC_DECISION_TOOLTIP = "This happens automatically once the conditions are met.";
 
 -- MP fixes submod (DEC-UI-2): UI only. In MP the panel shows the local faction's registered decisions (an
 -- unregistered one would break the panel); in SP all of them, as before.
@@ -201,7 +205,9 @@ function OnComponentMouseOn_Decisions_UI(context)
 			local btnDecision = UIComponent(context.component);
 			local decision = string.gsub(context.string, "_Decision_Button", "");
 
-			if cm:is_multiplayer() == true then
+			if cm:is_multiplayer() == true and MP_AUTOMATIC_DECISIONS[decision] then
+				btnDecision:SetTooltipText(MP_AUTOMATIC_DECISION_TOOLTIP);
+			elseif cm:is_multiplayer() == true then
 				btnDecision:SetTooltipText(MP_DECISION_TOOLTIP);
 			else
 				btnDecision:SetTooltipText(UI_LOCALISATION["decision_enact_decision"]);

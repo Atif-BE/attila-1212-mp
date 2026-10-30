@@ -10,6 +10,7 @@
 - Fix direction: declare `BYZ_ANATOLIA = false`.
 
 ### BYZR-2 HIGH — SP decision path (if enabled in MP) uses local faction
+- **Status:** RESOLVED by decision (2026-10-30), see BYZR-3: MP keeps 1212's automatic restoration; nothing is enacted from the panel in MP (DEC-UI-1).
 - Where: `:41-125` (`Register_Decision("restore_roman_empire", ...)`, condition text uses `cm:get_local_faction()` at `:45`) and `:255-256` (`Enable_Decision`).
 - What: condition text is UI (SAFE); enabling/enacting the decision is SP-only today.
 - Why it desyncs / breaks MP: if the MP gate were removed, enactment would come from a local UI click (decisions system) on one machine only.
@@ -17,6 +18,14 @@
 
 ## Safe local-only uses
 - `:45` `cm:get_local_faction()` only builds the decision tooltip string (SP-only branch).
+
+### BYZR-3 (DEC-UI-4) — MP panel shows "Restore the Roman Empire", which stays automatic
+- **Decided (user, 2026-10-30):** in MP the rank-ups and the Roman Empire stay automatic, as their effect is only a rename (plus the rank number, a message and, for Rome, the "the Glorious" nickname); no bonuses or effect bundles. They are shown in the Decisions panel with 1212's own conditions, and the accept button says they happen automatically.
+- **Status:** DONE (2026-10-30) | Confidence: HIGH
+- **Confidence reason:** the entry comes only from saved and model state inside the restoration's synced answer and the load path; the restoration itself is 1212's unchanged automatic path.
+- **Fix:** `src/.../byzantium/byzantium_reconquest.lua`. `Register_Decision("restore_roman_empire")` now also runs in MP (tooltip reads the local faction, UI only; it lists Constantinople, the Latin Empire's fall and each old Byzantine province). In MP, `Add_Byzantium_Reconquest_Listeners` (run on the Byzantine restoration and on every load) adds the entry, as a priority decision like SP's, for a human Byzantine Empire while Rome is not restored, from saved and model state; `Roman_Empire_Restored` removes it. The accept button's MP tooltip says it happens automatically (DEC-UI-4). The automatic restoration itself is unchanged.
+- **Proof:** `tests/byzantium/byzantium_reconquest_panel_test.lua` (4 tests): the entry for a human Byzantine Empire, the same on machines with different local factions, registered; none for an AI one or once Rome is restored; the automatic restoration still renames and drops the entry; SP unchanged. 2 fail without the change.
+- **In-game:** not yet tested.
 
 ## Dependencies
 - `BYZANTINE_EMPIRE_FACTION` (kingdoms/kingdom_byzantium.lua, saved there), `BYZ_REGIONS_*` (byzantium/byzantium_regions.lua, data), `Has_Required_Regions`/`Rename_Faction` (common), `FACTIONS_DFN_LEVEL` (dynamic faction names), `Add_Character_Nickname` (nicknames; Lua-only).
