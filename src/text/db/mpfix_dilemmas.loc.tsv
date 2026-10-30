@@ -23,3 +23,15 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_ita
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italyFIRST	Become the Kingdom of Italy.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italySECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italySECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_form_empire_golden_horde	Form the Golden Horde	true
+dilemmas_localised_description_mpfix_form_empire_golden_horde	From Ryazan and Kursk to Caffa, Derbent and Saqsin, the western steppe answers to the sons of Jochi. The time has come to proclaim the Golden Horde.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeFIRST	Proclaim the Empire!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeFIRST	Become the Golden Horde.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_form_empire_ilkhanate	Form the Ilkhanate	true
+dilemmas_localised_description_mpfix_form_empire_ilkhanate	From Tabriz and Ray to Isfahan, Shiraz and Herat, the lands of Persia lie under the banners of the house of Tolui. The time has come to proclaim the Ilkhanate.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateFIRST	Proclaim the Empire!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateFIRST	Become the Ilkhanate.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateSECOND	We will be asked again at the start of our next turn.	true
