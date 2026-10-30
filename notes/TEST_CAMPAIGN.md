@@ -20,11 +20,11 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 | 5 | Nothing in MP. In SP only: an AI faction is excommunicated and its leader killed (PFAV-3), then the Pope is replaced through 1212's own succession | Nothing. |
 | 6 | P1 (Lesser Poland) is given Gdansk, Poznan, Wroclaw and Krakow (KPOL-2); if P2 holds one, P2 loses it | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check the text reads well (blank line in the middle). Answer **"Not yet."** The panel entry is now active. |
 | 7 | An AI faction becomes another AI's vassal (VAS-1: the logs show whether the game reports it as an event) | P1: the pop-up comes again. Answer **"Proclaim the Kingdom!"**. Both: P1's faction is renamed to the Kingdom of Poland on both screens; the panel entry is gone. |
-| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. **At the end of turn 8, the host makes a manual save** (`q11_before`): turns 9-11 may desync or crash on purpose. |
-| 9 | Q11/POPE-6, MP only: the Pope is replaced at the Papal States' own (AI) turn start | Nothing (a "new Pope" message may show). If the game desyncs, resync as before and note it. If it passes, **the host saves again** (`q11_after_9`). |
-| 10 | Q11, MP only: Sweden's leader is killed at Sweden's own (AI) turn start | Nothing. Note whether the game desynced or crashed. If it passes, the host saves again (`q11_after_10`). |
-| 11 | Q11, MP only: Portugal's leader is killed at the start of the turn of the human who does **not** go first (so far that is the host) | Nothing. Same as turn 10. If it passes, the host saves again (`q11_after_11`). |
-| 12 | Q11, MP only: the Pope is replaced TDD's way (queued kill, trait from the leader-change event) at the first human's turn start, the moment where 1212's way desynced | Nothing (no "new Pope" message this time). Note any desync or crash. If it passes, the host saves again (`q11_after_12`). |
+| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. **At the end of turn 8, the host makes a manual save** (`q11_before`): turns 9 and 11 may desync or crash on purpose. |
+| 9 | Q11, MP only: the Pope is replaced TDD's way (queued kill, trait from the leader-change event) at the first human's turn start. A save from past that moment runs it at the next human turn start, which can be turn 10 | Nothing (no "new Pope" message this time). If the game desyncs, resync as before and note it. If it passes, **the host saves again** (`q11_after_9`). |
+| 10 | Nothing, so a queued kill that lands late still shows in the logs (unless turn 9's probe moved here) | Nothing. Note any desync or crash. If it passes, the host saves again (`q11_after_10`). |
+| 11 | Q11, MP only: Portugal's leader is killed through the command queue at the start of the turn of the human who did **not** run the Pope probe, so the two probes cover a queued kill at both humans' turns (`turn_of=` in the logs says whose) | Nothing. Note whether the game desynced or crashed. If it passes, the host saves again (`q11_after_11`). |
+| 12 | Nothing | Nothing. |
 | 13 | Blocker 1, MP only: nothing by itself | **Each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other. Only on turn 13; avoid other objectives-button clicks that turn. The clicker gets the turn-2 dilemma "The Fate of the Angevin" on their own screen: pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. |
 | 13 (also) | ANNEX-1: each human is given an AI vassal (Serbia, Bulgaria, Denmark or Norway) at the first human turn start | Nothing. |
 | 14 | ANNEX-1, MP: each human's new vassal is made ready to annex. Each human is asked **"Annex Vassal: ..."** at their own turn start (four choices, readable text) | **P1 picks "Begin the annexation."**, **P2 picks "Not for 15 turns."** P1: hover the Annex button in the diplomacy panel (it shows the turns left, and clicking it does nothing). Keep playing until P1's vassal is handed over (3 turns per region of that vassal, so usually turn 17-20). P2 must not be asked again before turn 29. |
@@ -36,7 +36,7 @@ After a crash, reload the latest of those saves and carry on: a reload replays e
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
 ## After the last turn (13, or until the turn-14 annexation is handed over)
-Both: save, quit, and send the tracer logs. Turns 9-11 answer Q11 from the logs alone: compare the `leader_after_kill` / `leader_after_changeover` notes, `CharacterBecomesFactionLeader` and the trait lines between the two PCs. The logs show by themselves:
+Both: save, quit, and send the tracer logs. Turns 9-11 answer Q11 from the logs alone: compare the `leader_after_kill` notes, `CharacterBecomesFactionLeader` and the trait lines between the two PCs. The logs show by themselves:
 - the difficulty on each PC (Q2);
 - whether the humans are allied (Q10);
 - the slots-patch state (SLOT-1);
@@ -60,4 +60,8 @@ If the game desyncs at any point, note the turn and what was happening, and send
 - Turn 5: the forced Pope succession desynced (POPE-6 confirmed): the kill took effect at once on the client but not on the host. The game showed its desync message and offered a resync, which worked (state taken from the host).
 - Turns 5-10 after the resync: identical line for line (68,503 lines each). KPOL-2 proclaimed on turn 6 and renamed on both PCs. VAS-1 forced vassal identical. MONG-1: the turn-8 Mongol armies spawned identically.
 - Tracer: one `ERR` per PC (1212's own `FactionUnvassalized` has no character); fixed in v8, which also logs `force_make_vassal`.
+
+**2026-10-30 evening, MP co-op, 2 PCs (host: Lesser Poland, client: Ayyubids), tracer v9.** Logs: host `MK1212_mptrace_mk_fact_lesserpoland_20261030_20*.log` (Attila folder), client `sessions/30102026/MK1212_mptrace_mk_fact_ayyubids_20261030_*.log`.
+- Turns 1-8: identical up to the turn-9 probe (137,524 compared lines). MONG-1: the turn-8 armies again spawned identically.
+- Turn 9: the old `q11_pope_ai_turn` probe (1212's own kill at the Papal States' AI turn) desynced in the first run and in 2 reloads, because the probe runs after the save a reload starts from. Result in `notes/mechanics/pope/mechanics_pope.md`, POPE-6. The AI-turn probes were then removed from the pack and TDD's queued kill moved to turn 9. The host went first this session (the client did on 2026-10-29/30), so turn 11's kill was made queued too: an unqueued kill at the client's turn is already answered. This campaign can be retested: a save from past the first human's turn 9 start runs the queued probe at the next human turn start, and turn 11 then uses the other human's turn. Both PCs need the new pack.
 
