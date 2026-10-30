@@ -163,7 +163,7 @@ Each class lists its symptom, why it desyncs, the fix to use, how to test it, an
   - work that depends on a spawned army runs in the **`create_force` callback** (1212 already does this) or at a later turn event.
 - **Fix (rule from now on):** no follow-up reads after a kill in the same handler; act on the leader event's character. That alone does not fix a kill that lands on one PC only. In MP use `kill_character(lookup, x, true)`: the queued kill reached both PCs at a client's and at the host's turn start (Q11, 2026-10-30, once each), and the leader changes later in that turn, not straight after the call. A queued kill at an AI turn, at turn end or at load is still unproven, so prefer no kill there.
 - **Test:** the mock records the kill's arguments; assert the third argument and that the trait comes from the event's character (`tests/testtrigger_test.lua`, "Q11 turn 9").
-- **Findings:** POPE-6 (off in MP), STOP-1 (latent). Latent until their scripts run in MP: the College of Cardinals' and the crusades' kills (`mechanics_pope_college.lua:297`, `mechanics_pope_crusades.lua:1006`, both SP-only) and HIST-4 (Hülegü's spawn, disabled).
+- **Findings:** POPE-6 (off in MP), STOP-1 (latent), CRUS-9 (defence armies: queued, at the next human turn start in MP). Latent until their scripts run in MP: the College of Cardinals' kill (`mechanics_pope_college.lua:297`, SP-only) and HIST-4 (Hülegü's spawn, disabled).
 
 ---
 

@@ -56,7 +56,7 @@ So 1212 already relies on Q6 in MP, and our plan reuses its own pattern. Playing
 |---|---|---|
 | Decisions (found kingdom / empire, ask Pope for money, Byzantine restoration, …) | Dilemma per decision key, offered at the human's turn start when it becomes available: "Do it now / Not now" | Fixed, small set of keys. Fixes DEC-1 (per-faction decisions). MP today auto-forms kingdoms; this gives the choice back. |
 | Annex Vassals | Dilemma when a vassal becomes annexable: "Begin annexing / Not now" (generated per vassal faction) | Stopping is already automatic on war. Depends on vassal tracking (VAS-1..4, done). |
-| Pope: join crusade | Dilemma when a crusade is called: "Join / Decline" | Crusades also need CRUS-1..8 fixed (local faction, `pairs` RNG, timers). The crusader-unit recruitment panel needs its own decision. |
+| Pope: join crusade | **Done (PUI-1, 2026-10-30).** Turn-start dilemma per crusade, with snoozes | Crusade fixes done (CRUS-1..11). Crusader-unit recruitment stays SP-only (PUI-2). |
 | Population | Spend manpower on `RecruitmentItemIssuedByPlayer` (native, synced) instead of the click | Disband/dequeue refunds have no native event: needs a turn-start reconciliation, or drop refunds in MP. Population also has POP-1..8. |
 | HRE (votes, decrees, reforms) | Dilemmas at election / decree / reform points | Largest. Candidates vary, so generated dilemmas or at most 4 options. Last. |
 | Buffer States, Region Trading, Occupation gifting | **Stay SP-only** (recommended) | Free-form multi-region choices don't fit a 4-option dilemma. Region Trading can also take another human's land without consent (RT-2). |

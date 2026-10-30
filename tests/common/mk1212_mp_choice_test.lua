@@ -240,6 +240,14 @@ test("an offer from an earlier turn does not block a new offer, even before the 
 	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "stale entry kept")
 end)
 
+test("a dilemma can set its own snooze lengths", function()
+	local m, env = machine()
+	env.MP_Choice_Register("mpfix_test_short", function() end, { [1] = 1, [2] = 5, [3] = env.MP_CHOICE_NEVER })
+	offer(env, "mk_fact_hungary", "mpfix_test_short", {})
+	choose(m, "mk_fact_hungary", "mpfix_test_short", 2)
+	eq(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_short"), m.cm:model():turn_number() + 5)
+end)
+
 -- MPC-1: snoozable dilemmas. Choices 1-3 (SECOND-FOURTH) mean "ask again next turn / in 15 turns / never".
 local function snooze_machine(opts)
 	local m, env = machine(opts)

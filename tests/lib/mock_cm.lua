@@ -49,7 +49,8 @@ local RECORDED = {
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
-	"spawn_character_into_family_tree",
+	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
+	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -138,6 +139,7 @@ function Mock.new(opts)
 			for _ = 1, (fc.units or 0) do table.insert(units, strict("unit", {})) end
 			table.insert(forces, strict("military_force", {
 				command_queue_index = function() return fc.cqi end,
+				upkeep = function() return fc.upkeep or 100 end, -- 0 for a garrison, as in 1212's own checks
 				has_general = function() return true end,
 				general_character = function() return general end,
 				unit_list = function() return list_of(units, "unit_list") end,
@@ -173,6 +175,13 @@ function Mock.new(opts)
 					is_null_interface = function() return false end,
 					cqi = function() return f.leader_cqi end,
 					command_queue_index = function() return f.leader_cqi end,
+					-- The leader leads an army if one of factions[i].forces has his cqi.
+					has_military_force = function()
+						for _, fc in ipairs(f.forces or {}) do
+							if fc.cqi == f.leader_cqi then return true end
+						end
+						return false
+					end,
 				})
 			end,
 		})
@@ -200,6 +209,9 @@ function Mock.new(opts)
 			local region = strict("region", {
 				name = function() return key end,
 				owning_faction = function() return faction end,
+				settlement = function()
+					return strict("settlement", { logical_position_x = function() return 1 end, logical_position_y = function() return 2 end })
+				end,
 				slot_list = function() return list_of(slots, "slot_list") end,
 				has_governor = function() return governor ~= nil end,
 				governor = function() return governor or null_interface end,

@@ -1,5 +1,5 @@
 # mechanics/pope/mechanics_pope_crusades.lua
-**MP status:** DISABLED. `Add_Crusade_Event_Listeners()` is only called in SP (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:53-54`). The file is still `require`d unconditionally (`mechanics_pope.lua:17`), so its globals and save/load callbacks (`:1021-1061`) are registered in MP. They save the defaults and are inert: `CRUSADE_ACTIVE` stays false. The favour code refers to crusade globals (`mechanics_pope_favour.lua:562-591`), but those branches never fire in MP because the globals keep their defaults.
+**MP status:** ENABLED by the fixes pack (2026-10-30), not yet tested in game. 1212 only calls `Add_Crusade_Event_Listeners()` in SP (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:53-54`).
 **Purpose:** Periodic crusades. Picks a target (scripted or weighted-random), declares wars for AI Catholics, spawns defensive armies, issues missions and handles the end-of-crusade dilemma and region transfers.
 
 ## Findings
@@ -50,16 +50,57 @@
 - Why it breaks MP: `DillemaOrIncidentStarted` is itself local (MP session 2026-10-29), so the flag is also only *set* on the crusader's PC. Only the machine that opens the events panel clears the flag, so the saved value differs per machine. Today it only affects UI button state, but per-machine saved state is a reload hazard.
 - Fix direction: set it where the dilemma is triggered (a model event) and clear it on `DilemmaChoiceMadeEvent`.
 
-### CRUS-9 LOW (K1, latent: crusades are SP-only) — Unqueued kills of the defensive forces
+### CRUS-9 LOW (K1) — Unqueued kills of the defensive forces
 - Where: `mechanics_pope_crusades.lua:1006` kills the crusade defensive forces with `kill_character(..., true, false)`, not through the command queue. Same kind of kill as POPE-6; only relevant once crusades run in MP (PLAYBOOK K1).
 
+- **Status (CRUS-1..5, 7..11):** FIXED in MP (2026-10-30). Crusades run in MP: `Add_Crusade_Event_Listeners` is no longer SP-only (`src/.../mechanics/pope/mechanics_pope.lua`). Every change is an MP branch or gives the same calls in SP.
+- **Fix:**
+  - CRUS-1: in MP, `CURRENT_CRUSADE_MISSION_KEY` is always the attack key, and the new saved `CURRENT_CRUSADE_DEFENSE_MISSION_KEY` is set when the target owner is human. `MissionFailed` only checks the attack key: `End_Crusade` fails the defence mission itself, and a check there could re-enter it. The defence mission runs 21 turns and the timeout 20, so it cannot fail first.
+  - CRUS-2: the new saved `MISSION_TAKE_JERUSALEM_FACTION` names who took the mission. Old SP saves fall back to the local faction, who is the only possible holder.
+  - CRUS-3: `Crusade_Human_Factions`: messages and the reveal go to every human in MP, to the local faction in SP.
+  - CRUS-4: `Crusade_Target_Keys`: sorted in MP, `pairs()` in SP. 1212's walk itself is kept.
+  - CRUS-5: in MP the Jerusalem transfer happens at the next `FactionTurnStart` (saved flag), not on a 0.5 s timer.
+  - CRUS-6: needs no fix. `cm:random_number` is synced (settled in `notes/STATUS.md`).
+  - CRUS-7: `Crusade_Set_Mission_Status` resolves every joined human in MP. Missions run 20 turns from when each human joined, so when the earliest fails, the others are failed right after `End_Crusade`. In MP the timeout also fails attack missions against a human target (a human can join against a non-allied human).
+  - CRUS-8: in MP, `DillemaOrIncidentStarted` sets a local UI-only variable, not the saved flag. `PanelOpenedCampaign_Crusades_MP` greys out the impossible choices on the answering PC, as the SP panel code does.
+  - CRUS-9: in MP the defence armies are killed at the next human turn start, queued. The kill's second argument stays `true` (`kill_character(x, true, true)`), as TDD's army kills do.
+  - CRUS-10: in MP, defence army experience uses Normal.
+  - CRUS-11: `Crusade_Issue_Owned_Target_Dilemma`.
+  - Old MP saves: crusades never ran, so `NEXT_CRUSADE_START_TURN` is -1, which would start one at once. On load it gets 1212's schedule, or the current turn if that has passed, so the 20-turn timeout (`==`) still works.
+- **User decisions (2026-10-30):** the intro cutscene plays in MP and is checked in game. `cm:play_sound` in `Cutscene_Play` carries 1212's own comment that it "can desync". The crusade bundle goes on the leader's army only, and recruitment stays off in MP (`mechanics_pope_ui.md`, PUI-1, PUI-2).
+- **Proof:** `tests/mechanics/pope/mechanics_pope_crusades_test.lua`: two-machine determinism tests, with different `math.random` seeds, for every listener and path that runs in MP (turn start, join, battles, ancillaries, defence army spawn, mission events, religion change, region transfers, leaving), a reload-against-continuous comparison, and SP compared against `original/`.
+- **Confidence:** MEDIUM. Everything is proven against mocks only. Unverified in game:
+  - `MissionFailed`, `MissionIssued`, `CharacterEntersGarrison` and `CharacterParticipatedAsSecondaryGeneralInBattle` as events on both PCs at the same point. `CharacterEntersGarrison` was identical in the 2026-10-30 logs, and it drives `End_Crusade` here.
+  - Whether a mission override fires `MissionFailed` at once.
+  - `make_region_seen_in_shroud` for both humans.
+  - `create_force` at an AI turn start (the defence armies), and `Transfer_Region_To_Faction` at an AI turn.
+  - The queued kill with second argument `true` (Q11 proved `false, true`).
+  - The cutscene: besides `cm:play_sound`, closing the movie panel runs `cm:override_ui("disable_event_panel_auto_open", false)` from a local event, at a different moment on each PC (`mk1212_campaign_cutscenes.lua:67`). It is probably UI only.
+  - `possible_christian_faction ~= owner` (`End_Crusade`) compares faction objects. The mock returns the same object for both, and the engine may not, which decides whether the owned-target dilemma is reached at all.
+- **In-game:** not yet tested (test campaign turns 7 and 11, `notes/TEST_CAMPAIGN.md`).
+
+### CRUS-10 HIGH — Defence army experience follows each player's difficulty
+- Where: `original/campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua:985-998` (`Crusade_Defense_Force`).
+- What: `difficulty_level()` is per player (Q2), so each PC would award a different experience level to the same general.
+- Fix: as WW-1, MP always uses Normal. Status block above.
+
+### CRUS-12 LOW — A later religion change re-runs the end of a crusade
+- Where: `original/.../mechanics_pope_favour.lua:562-563`: `CURRENT_CRUSADE_TARGET_OWNER` keeps its value after a crusade, so that faction turning Catholic later calls `End_Crusade("aborted")` again: a false message, and `NEXT_CRUSADE_START_TURN` re-rolled. The same on every PC.
+- Status: FIXED in MP (`CRUSADE_ACTIVE` required). SP keeps 1212's behaviour.
+
+### CRUS-11 MEDIUM — The owned-target dilemma can fire outside its faction's turn
+- Where: `original/.../mechanics_pope_crusades.lua:802` (`End_Crusade`).
+- What: the win can be noticed at another human's turn start (`:211-213`). In SP the only human is the one whose turn it is. In MP the dilemma would reach a player outside their turn and could expire unanswered, as `mk1212_mp_choice.lua` explains.
+- Fix: in MP it waits for that faction's turn start (saved). Status block above.
+
 ## Safe local-only uses
-- None in this file. Every `get_local_faction()` use feeds a model call (see CRUS-1 to CRUS-3).
+- In MP, only `PanelOpenedCampaign_Crusades_MP` (UI). The other `get_local_faction()` calls in `src/` are SP-only branches, or the old-SP-save fallback of `Crusade_Jerusalem_Mission_Faction`, which MP cannot reach.
 
 ## Other (non-MP) bugs seen
 - `:579` iterates `region_list` from 1, so the owner's first region is skipped in `CURRENT_CRUSADE_TARGET_OWNED_REGIONS`.
 - `HasValue(FACTION_EXCOMMUNICATED, faction_name)` at `:236`, `:246` (and `mechanics_pope_ui.lua:206`) treats a name-keyed map as a list, so it is always false.
 - `:230` compares `faction_name == CURRENT_CRUSADE_TARGET`, which is a region key, so the check never matches.
+- A joined faction that leaves Catholicism stays forbidden from peace with the target: `Remove_Faction_From_Crusade` only re-allows peace while it is still Catholic, and `End_Crusade` then skips it. The same in SP and MP, left as is.
 
 ## Dependencies
 - `mechanics_pope_lists.lua` (`CRUSADE_REGIONS`, `SCRIPTED_CRUSADES_LIST`, unit lists), `mechanics_pope_favour.lua` (`Add/Subtract_Pope_Favour`, `FACTION_EXCOMMUNICATED`), `mechanics_pope_ui.lua` (`PopulateCrusaderRecruitmentPanel` called from `Begin_Crusade` `:592`, a UI call made inside model logic).

@@ -87,5 +87,5 @@
 - `FindClosestRegion`, `SackExploitCheck_Pope`, `HasValue`, `SaveKeyPairTable` / `LoadKeyPairTableNumbers` / `SaveBooleanPairTable` (common helpers).
 - `cm:pending_battle_cache_get_defender` (CA lib; assumed to be filled from model events).
 - `FACTIONS_DFN_LEVEL` (`mechanics_dynamic_faction_names.lua`, active in MP), `Increase_Character_Nickname_Stat` (nicknames area), `Unlock_Achievement` (ironman; gated SP).
-- Crusade globals (`CURRENT_CRUSADE_TARGET_OWNER`, `CURRENT_CRUSADE_FACTIONS_JOINED`, `MISSION_TAKE_JERUSALEM_ACTIVE`, `End_Crusade`) are referenced at `:562-591`. In MP they stay at their defaults because the crusade listeners are SP-only, so these branches are inert.
+- Crusade globals (`CURRENT_CRUSADE_TARGET_OWNER`, `CURRENT_CRUSADE_FACTIONS_JOINED`, `MISSION_TAKE_JERUSALEM_ACTIVE`, `End_Crusade`) are referenced at `:562-591`. Crusades run in MP since 2026-10-30, so these branches are live there. Before that, in MP they stayed at their defaults because the crusade listeners are SP-only, so these branches are inert.
 - External callers that change favour: `story/story_aragon.lua:81-195`, `story/story_sicily.lua:87-206`, `mechanics/hre/mechanics_hre_factions.lua:287` (HRE is SP-only), `challenges/challenge_this_is_total_war.lua:36` (`Force_Stop_Papal_Favour_System`). Check their MP status in those areas' notes.

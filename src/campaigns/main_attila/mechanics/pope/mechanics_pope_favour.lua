@@ -591,7 +591,8 @@ function FactionReligionConverted_Pope(context)
 
 	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true then
 		if state_religion == "att_rel_chr_catholic" then
-			if faction_name == CURRENT_CRUSADE_TARGET_OWNER then
+			-- MP fixes submod: the owner's key outlives the crusade, and End_Crusade must not run twice (CRUS-12).
+			if faction_name == CURRENT_CRUSADE_TARGET_OWNER and (cm:is_multiplayer() == false or CRUSADE_ACTIVE == true) then
 				End_Crusade("aborted");
 			end
 
@@ -612,7 +613,8 @@ function FactionReligionConverted_Pope(context)
 					Remove_Decision("ask_pope_for_money", faction_name); -- MP fixes submod (PFAV-7): per faction, at once
 				end
 
-				if MISSION_TAKE_JERUSALEM_ACTIVE == true then
+				-- MP fixes submod: in MP the mission holder is not the only human.
+				if MISSION_TAKE_JERUSALEM_ACTIVE == true and (cm:is_multiplayer() == false or faction_name == MISSION_TAKE_JERUSALEM_FACTION) then
 					MISSION_TAKE_JERUSALEM_ACTIVE = false;
 					cm:remove_listener("CharacterEntersGarrison_Jerusalem");
 					cm:cancel_custom_mission(faction_name, "mk_mission_crusades_take_jerusalem_dilemma");

@@ -29,7 +29,8 @@
 -- Snoozing (MPC-1): a dilemma registered with snoozable = true has four choices: FIRST is the feature's
 -- own, SECOND/THIRD ask again in 1/15 turns, FOURTH never asks again. The library keeps that snooze (saved)
 -- and refuses offers until then; MP_Choice_Clear_Snooze lifts a timed snooze early (e.g. the requirements
--- were met again), never a "never". The handler still gets every answer.
+-- were met again), never a "never". The handler still gets every answer. A feature can pass its own
+-- {[choice index] = turns or MP_CHOICE_NEVER} as snoozable instead of true.
 
 MP_CHOICE_PENDING = {}; -- array of {faction, dilemma, turn, data = {k = v}}, in offer order (saved)
 MP_CHOICE_SNOOZED = {}; -- array of {faction, dilemma, turn}: not offered before turn, or ever if MP_CHOICE_NEVER (saved)
@@ -62,7 +63,7 @@ function MP_Choice_Register(dilemma_key, handler, snoozable)
 	end
 
 	mp_choice_handlers[dilemma_key] = handler;
-	mp_choice_snoozable[dilemma_key] = snoozable == true;
+	mp_choice_snoozable[dilemma_key] = snoozable == true and MP_CHOICE_SNOOZE_TURNS or snoozable or nil;
 end
 
 local function mp_choice_snooze_index(faction_name, dilemma_key)
@@ -173,9 +174,9 @@ function DilemmaChoiceMadeEvent_MP_Choice(context)
 			-- Removed before the handler runs, so a failing handler cannot leave it pending forever.
 			table.remove(MP_CHOICE_PENDING, i);
 
-			local snooze_turns = MP_CHOICE_SNOOZE_TURNS[context:choice()];
+			local snooze_turns = mp_choice_snoozable[dilemma_key] and mp_choice_snoozable[dilemma_key][context:choice()];
 
-			if mp_choice_snoozable[dilemma_key] and snooze_turns then
+			if snooze_turns then
 				local until_turn = MP_CHOICE_NEVER;
 
 				if snooze_turns ~= MP_CHOICE_NEVER then

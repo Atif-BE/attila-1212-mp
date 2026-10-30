@@ -1,0 +1,18 @@
+#guid	6b1f3a9c-7d2e-4f8b-8c4a-2e3d4f5a6b03
+#version	2
+dilemma_key	id	option_key	value
+mpfix_crusade_join_5	7716000	CND_CAMPAIGN	main_attila
+mpfix_crusade_join_5	7716001	VAR_CHANCE	100
+mpfix_crusade_join_5	7716002	GEN_TARGET_NONE	\N
+mpfix_crusade_join_6	7716003	CND_CAMPAIGN	main_attila
+mpfix_crusade_join_6	7716004	VAR_CHANCE	100
+mpfix_crusade_join_6	7716005	GEN_TARGET_NONE	\N
+mpfix_crusade_join_7	7716006	CND_CAMPAIGN	main_attila
+mpfix_crusade_join_7	7716007	VAR_CHANCE	100
+mpfix_crusade_join_7	7716008	GEN_TARGET_NONE	\N
+mpfix_crusade_join_8	7716009	CND_CAMPAIGN	main_attila
+mpfix_crusade_join_8	7716010	VAR_CHANCE	100
+mpfix_crusade_join_8	7716011	GEN_TARGET_NONE	\N
+mpfix_crusade_join_9	7716012	CND_CAMPAIGN	main_attila
+mpfix_crusade_join_9	7716013	VAR_CHANCE	100
+mpfix_crusade_join_9	7716014	GEN_TARGET_NONE	\N

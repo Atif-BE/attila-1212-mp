@@ -50,8 +50,9 @@ function Add_Pope_Listeners()
 	Add_Pope_Favour_Listeners();
 	--Add_Pope_Mission_Listeners();
 
+	Add_Crusade_Event_Listeners(); -- MP fixes submod (CRUS-1..11): on in MP too
+
 	if cm:is_multiplayer() == false then
-		Add_Crusade_Event_Listeners();
 		--Add_Pope_College_Listeners();
 		Add_Pope_UI_Listeners();
 	else
