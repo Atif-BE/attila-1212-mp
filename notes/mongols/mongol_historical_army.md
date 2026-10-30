@@ -16,5 +16,10 @@
 ### HIST-3 MEDIUM — single-human assumptions
 - Where: `:483-485` (dilemma only if Abbasids are human), `:534` (the announcement fires on the "next human FactionTurnStart", which is whichever human starts a turn first, not necessarily the affected one), `:559`. Deterministic.
 
+### HIST-4 MEDIUM (K1, latent: the script is disabled) — Hülegü's CQI is guessed by a list scan straight after his spawn
+- Where: `spawn_hulegu_statesman_once` (`original/campaigns/main_attila/mongols/mongol_historical_army.lua:320-335`) spawns him with `spawn_character_into_family_tree`, then at once scans the Ilkhanate's `character_list` and saves the last character without an army as his CQI.
+- Why it would break MP: a read straight after a spawn (PLAYBOOK K1); if the spawn lands at different times on the PCs, they save different CQIs. Even in SP the scan picks the last non-army character in list order, not necessarily Hülegü.
+- Fix direction: take the CQI from an event about the new character, or look him up by name at a later turn event. Only matters if `MK_HISTORICAL_ARMY_ENABLED` is ever turned on.
+
 ## Dependencies
 - `cm:get_saved_value`/`set_saved_value` (persisted by cm), `cm:register_first_tick_callback` (UNVERIFIED whether Attila's cm has it), mongol_invasion.lua globals.

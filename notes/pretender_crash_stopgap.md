@@ -1,0 +1,12 @@
+# pretender_crash_stopgap.lua
+
+Loaded in SP and MP (`scripting.lua:168`, `boot_req`; `Add_Stopgap_Listeners` from `mk1212_start`). It works around a crash: three separatist factions (Cumans, Golden Horde, Ilkhanate) that hold regions or armies have all their characters killed and their regions handed to the parent faction or abandoned (`original/campaigns/main_attila/pretender_crash_stopgap.lua:62-90`).
+
+### STOP-1 MEDIUM (K1, latent) — Script kills in MP, made the way that reached one PC only for the Pope
+- **Status:** OPEN (2026-10-30), waiting on Q11 and on kills at turn end and at load, which Q11's probes do not cover. Found while applying TDD's kill rule (`notes/external/tdd/README.md`, PLAYBOOK K1).
+- Where: `Check_Pretender_Factions_Stopgap` (`:62-90`) calls `cm:kill_character(..., true, false)` (`:76`) for every character of the faction, then transfers or abandons its regions. It runs at every human's `FactionTurnStart` and `FactionTurnEnd` (`:44-60`), at each separatist faction's own `FactionTurnStart` (an AI turn, `:47-52`), and once when the listeners are added (`:41`), which is in the first-tick start-up (`src/.../scripting.lua:116-125`, `mk1212_start.lua:72`), so on every new game and every load.
+- Why it may break MP: the kill does not go through the command queue (third argument `false`). In two MP sessions an unqueued script kill at the client's turn start took effect at once on the client but not yet on the host (POPE-6). If these kills behave the same, the separatist faction's characters may be dead on one PC and alive on the other for a while. The first pass's transfers are deterministic, but a later check then still sees forces on one PC only, so that PC issues extra `kill_character` and `set_region_abandoned` calls and the command streams diverge.
+- When it bites: only once one of the three separatist factions holds a region or an army, e.g. after a Mongol or Cuman civil war spawns it. Not seen in any session yet.
+- Not affected: `:82` has a `< 0` check that is never true, so regions are always abandoned rather than transferred (same on every PC; noted in STATUS).
+- Fix direction (after Q11): if turn 12 of the test campaign shows a queued kill (`kill_character(..., true)`) reaching both PCs, pass `true` as the third argument here in MP (SP unchanged). The second argument (`true` here) is kept. The turn-end and load-time calls stay unproven until a probe covers them.
+- **In-game:** not yet seen.

@@ -49,6 +49,7 @@ local RECORDED = {
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
+	"spawn_character_into_family_tree",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -234,6 +235,7 @@ function Mock.new(opts)
 		return m.pending_battle or error("mock model: no pending battle set (m.pending_battle)", 2)
 	end
 	function model:difficulty_level() return opts.difficulty or 0 end
+	function model:campaign_type() return opts.campaign_type or 0 end
 	strict("model", model)
 
 	-- Lua-library methods (the class); engine methods are added to `engine` below.

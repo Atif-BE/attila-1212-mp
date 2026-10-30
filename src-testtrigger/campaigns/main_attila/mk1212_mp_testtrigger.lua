@@ -58,6 +58,16 @@
 --       human who does NOT go first (q11_first_human notes who did). The first human has been the client in
 --       every session so far, so this is most likely the host's turn; the tracer header says which PC is the host.
 --       With only one human it never runs.
+--   Turn 12, q11_pope_queued (MP only): TDD's way of replacing a leader (notes/external/tdd/README.md), at the first
+--     human turn start, where 1212's own kill reached one PC only. The new Pope is spawned as heir, the old one
+--     killed through the command queue (kill_character's third argument true; 1212 passes false), and the trait and
+--     hide go to the character of the Papal States' CharacterBecomesFactionLeader event, not to a re-read leader.
+--     It passes when both logs show the event, cha_trait_pope and hide_character on the same new cqi.
+--   Turn 13, u1_click_dilemma (MP only; Blocker 1): TDD's Nenya pattern. Each player clicks the objectives
+--     button (top bar) once, during their own turn: the clicking PC alone issues the turn-2 test dilemma to its
+--     own faction. Pick the SECOND option. The logs show whether the dilemma shows only on the clicker's screen and
+--     whether its DilemmaChoiceMadeEvent reaches the other PC. Turn 13 only; once per player per game session (not
+--     saved), so a reload during turn 13 re-arms it.
 -- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human
 -- Lesser Poland. Rules: do not play England; one player plays Lesser Poland.
 --
@@ -71,6 +81,11 @@ MK1212_TESTTRIGGER_Q6_ISSUED = {}; -- faction key -> true once the Q6 dilemma wa
 MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
 MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
 MK1212_TESTTRIGGER_Q11_HUMAN = ""; -- the first human to start turn 11 (q11_first_human; saved)
+MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = false; -- q11_pope_queued waits for the new Pope's leader event (saved)
+
+local U1_CLICK_TURN = 13;
+local U1_CLICK_COMPONENT = "button_missions";
+local u1_clicked = false; -- per PC on purpose: the probe tests a click on one machine
 
 local TEST_MONGOL_PRECURSOR_TURN = 7;
 local TEST_MONGOL_INVASION_TURN = 8;
@@ -337,6 +352,50 @@ local function Q11_Kill_Leader(name, candidates)
 	note(name, "leader_after_kill=" .. (after:is_null_interface() and "none" or tostring(after:command_queue_index())));
 end
 
+-- Q11 with TDD's technique: queued kill, trait from the leader event (see the header).
+local function Scenario_Q11_Pope_Queued()
+	if not cm:is_multiplayer() then
+		note("q11_pope_queued", "skipped", "singleplayer");
+		return;
+	end
+
+	local papacy = cm:model():world():faction_by_key(PAPACY_KEY_TT);
+
+	if papacy:is_null_interface() or papacy:is_human() or PAPAL_STATES_DEAD == true or not POPE_LIST then
+		note("q11_pope_queued", "skipped", "papacy_human_dead_or_pope_script_missing");
+		return;
+	end
+
+	local leader = papacy:faction_leader();
+
+	if leader:is_null_interface() then
+		note("q11_pope_queued", "skipped", "no_leader");
+		return;
+	end
+
+	local pope = POPE_LIST[CURRENT_POPE + 1];
+
+	if not pope then
+		note("q11_pope_queued", "skipped", "no_next_pope_in_list");
+		return;
+	end
+
+	CURRENT_POPE = CURRENT_POPE + 1;
+	LAST_POPE = cm:model():turn_number();
+
+	local cqi = leader:command_queue_index();
+	note("q11_pope_queued", "turn_of=" .. context_faction_name, "old_pope_cqi=" .. tostring(cqi), "new_pope=" .. pope.name);
+
+	-- As Pope_Changeover (mechanics_pope.lua), except for the queued kill and the trait.
+	cm:spawn_character_into_family_tree(PAPACY_KEY_TT, pope.name, "", "", "", pope.age, true, "", "", true, "mk_pap_t1_pope", true, false);
+	MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = true;
+	cm:set_character_immortality("character_cqi:" .. cqi, false);
+	cm:kill_character("character_cqi:" .. cqi, false, true);
+
+	local after = papacy:faction_leader();
+	note("q11_pope_queued", "leader_after_kill=" .. (after:is_null_interface() and "none" or tostring(after:command_queue_index())));
+end
+
 local function Scenario_Q11_First_Human()
 	MK1212_TESTTRIGGER_Q11_HUMAN = context_faction_name;
 	note("q11_first_human", "faction=" .. context_faction_name);
@@ -393,6 +452,7 @@ local SCENARIOS = {
 	{ turn = 10, name = "q11_kill_ai_turn", run = Scenario_Q11_Kill_AI_Turn, when = Is_Kill_Candidate_Turn },
 	{ turn = 11, name = "q11_first_human", run = Scenario_Q11_First_Human },
 	{ turn = 11, name = "q11_kill_second_human_turn", run = Scenario_Q11_Kill_Second_Human_Turn, when = Is_Other_Human_Turn },
+	{ turn = 12, name = "q11_pope_queued", run = Scenario_Q11_Pope_Queued },
 };
 
 local function Move_Mongol_Invasion()
@@ -441,6 +501,55 @@ local function FactionTurnStart_TestTrigger(context)
 	end
 end
 
+local function CharacterBecomesFactionLeader_TestTrigger(context)
+	if not MK1212_TESTTRIGGER_POPE_TRAIT_PENDING then
+		return;
+	end
+
+	local character = context:character();
+
+	if character:faction():name() ~= PAPACY_KEY_TT then
+		return;
+	end
+
+	MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = false;
+
+	local lookup = "character_cqi:" .. character:command_queue_index();
+	note("q11_pope_queued", "new_leader_event_cqi=" .. tostring(character:command_queue_index()));
+	cm:force_add_trait(lookup, "cha_trait_pope", false);
+	cm:hide_character(lookup, true);
+end
+
+-- Blocker 1 probe: deliberately changes state from a click on one PC (see the header).
+local function ComponentLClickUp_TestTrigger(context)
+	if u1_clicked or not MK1212_TESTTRIGGER_ACTIVE or not cm:is_multiplayer() or context.string ~= U1_CLICK_COMPONENT
+	or cm:model():turn_number() ~= U1_CLICK_TURN then
+		return;
+	end
+
+	u1_clicked = true;
+
+	local faction_name = cm:get_local_faction();
+	note("u1_click_dilemma", "clicked_by=" .. faction_name);
+	cm:trigger_dilemma(faction_name, Q6_DILEMMA);
+end
+
+cm:add_listener(
+	"CharacterBecomesFactionLeader_MK1212_TestTrigger",
+	"CharacterBecomesFactionLeader",
+	true,
+	function(context) CharacterBecomesFactionLeader_TestTrigger(context) end,
+	true
+);
+
+cm:add_listener(
+	"ComponentLClickUp_MK1212_TestTrigger",
+	"ComponentLClickUp",
+	true,
+	function(context) ComponentLClickUp_TestTrigger(context) end,
+	true
+);
+
 cm:add_listener(
 	"FactionTurnStart_MK1212_TestTrigger",
 	"FactionTurnStart",
@@ -482,6 +591,7 @@ cm:register_saving_game_callback(
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
 		cm:save_value("MK1212_TESTTRIGGER_Q11_HUMAN", MK1212_TESTTRIGGER_Q11_HUMAN, context);
+		cm:save_value("MK1212_TESTTRIGGER_POPE_TRAIT_PENDING", MK1212_TESTTRIGGER_POPE_TRAIT_PENDING, context);
 	end
 );
 
@@ -495,6 +605,7 @@ cm:register_loading_game_callback(
 
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_Q11_HUMAN = cm:load_value("MK1212_TESTTRIGGER_Q11_HUMAN", "", context);
+		MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = cm:load_value("MK1212_TESTTRIGGER_POPE_TRAIT_PENDING", false, context);
 		Move_Mongol_Invasion(); -- mongol_invasion.lua sets 10/15 when it loads; battles may read them before the next turn start
 		MK1212_TESTTRIGGER_DONE = {};
 

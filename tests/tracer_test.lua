@@ -255,6 +255,23 @@ test("a failing header field does not lose the rest of the header", function()
 	eq(#lines_of(trace_text(written), "MOD"), 2)
 end)
 
+test("a failing campaign_type is logged as unknown and the header goes on", function()
+	local m = Mock.new(copy(WORLD))
+	m.session_started = false
+	local written = {}
+	Scenario.load(m, { "mk1212_mp_tracer.lua" }, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	m.new_session()
+	m.model.campaign_type = function() error("no campaign type") end
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	local header = {}
+	for _, f in ipairs(lines_of(text, "H")) do header[f[4]] = f[5] end
+	eq(header.campaign_type, "unknown")
+	ok(header.slots_patch ~= nil, "slots_patch line lost after the failing field")
+	eq(#lines_of(text, "MOD"), 2)
+end)
+
 test("abandoned regions do not break snapshots", function()
 	local w = copy(WORLD)
 	w.abandoned = { "att_reg_razed" }
@@ -540,14 +557,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 8", function()
+test("the header reports tracer version 9", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "8")
+	eq(version, "9")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -575,4 +592,28 @@ test("an event whose context accessor returns nil is still logged with its other
 		if l[3] == "ERR" then errs = errs + 1 end
 	end
 	eq({ seen, errs }, { "faction=mk_fact_vassal", 0 })
+end)
+
+-- From TDD (notes/external/tdd/README.md): campaign_type() tells SP from co-op and head-to-head (TDD's reading:
+-- 0, 4, 2; unconfirmed). Logged per machine to confirm the values.
+test("the header records the campaign type", function()
+	local m, env, written = machine({ campaign_type = 4 })
+	fire_turn(m, "mk_fact_vassal")
+	local header = {}
+	for _, f in ipairs(lines_of(trace_text(written), "H")) do header[f[4]] = f[5] end
+	eq(header.campaign_type, "4")
+end)
+
+-- TDD drives state from IncidentOccuredEvent and DilemmaIssuedEvent; whether they reach every PC is unknown (Q12).
+-- Logged as model (E) lines, so a diff of two MP logs shows it.
+test("IncidentOccuredEvent and DilemmaIssuedEvent are logged as model (E) lines", function()
+	local m, env, written = machine()
+	m.fire("IncidentOccuredEvent", {})
+	m.fire("DilemmaIssuedEvent", {})
+	fire_turn(m, "mk_fact_vassal")
+	local kinds = {}
+	for _, f in ipairs(lines_of((trace_text(written)))) do
+		if f[4] == "IncidentOccuredEvent" or f[4] == "DilemmaIssuedEvent" then kinds[f[4]] = f[3] end
+	end
+	eq(kinds, { IncidentOccuredEvent = "E", DilemmaIssuedEvent = "E" })
 end)

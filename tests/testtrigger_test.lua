@@ -428,3 +428,116 @@ test("Q11 probes give the same state log and draws on both machines", function()
 	eq_log(a.log, b.log)
 	eq_log(a.draws, b.draws)
 end)
+
+-- Turn 12, q11_pope_queued (MP only): TDD's way (notes/external/tdd/README.md). The old Pope is killed through the
+-- command queue (kill_character's third argument true) at the first human turn start, the moment where 1212's
+-- unqueued kill reached one PC only, and the new Pope's trait waits for CharacterBecomesFactionLeader.
+local function leader_event(m, faction_key, cqi)
+	local character = {
+		faction = function() return { name = function() return faction_key end } end,
+		command_queue_index = function() return cqi end,
+	}
+	m.fire("CharacterBecomesFactionLeader", { character = function() return character end })
+end
+
+local function pope_queued_machine(multiplayer, saved)
+	local m, env = q11_machine(12, multiplayer, saved)
+	env.CURRENT_POPE = 2
+	env.POPE_LIST = { { name = "p1", age = 50 }, { name = "p2", age = 60 }, { name = "names_name_honorius", age = 66 } }
+	return m, env
+end
+
+test("Q11 turn 12 in MP: the new Pope is spawned and the old one killed through the command queue", function()
+	local m, env = pope_queued_machine(true)
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_hungary")
+	eq_log(state_calls(m), {
+		{ "spawn_character_into_family_tree", "mk_fact_papacy", "names_name_honorius", "", "", "", 66, true, "", "", true, "mk_pap_t1_pope", true, false },
+		{ "set_character_immortality", "character_cqi:72", false },
+		{ "kill_character", "character_cqi:72", false, true },
+	})
+	eq({ env.CURRENT_POPE, env.LAST_POPE }, { 3, 12 })
+	ok(has_note(m, "q11_pope_queued", "turn_of=mk_fact_france", "old_pope_cqi=72"), "no begin note")
+	ok(has_note(m, "q11_pope_queued", "leader_after_kill=72"), "no read-back note")
+end)
+
+test("Q11 turn 12: the Pope's trait goes to the character of the Papal States' leader event, once", function()
+	local m = pope_queued_machine(true)
+	turn_start(m, "mk_fact_france")
+	local before = #state_calls(m)
+	leader_event(m, "mk_fact_portugal", 500)
+	leader_event(m, "mk_fact_papacy", 737)
+	leader_event(m, "mk_fact_papacy", 738)
+	local calls = state_calls(m)
+	eq_log({ calls[before + 1], calls[before + 2] }, {
+		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
+		{ "hide_character", "character_cqi:737", true },
+	})
+	eq(#calls, before + 2)
+	ok(has_note(m, "q11_pope_queued", "new_leader_event_cqi=737"), "no event note")
+end)
+
+test("Q11 turn 12: the pending trait survives a save and load", function()
+	local m = pope_queued_machine(true)
+	turn_start(m, "mk_fact_france")
+	m.save()
+	local m2 = pope_queued_machine(true, m.saved)
+	leader_event(m2, "mk_fact_papacy", 737)
+	eq_log(state_calls(m2), {
+		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
+		{ "hide_character", "character_cqi:737", true },
+	})
+end)
+
+test("Q11 turn 12: no trait from a Papal States leader event when no queued change is pending", function()
+	local m = pope_queued_machine(true)
+	leader_event(m, "mk_fact_papacy", 737)
+	eq_log(state_calls(m), {})
+end)
+
+test("Q11 turn 12 in SP: nothing happens", function()
+	local m = pope_queued_machine(false)
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q11_pope_queued", "skipped", "singleplayer"), "no skip note")
+end)
+
+-- Turn 13 only, u1_click_dilemma (MP only): Nenya's pattern. Clicking the objectives button (button_missions) issues
+-- the Q6 dilemma to the clicking player's faction, on the clicking PC only. The logs show whether the dilemma and
+-- its choice reach the other PC.
+local function click(m, component)
+	m.fire("ComponentLClickUp", { string = component })
+end
+
+local function click_machine(turn, multiplayer, local_faction)
+	local m = Mock.new({ multiplayer = multiplayer, turn = turn, local_faction = local_faction, factions = Q11_WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
+	return m, env
+end
+
+test("U1 click probe on turn 13 in MP: the first objectives-button click issues the dilemma to the clicker's faction", function()
+	local m = click_machine(13, true, "mk_fact_hungary")
+	click(m, "button_end_turn")
+	click(m, "button_missions")
+	click(m, "button_missions")
+	eq_log(state_calls(m), { { "trigger_dilemma", "mk_fact_hungary", DILEMMA } })
+	ok(has_note(m, "u1_click_dilemma", "clicked_by=mk_fact_hungary"), "no click note")
+end)
+
+test("U1 click probe: nothing on other turns than 13 (also after a reload), in SP, or in a campaign without the pack from turn 1", function()
+	for _, turn in ipairs({ 12, 14 }) do
+		local m = click_machine(turn, true, "mk_fact_hungary")
+		click(m, "button_missions")
+		eq_log(state_calls(m), {})
+	end
+	local m
+	m = click_machine(13, false, "mk_fact_france")
+	click(m, "button_missions")
+	eq_log(state_calls(m), {})
+	local m3, env3 = click_machine(13, true, "mk_fact_hungary")
+	env3.MK1212_TESTTRIGGER_ACTIVE = false
+	click(m3, "button_missions")
+	eq_log(state_calls(m3), {})
+end)

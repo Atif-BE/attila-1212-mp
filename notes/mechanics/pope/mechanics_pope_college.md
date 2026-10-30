@@ -21,5 +21,8 @@
 - `:68` applies `#` to a hash table, which is always 0.
 - `:214` never updates `highest_rank`.
 
+## K1 (latent)
+- The winner path kills the old Pope with `kill_character(..., false, false)` (`:297`) and runs `Pope_Changeover`, the same kind of unqueued kill as POPE-6. Only relevant if the college is ever enabled in MP (PLAYBOOK K1).
+
 ## Dependencies
 - `mechanics_pope.lua` (`POPE_DEAD`, `Set_Papal_Controller`, `Pope_Changeover`) and `mechanics_pope_ui.lua` (`CreatePopeElectionPanel`).

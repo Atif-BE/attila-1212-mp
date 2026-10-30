@@ -22,6 +22,8 @@ Annex Vassals, Buffer States, Region Trading, Decisions, Occupation gifting, Pop
 
 A dilemma needs DB records in a pack: `dilemmas`, `cdir_events_dilemma_choice_details`, `cdir_events_dilemma_option_junctions`, `cdir_events_dilemma_payloads`, plus `.loc` text. 1212 adds its own as `mkscript_*` table fragments in `1-1212scripts.pack`, and our pack can add `mpfix_*` fragments the same way. RPFM's Attila schema is installed (`%APPDATA%/FrodoWazEre/rpfm/config/schemas/schema_att.ron`), so `packtool.py` can be taught to write DB tables and `.loc` files from text sources in the repo.
 
+**Lead from TDD (2026-10-30, `notes/external/tdd/README.md`):** TDD's Nenya feature issues a dilemma straight from a click (`trigger_custom_dilemma` in the click handler) and applies the effect only in `DilemmaChoiceMadeEvent`, which its comment says runs on every client. If a dilemma issued on one PC shows its choice on both, any panel button could open a synced choice, a much better route than waiting for the next turn start. Untested by TDD in MP; the test pack's turn-13 probe (`u1_click_dilemma`) checks it. Until then the rule below (issue from a model event) stands. TDD's region gifting, which changes state from a click, carries its own "may cause desync" warning, and its comment confirms `cm:trigger_event` from a click never reaches the other player.
+
 Dilemma text is static: it comes from `.loc` files, so it cannot say "Annex Croatia?" at run time. Where the target varies, we generate one dilemma per possible target at build time (e.g. one per faction, named from 1212's own faction names).
 
 ## Decisions in MP: decided UX (user, 2026-10-29)

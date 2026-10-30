@@ -15,7 +15,7 @@ In an MP campaign every machine runs the same Lua against its own copy of the ga
 
 | Fires on every machine, in step (**model events**) | Fires on one machine, or on each machine's own clock (**local**) |
 |---|---|
-| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `BattleCompleted` *(Q7)*, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent` *(confirmed in MP 2026-10-29)*, `MissionSucceeded/Failed`, `IncidentOccured`, … | `DillemaOrIncidentStarted` *(confirmed local in MP 2026-10-29: fires only on the PC that shows the dilemma)*, `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
+| `FactionTurnStart/End`, `RegionTurnStart`, `CharacterTurnStart`, `CharacterCompletedBattle`, `PendingBattle`, `BattleCompleted` *(Q7)*, `SettlementOccupied`, `CharacterBecomesFactionLeader`, `FactionReligionConverted`, `DilemmaChoiceMadeEvent` *(confirmed in MP 2026-10-29)*, `MissionSucceeded/Failed`, … *(`IncidentOccuredEvent` and `DilemmaIssuedEvent` are unverified, Q12: TDD drives state from them, the tracer logs both from v9)* | `DillemaOrIncidentStarted` *(confirmed local in MP 2026-10-29: fires only on the PC that shows the dilemma)*, `ComponentLClickUp`, `ComponentMouseOn`, `PanelOpenedCampaign/Closed`, `ShortcutTriggered`, `CharacterSelected`, `SettlementSelected`, `TimeTrigger`, `cm:callback` *(Q1: unconfirmed until tested in game)* |
 
 State changes may only happen inside model events. Local events may only touch UI, or read and display state.
 
@@ -72,6 +72,11 @@ Each class lists its symptom, why it desyncs, the fix to use, how to test it, an
   - Issuing `trigger_dilemma` *from the click handler*. That is still a command from one machine only.
   - Assuming `DilemmaChoiceMadeEvent` is synced without the in-game check (Q6).
 - **Confirmed (MP session 2026-10-29):** a human's dilemma choice fires `DilemmaChoiceMadeEvent` on every machine with the same choice index (Q6; a non-zero index across machines is still to be seen once). Act on the choice there, never on `DillemaOrIncidentStarted`, which is local.
+- **Also from TDD** (`notes/external/tdd/ui_mechanics.md`):
+  - *Charge on completion:* where a cost is paid for a native player action (build, research), take it in the completion event (`BuildingCompleted`, `ResearchCompleted`), never in the click. TDD's Plunder does this in MP. Both events are **unverified** as model events in MP (not in the events table; TDD's use is no proof): confirm with the tracer before relying on them.
+  - *The UI may preview, the handler decides:* greying out a dilemma choice the player can't afford is fine as a local UI touch; the `DilemmaChoiceMadeEvent` handler still re-checks the cost from model state.
+  - *A dilemma issued straight from a click* (TDD's Nenya) is unproven; test-campaign turn 13 checks it. Until then, issue dilemmas from a model event.
+  - TDD's comment confirms that `cm:trigger_event` from a click never reaches the other player, and its click-driven region gifting carries a "may cause desync" warning: a second big mod hit the same wall.
 
 ### T1. Real-time timers deciding state
 
@@ -147,6 +152,18 @@ Each class lists its symptom, why it desyncs, the fix to use, how to test it, an
 - **Looks like:** checks on globals from SP-only systems (`if POPULATION_REGIONS_POPULATIONS then`, `mkHRE.factions`), shared tokens between systems, and listener name collisions.
 - **Fix:** add an explicit "is system X active" flag, set by the system's initializer, and give listeners unique names.
 - **Test:** run scenarios with the coupled system on and off.
+
+---
+
+### K1. Script kills, spawns and leader changes
+- **Looks like:** a script kills a character (often a faction leader) and then acts on the result straight away: reads `faction_leader()` again, gives the new leader a trait, hides him. In MP the kill took effect at once on the client but not on the host (POPE-6, sessions 2026-10-29/30), so the follow-up hit different characters.
+- **What TDD does** (`notes/external/tdd/README.md`; not proven in MP by TDD):
+  - every kill passes `true` as `kill_character`'s **third argument**, most likely "through the command queue" (the engine has `CCQ_SCRIPTING_KILL_CHARACTER`; 1212 always passes `false`);
+  - a new leader's traits are given from the **`CharacterBecomesFactionLeader` event's own character**, never from a `faction_leader()` read after the kill;
+  - work that depends on a spawned army runs in the **`create_force` callback** (1212 already does this) or at a later turn event.
+- **Fix (rule from now on):** no follow-up reads after a kill in the same handler; act on the leader event's character. Until Q11 settles it (test campaign turns 9-12), a script kill in MP stays a desync risk: prefer no kill in MP (POPE-6), and when Q11 shows the queued kill reaching both PCs, use `kill_character(lookup, x, true)` in MP.
+- **Test:** the mock records the kill's arguments; assert the third argument and that the trait comes from the event's character (`tests/testtrigger_test.lua`, "Q11 turn 12").
+- **Findings:** POPE-6 (off in MP), STOP-1 (latent). Latent until their scripts run in MP: the College of Cardinals' and the crusades' kills (`mechanics_pope_college.lua:297`, `mechanics_pope_crusades.lua:1006`, both SP-only) and HIST-4 (Hülegü's spawn, disabled).
 
 ---
 
@@ -269,6 +286,7 @@ The in-game questions are minor and don't block work. Until a session answers th
 - **Timing caveat (T1):** the tracer adds CPU work at faction turn start on the machine running it, which shifts that machine's real-time timers relative to the model. A desync that only shows up with the tracer is a lead on a T1 timer race, not a tracer bug.
 - **Crash watch (v7):** after a test-pack `A` note, every line is written at once until the next round's first turn start, so a crash right after a forced scenario, or later in that round, keeps its lines. Otherwise lines are written every 500, and a crash loses the last ones.
 - **Engine facts confirmed in MP (2026-10-29, co-op, 2 PCs, tracer v6):** `DilemmaChoiceMadeEvent` is shared and `DillemaOrIncidentStarted` is local (see the events table); co-op partners are `allied_with` each other (Q10); AI battles fire in the same order on both PCs. A test-trigger `kill_character` of an AI faction leader at a human's turn start fired `CharacterBecomesFactionLeader` at once on the client but not on the host, and the host crashed soon after (Q11, POPE-6).
+- **Tracer v9 (2026-10-30):** header `campaign_type` (TDD reads 0 SP, 2 head-to-head, 4 co-op; unconfirmed); `IncidentOccuredEvent` and `DilemmaIssuedEvent` logged as `E` lines (Q12: if one shows on one PC only, it is local).
 - **Engine facts confirmed in MP (2026-10-30, co-op, 2 PCs, tracer v7):** `difficulty_level()` is per player (Q2). `kill_character` made by a script at the client's turn start took effect at once on the client but had not taken effect on the host when the next line read the faction leader (POPE-6, Q11). A non-zero `DilemmaChoiceMadeEvent` index is the same on both PCs (Q6). `force_make_vassal` made at the client's turn start reached both PCs; `FactionSubjugatesOtherFaction` followed later in that turn, at the same point on both. So the client-turn problem is specific to `kill_character`, not every script command. 1212's own `cm:trigger_event` events can return nil from context accessors (tracer v8 handles it).
 - **Engine facts confirmed in game (2026-10-29, SP new campaign, tracer v3):**
   - The player's first `FactionTurnStart` fires *before* first-tick callbacks, so header lines come after the first turn-1 snapshot.

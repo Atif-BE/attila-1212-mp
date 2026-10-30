@@ -50,6 +50,9 @@
 - Why it breaks MP: `DillemaOrIncidentStarted` is itself local (MP session 2026-10-29), so the flag is also only *set* on the crusader's PC. Only the machine that opens the events panel clears the flag, so the saved value differs per machine. Today it only affects UI button state, but per-machine saved state is a reload hazard.
 - Fix direction: set it where the dilemma is triggered (a model event) and clear it on `DilemmaChoiceMadeEvent`.
 
+### CRUS-9 LOW (K1, latent: crusades are SP-only) — Unqueued kills of the defensive forces
+- Where: `mechanics_pope_crusades.lua:1006` kills the crusade defensive forces with `kill_character(..., true, false)`, not through the command queue. Same kind of kill as POPE-6; only relevant once crusades run in MP (PLAYBOOK K1).
+
 ## Safe local-only uses
 - None in this file. Every `get_local_faction()` use feeds a model call (see CRUS-1 to CRUS-3).
 

@@ -44,6 +44,8 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - **Local file I/O and clocks.** `io.*`, `os.time`, `os.clock` feeding into logic.
 - **Save/load differences.** Values kept in Lua globals but not saved with `cm:save_value`/`cm:load_value`, so a reloaded or rejoining client differs.
 - **Listener registration that differs per machine** (e.g. registered only for the local faction).
+- **Script kills and leader changes** (PLAYBOOK K1). A `cm:kill_character` made by a script at the client's turn start took effect at once on the client but not yet on the host (POPE-6). Until Q11 settles it, prefer no script kill in MP. Never re-read `faction_leader()` after a kill in the same handler: act on the `CharacterBecomesFactionLeader` event's character (that alone does not fix a kill that lands on one PC only), and on spawned armies in the `create_force` callback. Whether a queued kill (third argument `true`, as in The Dawnless Days) is safe is Q11.
+- **Events not yet known to be synced.** `DillemaOrIncidentStarted` is local (confirmed); `IncidentOccuredEvent` and `DilemmaIssuedEvent` are unverified (Q12). Never let them drive state.
 
 ## Repo layout
 
@@ -79,7 +81,7 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 
 ## How to resolve issues
 
-`notes/PLAYBOOK.md` holds the issue classes (R1 RNG, R2 draw order, L1 local faction, U1 UI-driven state, T1 timers, C1 per-machine config, O1 iteration order, S1 save/load, M1 multi-human, E1 errors, H1 coupling). For each class it gives the fix to use, the test that proves it, and the definitions of FIXED, VERIFIED, MP-READY and ENABLED. Classify every finding before fixing it.
+`notes/PLAYBOOK.md` holds the issue classes (R1 RNG, R2 draw order, L1 local faction, U1 UI-driven state, T1 timers, C1 per-machine config, O1 iteration order, S1 save/load, M1 multi-human, E1 errors, H1 coupling, K1 kills and leader changes). For each class it gives the fix to use, the test that proves it, and the definitions of FIXED, VERIFIED, MP-READY and ENABLED. Classify every finding before fixing it.
 
 ## Workflow (TDD, always)
 

@@ -16,7 +16,7 @@
 -- Line format (tab-separated): turn, acting faction, kind, then kind-specific fields.
 --   H key value              header (machine environment)
 --   MOD line                 one line of used_mods.txt (pack list and order; may contain local paths)
---   E event details          model event (fires on every machine)
+--   E event details          model event (fires on every machine; IncidentOccuredEvent/DilemmaIssuedEvent unverified, Q12)
 --   L event details          local-only event (UI, timers): expected to differ between machines
 --   C method args            state-changing cm call made by a script (forwarded unchanged)
 --   R max,min result         cm:random_number call (synced model RNG)
@@ -38,7 +38,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "8";
+local TRACER_VERSION = "9";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -247,6 +247,8 @@ local MODEL_EVENTS = {
 	"RegionResettled", "CharacterBecomesFactionLeader", "FactionReligionConverted", "FactionEncountersOtherFaction",
 	"UnitTrained", "CharacterParticipatedAsSecondaryGeneralInBattle", "CharacterPostBattleRelease",
 	"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave",
+	-- Not yet known to reach every PC (Q12); TDD drives state from them. A diff of two MP logs shows it.
+	"IncidentOccuredEvent", "DilemmaIssuedEvent",
 };
 
 -- DillemaOrIncidentStarted fires only on the machine that shows the dilemma (session 2026-10-29: each log
@@ -461,6 +463,8 @@ local function write_header()
 	header_field("multiplayer", function() return cm:is_multiplayer() end);
 	header_field("new_game", function() return cm:is_new_game() end);
 	header_field("difficulty", function() return cm:model():difficulty_level() end);
+	-- TDD reads it as 0 SP, 2 head-to-head, 4 co-op (unconfirmed).
+	header_field("campaign_type", function() return cm:model():campaign_type() end);
 	header_field("slots_patch", function() return svr:LoadBool("SBOOL_Hardcoded_Limits_Modified") end);
 
 	guard("used_mods", function()
