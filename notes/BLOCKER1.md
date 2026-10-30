@@ -1,6 +1,6 @@
 # Blocker 1: a synced path from player choice to game state
 
-Status (2026-10-29): Phase 0 test pack built (SP dry run passed; the two-PC check is pending). Phase 1 tooling done. Phase 2 library done (`common/mk1212_mp_choice.lua`, `notes/common/mk1212_mp_choice.md`). Phase 3, Decisions, started: Poland's kingdom formation done end to end (KPOL-2, dilemma `mpfix_form_kingdom_poland`). The MP Decisions panel is on, view only (DEC-1, DEC-UI-1..3). Phase 3 decisions done (every 1212 decision; snooze choices MPC-1). Next: Annex Vassals.
+Status (2026-10-29): Phase 0 test pack built (SP dry run passed; the two-PC check is pending). Phase 1 tooling done. Phase 2 library done (`common/mk1212_mp_choice.lua`, `notes/common/mk1212_mp_choice.md`). Phase 3, Decisions, started: Poland's kingdom formation done end to end (KPOL-2, dilemma `mpfix_form_kingdom_poland`). The MP Decisions panel is on, view only (DEC-1, DEC-UI-1..3). Phase 3 decisions done (every 1212 decision; snooze choices MPC-1). Annex Vassals done (ANNEX-1, 2026-10-30). Next: Pope crusade join.
 
 **Features wanted back in MP (user, 2026-10-29):** Decisions, Annex Vassals, Crusades (join), Population, HRE. Buffer States, Region Trading, Occupation gifting and Change Capital stay SP-only.
 

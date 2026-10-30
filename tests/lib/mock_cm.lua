@@ -341,6 +341,10 @@ function Mock.new(opts)
 	for _, name in ipairs(RECORDED) do
 		engine[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
 	end
+	-- Native (empire.retail.dll). Its last argument is the event context: recorded without it (no object references).
+	function engine:grant_faction_handover(receiver, giver, first_turn, last_turn)
+		table.insert(m.log, { "grant_faction_handover", receiver, giver, first_turn, last_turn })
+	end
 
 	-- Class lookup like vanilla campaign_manager:__index: class first, then the engine interface
 	-- once the session exists; before that, script_error + nil.

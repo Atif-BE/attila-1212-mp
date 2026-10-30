@@ -41,6 +41,7 @@ function Mechanic_Initializer()
 		Add_Silk_Road_Listeners();
 		Add_War_Weariness_Listeners();
 	else
+		Add_Annex_Vassals_Listeners(); -- MP fixes submod (ANNEX-1): human masters choose by turn-start dilemma.
 		Add_Decisions_Listeners(); -- MP fixes submod (DEC-UI-3): view-only panel; decisions are taken by turn-start dilemma.
 		Add_Dynamic_Faction_Names_Listeners();
 		Add_Islamic_Listeners();

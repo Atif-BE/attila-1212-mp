@@ -77,6 +77,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | BYZR-4 | byzantium/byzantium_reconquest.lua | Restoring the Roman Empire is a synced choice in MP (user's decision): a human Byzantine Empire meeting 1212's conditions is asked at its turn start; mid-turn only enables the panel entry. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
 | KPER-1 / KPER-2 | kingdoms/kingdom_persia.lua | Persia as Spain (KSPA-2), for a human Ghurid, Hazaraspid, Ildegizid or Salghurid faction: asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only to each of them. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
 | DEC-1 / DEC-UI-1..3 | mechanics/decisions, mechanics/main.lua | Decisions panel on in MP, view only: each player sees their own faction's decisions (per-faction lists), Accept runs nothing and says "You will be asked at the start of your turn." SP unchanged. | MEDIUM (UI never run in MP before) | MP 2026-10-29/30 (2 PCs): panel opens with tooltip; clicking Accept changed nothing (logs identical); Austria (no decisions) saw an empty panel |
+| ANNEX-1/2/4 | mechanics/mechanics_annex_vassals.lua (+ mechanics/main.lua, generated `mpfix_annex_*` dilemmas) | Annex Vassals on in MP: a human master is asked at its turn start when an AI vassal can be annexed ("Begin the annexation." / "Not yet." / "Not for 15 turns." / "Never.", per vassal), button view only, no manual abort in MP; Population side effects SP-only; old MP saves give existing vassals a fresh 20-turn delay. AI and SP unchanged. | MEDIUM (four-choice dilemmas and `grant_faction_handover` unseen in MP) | not yet |
 | MPC-1 | common/mk1212_mp_choice.lua (+ 8 kingdoms, byzantium_reconquest, decisions UI) | MP decision dilemmas offer "Not yet." / "Not for 15 turns." / "Never." (user, 2026-10-30), kept per faction and dilemma and saved; a recapture ends a timed snooze; the MP panel tooltip shows the snooze. Pope money unchanged. | MEDIUM (four-choice `mpfix_` dilemmas unseen in game) | not yet |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | MP 2026-10-29: both headers `slots_patch false`; panel button not checked |
 
@@ -138,7 +139,8 @@ These come up again and again. Each needs one shared solution before any script 
 | Pope: crusades, UI, college | SP-only / not required | HIGH | Local faction, `pairs()` RNG order, real-time Jerusalem transfer |
 | HRE (8 files) | SP-only | HIGH | UI votes and reforms, local elector, timers |
 | Population (3 files) | SP-only | HIGH | UI-side manpower changes, recruitment mirror, mid-campaign enable crash |
-| Annex / Buffer / Region Trading | SP-only | HIGH | Blocker 1 |
+| Annex Vassals | Enabled in MP (ANNEX-1): human masters choose by synced dilemma with snooze choices; AI unchanged | MEDIUM | ANNEX-5 (1212 loop error after a handover, same on every machine) open |
+| Buffer / Region Trading | SP-only | HIGH | Blocker 1; stay SP-only (user, 2026-10-29) |
 | Decisions | MP: panel view only (DEC-UI-3); Poland, Armenia, Spain, Italy, Golden Horde, Ilkhanate, Persia and Byzantium decisions done (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2, KPER-2, KBYZ-2); and Ask the Pope for money (PFAV-7); the Roman Empire (BYZR-4); the rank-ups stay automatic but are shown in the panel (DFN-5). Every 1212 decision is now in the MP panel. Snooze choices on every decision dilemma (MPC-1). | HIGH | Blocker 1, phase 3 |
 | `lua_scripts` (dev, util, ancillaries, frontend) | Library / frontend | MEDIUM | Local file and registry reads. Frontend `svr` flags carry into the campaign. |
 
@@ -171,7 +173,7 @@ These sessions resume a dropped campaign by creating a new lobby and loading the
     - M1: NAV-1, ENG-1, COM-2, POPE-2, MONG-4, TIM-3.
     - S1: skipped by decision.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
-4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI.
+4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI. **Done:** Decisions (MP panel + dilemmas, MPC-1 snoozes) and Annex Vassals (ANNEX-1). Region Trading and Buffer States stay SP-only (user, 2026-10-29).
 
 In-game sessions run whenever convenient, alongside this list, and work through the queue below.
 
@@ -200,4 +202,5 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | KPOL-2 | Co-op with one player as Lesser Poland. Once it holds Gdansk, Poznan, Wroclaw and Krakow, at its turn start the "Form the Kingdom of Poland" dilemma appears with readable text (check the blank line in the description renders). "Not yet." asks again next turn; "Proclaim the Kingdom!" renames it on both PCs, with the same `C set_faction_name_override` line in both tracer logs. | 2 |
 | MPC-1 | On a decision dilemma (e.g. the test pack's Poland on turn 7), P1 picks "Not for 15 turns." and P2 picks "Never." on another: all four choices show with text, both tracer logs show the same `DilemmaChoiceMadeEvent` index (2 or 3), no re-ask next turn, and the panel tooltip shows the snooze. | 2 |
 | DEC-UI-3 | In MP, open the Decisions panel as each player. Lesser Poland's player sees "Form the Kingdom of Poland" with its conditions tooltip and map; the other player sees an empty panel. Hovering Accept shows "You will be asked at the start of your turn."; clicking it changes nothing. No `SERR` lines. | 2 |
+| ANNEX-1 | Test campaign turns 13-14 (`TEST_CAMPAIGN.md`): each human gets a vassal on turn 13 and is asked "Annex Vassal: ..." at its turn-14 start. P1 begins, P2 picks 15 turns: the same bundle and, a few turns later, the same `grant_faction_handover` in both logs; P2 not asked again before turn 29. A `no_tracked_vassal` note means the forced vassal was not recorded. | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button, and both tracer headers show the same `slots_patch` value (expected: false for both). | 2 |

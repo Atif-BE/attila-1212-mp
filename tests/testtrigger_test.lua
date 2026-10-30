@@ -541,3 +541,60 @@ test("U1 click probe: nothing on other turns than 13 (also after a reload), in S
 	click(m3, "button_missions")
 	eq_log(state_calls(m3), {})
 end)
+
+-- ANNEX-1 (turns 13-14): each human gets an AI vassal (turn 13, the engine's own vassal command), and on turn 14
+-- the vassal that 1212's tracking recorded is made ready to annex, so the MP annex dilemma comes at once.
+local ANNEX_WORLD = {
+	{ name = "mk_fact_france", human = true },
+	{ name = "mk_fact_hungary", human = true },
+	{ name = "mk_fact_serbia", regions = { "r_ser" } },
+	{ name = "mk_fact_bulgaria", regions = { "r_bul" } },
+}
+
+local function annex_machine(turn, multiplayer)
+	local m = Mock.new({ multiplayer = multiplayer, turn = turn, factions = ANNEX_WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
+	return m, env
+end
+
+test("turn 13 (ANNEX-1): each human gets one AI vassal, once, in SP and MP", function()
+	for _, multiplayer in ipairs({ true, false }) do
+		local m = annex_machine(13, multiplayer)
+		turn_start(m, "mk_fact_france")
+		turn_start(m, "mk_fact_hungary")
+		local vassal_calls = {}
+		for _, e in ipairs(state_calls(m)) do
+			if e[1] == "force_make_vassal" then table.insert(vassal_calls, e) end
+		end
+		eq(vassal_calls, { { "force_make_vassal", "mk_fact_france", "mk_fact_serbia" }, { "force_make_vassal", "mk_fact_hungary", "mk_fact_bulgaria" } })
+	end
+end)
+
+test("turn 13 (ANNEX-1): the forced vassal is also recorded in 1212's tracking, as Buffer States does", function()
+	local m, env = annex_machine(13, true)
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
+	env.Faction_Vassalized = function(...) table.insert(m.log, { "Faction_Vassalized", ... }) end
+	turn_start(m, "mk_fact_france")
+	local recorded = {}
+	for _, e in ipairs(state_calls(m)) do
+		if e[1] == "Faction_Vassalized" then table.insert(recorded, e) end
+	end
+	eq(recorded, {
+		{ "Faction_Vassalized", "mk_fact_france", "mk_fact_serbia", true, false, false },
+		{ "Faction_Vassalized", "mk_fact_hungary", "mk_fact_bulgaria", true, false, false },
+	})
+end)
+
+test("turn 14 (ANNEX-1): a tracked vassal of a human is made ready to annex; an untracked one is noted", function()
+	local m, env = annex_machine(14, true)
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = { mk_fact_france = { "mk_fact_serbia" } }
+	env.FACTIONS_VASSALIZED_DELAYS = { mk_fact_serbia = 20 }
+	env.FACTIONS_VASSALIZED_ANNEXING = { mk_fact_serbia = false }
+	turn_start(m, "mk_fact_france")
+	eq(env.FACTIONS_VASSALIZED_DELAYS, { mk_fact_serbia = 0 })
+	ok(has_note(m, "annex1_ready", "master=mk_fact_france", "vassal=mk_fact_serbia"), "no ready note")
+	ok(has_note(m, "annex1_ready", "skipped", "no_tracked_vassal=mk_fact_hungary"), "no note for the untracked vassal")
+	eq(state_calls(m), {})
+end)

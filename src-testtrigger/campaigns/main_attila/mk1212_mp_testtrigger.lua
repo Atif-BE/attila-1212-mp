@@ -68,8 +68,16 @@
 --     own faction. Pick the SECOND option. The logs show whether the dilemma shows only on the clicker's screen and
 --     whether its DilemmaChoiceMadeEvent reaches the other PC. Turn 13 only; once per player per game session (not
 --     saved), so a reload during turn 13 re-arms it.
+--   Turns 13-14, ANNEX-1 (MP annexation by dilemma): turn 13, annex1_vassal: each human gets an AI vassal
+--     (cm:force_make_vassal at the first human turn start, recorded in 1212's tracking with Faction_Vassalized, as
+--     1212's Buffer States does). Turn 14, annex1_ready: at the
+--     first human turn start, each human's first AI vassal that 1212's tracking recorded gets its 20-turn annex delay
+--     set to 0, so in MP each human is asked "Annex Vassal: ..." at its own turn-14 start. P1 picks "Begin the
+--     annexation.", P2 "Not for 15 turns.". Both logs must show P1's mk_bundle_annex_vassal_regions_* bundle and,
+--     regions x 3 turns later, the same grant_faction_handover; P2 is not asked again before turn 29. A
+--     "skipped no_tracked_vassal=..." note means 1212's tracking did not see the forced vassal (a VAS-1 lead).
 -- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human
--- Lesser Poland. Rules: do not play England; one player plays Lesser Poland.
+-- Lesser Poland, and annex1_*, which give the humans vassals. Rules: do not play England; one player plays Lesser Poland.
 --
 -- Safety: everything only runs in a campaign that had this pack from its first turn (saved flag set on
 -- turn 1). Added to an existing campaign by mistake, the pack does nothing.
@@ -97,6 +105,7 @@ local MANUAL_CANDIDATES = { "mk_fact_hungary", "mk_fact_bohemia" };
 local NEW_LEADER_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
 local VASSAL_MASTERS = { "mk_fact_france", "mk_fact_hungary", "mk_fact_scotland" };
 local VASSAL_CANDIDATES = { "mk_fact_bohemia", "mk_fact_aragon", "mk_fact_portugal" };
+local ANNEX_CANDIDATES = { "mk_fact_serbia", "mk_fact_bulgaria", "mk_fact_denmark", "mk_fact_norway" };
 local Q11_KILL_A_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
 local Q11_KILL_B_CANDIDATES = { "mk_fact_sweden", "mk_fact_norway" };
 local PAPACY_KEY_TT = "mk_fact_papacy";
@@ -294,6 +303,63 @@ local function Scenario_VAS1_Vassal()
 	cm:force_make_vassal(master:name(), vassal:name());
 end
 
+-- ANNEX-1: each human, in faction-list order (the same on every machine), gets its own AI vassal.
+local function Scenario_Annex1_Vassal()
+	local faction_list = cm:model():world():faction_list();
+	local used = {};
+
+	for i = 0, faction_list:num_items() - 1 do
+		local master = faction_list:item_at(i);
+
+		if master:is_human() then
+			local vassal = pick_faction(ANNEX_CANDIDATES, used, false);
+
+			if vassal then
+				used[vassal:name()] = true;
+				note("annex1_vassal", "master=" .. master:name(), "vassal=" .. vassal:name());
+				cm:force_make_vassal(master:name(), vassal:name());
+
+				-- 1212's tracking does not record a forced vassal by itself (vassal_tracking note, 2026-10-30): record it
+				-- as 1212's Buffer States does (mechanics_buffer_states.lua:123-127). Its FactionVassalized starts the
+				-- 20-turn annex delay, which annex1_ready ends.
+				if FACTIONS_TO_FACTIONS_VASSALIZED and Faction_Vassalized then
+					Faction_Vassalized(master:name(), vassal:name(), true, false, false);
+				end
+			else
+				note("annex1_vassal", "skipped", "no_candidate_for=" .. master:name());
+			end
+		end
+	end
+end
+
+-- ANNEX-1: a turn after annex1_vassal (so 1212's vassal events have arrived and set the 20-turn delay), each
+-- human's first AI vassal that 1212's tracking recorded is made ready to annex.
+local function Scenario_Annex1_Ready()
+	local faction_list = cm:model():world():faction_list();
+
+	for i = 0, faction_list:num_items() - 1 do
+		local master = faction_list:item_at(i);
+
+		if master:is_human() then
+			local vassals = (FACTIONS_TO_FACTIONS_VASSALIZED or {})[master:name()] or {};
+			local ready;
+
+			for j = 1, #vassals do
+				if not ready and not cm:model():world():faction_by_key(vassals[j]):is_human() then
+					ready = vassals[j];
+				end
+			end
+
+			if ready and FACTIONS_VASSALIZED_DELAYS then
+				note("annex1_ready", "master=" .. master:name(), "vassal=" .. ready, "delay_was=" .. tostring(FACTIONS_VASSALIZED_DELAYS[ready]));
+				FACTIONS_VASSALIZED_DELAYS[ready] = 0;
+			else
+				note("annex1_ready", "skipped", "no_tracked_vassal=" .. master:name());
+			end
+		end
+	end
+end
+
 -- Q11: the Pope succession at the Papal States' own turn start (see the header).
 local function Scenario_Q11_Pope_AI_Turn()
 	if not cm:is_multiplayer() then
@@ -453,6 +519,8 @@ local SCENARIOS = {
 	{ turn = 11, name = "q11_first_human", run = Scenario_Q11_First_Human },
 	{ turn = 11, name = "q11_kill_second_human_turn", run = Scenario_Q11_Kill_Second_Human_Turn, when = Is_Other_Human_Turn },
 	{ turn = 12, name = "q11_pope_queued", run = Scenario_Q11_Pope_Queued },
+	{ turn = 13, name = "annex1_vassal", run = Scenario_Annex1_Vassal },
+	{ turn = 14, name = "annex1_ready", run = Scenario_Annex1_Ready },
 };
 
 local function Move_Mongol_Invasion()

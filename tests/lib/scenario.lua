@@ -12,6 +12,7 @@
 --   dirs       existing subfolders; writing into any other subfolder fails (Lua cannot create folders)
 --   modules    { "lua_scripts/x" = function(env) ... end } stubs for requires; a stub's return value is
 --              what require returns (true if it returns nothing)
+--   original   true loads 1212's original/ scripts only (no src/ or test packs): the SP regression baseline
 
 local Scenario = {}
 
@@ -24,7 +25,9 @@ function Scenario.exists(path)
 end
 
 -- Fixes pack (src/) wins, then the optional test packs (src-tracer/, src-testtrigger/), then the 1212 baseline.
-function Scenario.resolve(rel)
+-- With original = true, only the 1212 baseline.
+function Scenario.resolve(rel, original)
+	if original then return "original/" .. CAMPAIGN .. rel end
 	for _, root in ipairs({ "src/", "src-tracer/", "src-testtrigger/" }) do
 		if Scenario.exists(root .. CAMPAIGN .. rel) then return root .. CAMPAIGN .. rel end
 	end
@@ -168,7 +171,7 @@ function Scenario.load(mock, paths, opts)
 		elseif key:find("^lua_scripts/") then
 			error("scenario: no stub for module " .. key .. " (pass opts.modules)", 2)
 		else
-			Scenario.run(env, key .. ".lua")
+			Scenario.run(env, key .. ".lua", opts.original)
 		end
 		loaded[key] = result
 		return result
@@ -196,8 +199,8 @@ function Scenario.run_pack_file(env, pack_path)
 	chunk()
 end
 
-function Scenario.run(env, rel)
-	local path = Scenario.resolve(rel)
+function Scenario.run(env, rel, original)
+	local path = Scenario.resolve(rel, original)
 	local chunk, err = loadfile(path)
 	if not chunk then error("scenario: cannot load " .. path .. ": " .. tostring(err), 2) end
 	setfenv(chunk, env)

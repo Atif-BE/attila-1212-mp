@@ -1,4 +1,4 @@
-# One co-op test campaign (about 13 turns)
+# One co-op test campaign (about 20 turns)
 
 One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue for the next in-game session"). Afterwards, delete it and start the real campaign **without** the test-trigger pack.
 
@@ -26,6 +26,8 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 | 11 | Q11, MP only: Portugal's leader is killed at the start of the turn of the human who does **not** go first (so far that is the host) | Nothing. Same as turn 10. If it passes, the host saves again (`q11_after_11`). |
 | 12 | Q11, MP only: the Pope is replaced TDD's way (queued kill, trait from the leader-change event) at the first human's turn start, the moment where 1212's way desynced | Nothing (no "new Pope" message this time). Note any desync or crash. If it passes, the host saves again (`q11_after_12`). |
 | 13 | Blocker 1, MP only: nothing by itself | **Each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other. Only on turn 13; avoid other objectives-button clicks that turn. The clicker gets the turn-2 dilemma "The Fate of the Angevin" on their own screen: pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. |
+| 13 (also) | ANNEX-1: each human is given an AI vassal (Serbia, Bulgaria, Denmark or Norway) at the first human turn start | Nothing. |
+| 14 | ANNEX-1, MP: each human's new vassal is made ready to annex. Each human is asked **"Annex Vassal: ..."** at their own turn start (four choices, readable text) | **P1 picks "Begin the annexation."**, **P2 picks "Not for 15 turns."** P1: hover the Annex button in the diplomacy panel (it shows the turns left, and clicking it does nothing). Keep playing until P1's vassal is handed over (3 turns per region of that vassal, so usually turn 17-20). P2 must not be asked again before turn 29. |
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
@@ -33,7 +35,7 @@ After a crash, reload the latest of those saves and carry on: a reload replays e
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
-## After turn 13
+## After the last turn (13, or until the turn-14 annexation is handed over)
 Both: save, quit, and send the tracer logs. Turns 9-11 answer Q11 from the logs alone: compare the `leader_after_kill` / `leader_after_changeover` notes, `CharacterBecomesFactionLeader` and the trait lines between the two PCs. The logs show by themselves:
 - the difficulty on each PC (Q2);
 - whether the humans are allied (Q10);

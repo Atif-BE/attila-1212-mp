@@ -397,3 +397,13 @@ test("regions can have governors that character_for_command_queue_index finds", 
 	ok(m.cm:model():character_for_command_queue_index(55):is_null_interface(), "removed character still found")
 	raises(function() m.cm:get_character_by_cqi(55) end, "unsupported method get_character_by_cqi")
 end)
+
+test("Scenario: original = true loads 1212's original/ script, not our src/ copy", function()
+	eq(Scenario.resolve("mechanics/main.lua", true), "original/campaigns/main_attila/mechanics/main.lua")
+	eq(Scenario.resolve("mechanics/main.lua"), "src/campaigns/main_attila/mechanics/main.lua")
+	local m = Mock.new({ multiplayer = true })
+	local env = Scenario.load(m, { "common/mk1212_mp_choice.lua" }, { original = true, modules = { ["common/mk1212_mp_choice"] = function() end } })
+	ok(env.MP_Choice_Offer == nil, "a stubbed module still loaded")
+	raises(function() Scenario.load(Mock.new({}), { "common/mk1212_mp_choice.lua" }, { original = true }) end, "cannot load original/")
+end)
+
