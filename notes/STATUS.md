@@ -30,7 +30,7 @@ Consequence of the first answer: the remaining RNG risk is draws that happen on 
 | STOP-1 | pretender_crash_stopgap.lua | **Latent (K1).** Kills every character of a separatist faction (Cumans, Golden Horde, Ilkhanate) once it holds land or an army, without the command queue, at human turn starts and ends, at the separatist faction's own turn start, and at start-up (new game and every load). The same kind of kill, made at the client's turn start, took effect on the client but not yet on the host for the Pope, and made at the Papal States' AI turn start it took effect on the host only and desynced (2026-10-30), so this file's AI-turn path has the same risk. A queued kill passed at human turn starts (Q11); AI-turn, turn-end and load-time queued kills are not probed yet. Not seen in a session. | MEDIUM |
 | — | — | Nothing else known. Every finding that ran in MP is fixed, accepted with a reason, or skipped by decision (save/reload, S1). What is left needs in-game evidence (open questions below) or belongs to the SP-only features. | — |
 
-**Not a desync, but MP-broken:** VICT-1 (`notes/victory_objectives.md`): 1212's start position lacks vanilla's `att_victory_mp_coop` / `att_victory_mp_versus` victory missions, so MP Objectives are empty. It is campaign data, not scripts; the fix options are open.
+**Not a desync, fixed but unseen in game:** VICT-1 (`notes/victory_objectives.md`): 1212's start position lacks the MP victory missions, so MP Objectives are empty. `tools/gen_mp_victory.py` now generates a start position with versus and co-op missions for all 58 playable factions. It only reaches new campaigns. MEDIUM until a new campaign has loaded it in game.
 
 ## Fixed
 

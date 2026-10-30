@@ -6,11 +6,11 @@ A private submod for the **Medieval Kingdoms 1212 AD** mod for Total War: Attila
 
 Nothing about 1212 itself changes. Its packs are never edited, and `original/` is only our reference copy. The project produces **separate submod packs that anyone can add to their load order** to play 1212 MP with the fixes:
 
-1. **Fixes pack** (working name `!!1212ad_mp_desync_fixes.pack`): the files in `src/` (modified copies of 1212 scripts at their original pack paths). It overrides those files only. It must load **above** `1-1212scripts.pack`, and every MP player must have the same version. This is what gets handed to other players.
+1. **Fixes pack** (working name `!!1212ad_mp_desync_fixes.pack`): the files in `src/` (modified copies of 1212 scripts at their original pack paths). It overrides those files only. It must load **above** `1-1212scripts.pack` and `1212compbuild_v2.pack` (its `!!` name does this), and every MP player must have the same version. This is what gets handed to other players.
 2. **Tracer pack** (working name `!!1212ad_mp_tracer.pack`, optional): the read-only MP desync logger. It is only for test sessions and never needs to go to ordinary players. The fixes pack starts it only if it's installed (`pcall(require, ...)`), so having it on one machine and not the other is safe: it never changes game state.
 3. **Test-trigger pack** (working name `!!1212ad_mp_testtrigger.pack`, optional): forces rare situations early in a throwaway test campaign (`src-testtrigger/`). Unlike the tracer it **changes the game**, so in an MP test every player must have the same version, or none. Never give it to ordinary players. The fixes pack starts it only if it's installed.
 
-Because the fixes pack overrides whole 1212 files, each release is tied to the 1212 scripts version it was built from. If 1212 updates a file we override, our copy would undo their change. So re-extract `original/`, review the diff, and update `src/` before releasing for a new 1212 version.
+Because the fixes pack overrides whole 1212 files, each release is tied to the 1212 scripts version it was built from. If 1212 updates a file we override, our copy would undo their change. So re-extract `original/`, review the diff, and update `src/` before releasing for a new 1212 version. The same goes for the start position: re-run `tools/gen_mp_victory.py` against the new `1212compbuild_v2.pack`.
 
 ## Goal
 
@@ -64,11 +64,12 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 ## Tooling
 
 - **Building packs.** RPFM has no CLI release, so packs are built with our own PFH4 writer, which matches the layout RPFM writes (Mod type 3, no flags, sorted backslash index, timestamp 0):
-  - Fixes pack: `python tools/packtool.py build src "build/!!1212ad_mp_desync_fixes.pack"`
+  - Fixes pack: first `python tools/gen_mp_victory.py [path to 1212compbuild_v2.pack]`, then `python tools/packtool.py build src "build/!!1212ad_mp_desync_fixes.pack"`. The generator writes `src/campaigns/main_attila/startpos.esf`, 1212's start position with MP victory missions added (VICT-1). That file is generated and git-ignored, and `build` refuses to run on `src` without it.
   - Tracer pack: `python tools/packtool.py build src-tracer "build/!!1212ad_mp_tracer.pack"`
   - Test-trigger pack: `python tools/packtool.py build src-testtrigger "build/!!1212ad_mp_testtrigger.pack"`
   - Writer tests: `python -m unittest discover -s tools -p "test_*.py"`
 - **DB tables and `.loc` text** live in the source trees as editable TSV and are converted at build time by `tools/attila_db.py`: `db/<table>_tables/<name>.tsv` becomes the binary table `db/<table>_tables/<name>`, and `text/db/<name>.loc.tsv` becomes `text/db/<name>.loc`. Only tables in `tools/attila_db_schema.json` are supported (an MIT-licensed extract of RPFM's Attila schema; add tables there as needed). Our own rows use `mpfix_` keys and `mpfix_` fragment names and never edit or override 1212's. `python tools/packtool.py totext <pack> <out_dir> [prefix]` dumps a pack's tables and `.loc` files as TSV, e.g. to copy 1212's working rows as templates. The tests round-trip 1212's own dilemma tables byte for byte when `source-packs/` is present.
+- **ESF files (start positions)** are read and written by `tools/attila_esf.py`: a record is parsed only when something needs its contents, and anything untouched writes back byte-identical. Tests on 1212's real file use `source-packs/`, or `MPFIX_1212_PACK` where that folder is missing (git worktrees); without either they skip.
 - **RPFM 5.3.3** (UI only, `C:\Tools\rpfm_ui.exe`) is for opening and inspecting packs, e.g. to check a built pack.
 - **Lua runtime:** Attila uses Lua 5.1. A portable Lua 5.1.5 (LuaBinaries Win64, with the VC80 CRT DLLs it needs) is committed at `tools/lua51/`. Nothing is installed system-wide.
 - **Run tests** (from the repo root, in bash or PowerShell): `tools/lua51/lua5.1.exe tests/run.lua [filter]`. It finds `tests/**/*_test.lua`, and the optional filter matches on path. The framework is in `tests/lib/t.lua` (`test`, `eq`, `ok`, `raises`). The run fails if a file registers no tests or the whole run has zero tests.
@@ -107,7 +108,7 @@ For every change:
 
 ## Load order (MP)
 
-Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack, so it must load above it.
+Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack and its start position overrides the 1212 Base pack, so it must load above both.
 
 **Every MP player must be in the same slots-patch state.** The simplest choice, and the one this project's sessions use, is that nobody applies it. The patch (`MK1212_10slots.exe`, run from the slots disclaimer in an SP campaign's settlement panel; the main-menu disclaimer is not loaded) raises the game's hard-coded building-slot limits on that PC only. If one player has it and another doesn't, settlements with 6+ slots diverge. In MP campaigns the in-campaign slots button is disabled (SLOT-1). The tracer header logs `slots_patch` per machine, so a mismatch shows up in the logs. Whether the patch persists across game launches is UNVERIFIED.
 

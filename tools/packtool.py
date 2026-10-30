@@ -7,7 +7,7 @@ Usage:
   packtool.py build <src_root> <out.pack>
   packtool.py totext <pack> <out_dir> [prefix ...]   DB tables and .loc files as editable .tsv text
 Paths inside packs use backslashes; prefixes are matched case-insensitively with forward slashes.
-`build` packs every .lua and .tsv file under src_root (hidden files skipped) at its path relative to src_root,
+`build` packs every .lua, .tsv and .esf file under src_root (hidden files skipped) at its path relative to src_root,
 as a PFH4 Mod pack (type 3, no flags, no dependencies, timestamp 0, index sorted), the same
 layout RPFM writes for Attila mod packs. DB tables and .loc files are kept as text and converted
 (see attila_db.py): db/<table>/<name>.tsv -> db/<table>/<name>, text/db/<name>.loc.tsv -> text/db/<name>.loc.
@@ -44,7 +44,8 @@ def read_index(path):
     return entries
 
 PACK_TYPE_MOD = 3
-PACKED_EXTENSIONS = (".lua", ".tsv")  # scripts and DB/loc text; editor backups or notes under src/ never do
+PACKED_EXTENSIONS = (".lua", ".tsv", ".esf")  # scripts, DB/loc text, the start position; editor backups or notes under src/ never do
+GENERATED_STARTPOS = os.path.join("campaigns", "main_attila", "startpos.esf")  # VICT-1
 
 
 def packed_file(rel, full):
@@ -93,6 +94,8 @@ def main():
     cmd, pack = sys.argv[1], sys.argv[2]
     if cmd == "build":
         src_root, out = sys.argv[2], sys.argv[3]
+        if os.path.basename(os.path.normpath(src_root)) == "src" and not os.path.exists(os.path.join(src_root, GENERATED_STARTPOS)):
+            sys.exit(f"{GENERATED_STARTPOS} is missing from {src_root}: run python tools/gen_mp_victory.py first")
         count = build(src_root, out)
         print(f"{out}: packed {count} files from {src_root}")
         return
