@@ -24,7 +24,7 @@ ITALIAN_KINGDOM_REGIONS_OWNED = false;
 
 function Add_Kingdom_Italy_Listeners()
 	-- MP fixes submod (KITA-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_kingdom_italy", Italian_Kingdom_MP_Choice);
+	MP_Choice_Register("mpfix_form_kingdom_italy", Italian_Kingdom_MP_Choice, true); -- MPC-1: snoozable
 
 	if ITALIAN_KINGDOM_FACTION == "NIL" then
 		cm:add_listener(
@@ -120,10 +120,16 @@ function Italian_Regions_Check(context, turn_start)
 		elseif not mkHRE or faction_name ~= mkHRE.emperor_key then
 			if cm:is_multiplayer() == true then
 				-- MP fixes submod (KITA-2): as in SP, the decision is the Italian factions'. It is asked through a
-				-- synced dilemma instead of a panel click; "Not yet" is asked again at its next turn start, and a
+				-- synced dilemma instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and a
 				-- capture only asks when it completes the regions (as KPOL-2).
 				if HasValue(ITALIAN_FACTIONS, faction_name) then
 					Enable_Decision("form_kingdom_italy", faction_name);
+
+					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
+					-- overwrite it; its own turn start has just refreshed it.
+					if turn_start ~= true and had_regions ~= true then
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_kingdom_italy"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+					end
 
 					if turn_start == true or had_regions ~= true then
 						MP_Choice_Offer(faction_name, "mpfix_form_kingdom_italy", {});

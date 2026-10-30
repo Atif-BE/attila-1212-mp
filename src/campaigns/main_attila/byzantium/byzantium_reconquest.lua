@@ -22,7 +22,7 @@ ROMAN_EMPIRE_RESTORED = false;
 
 function Add_Byzantium_Reconquest_Listeners()
 	-- MP fixes submod (BYZR-4): registered even once restored, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_restore_roman_empire", Roman_Empire_MP_Choice);
+	MP_Choice_Register("mpfix_restore_roman_empire", Roman_Empire_MP_Choice, true); -- MPC-1: snoozable
 
 	if ROMAN_EMPIRE_RESTORED == false then
 		cm:add_listener(
@@ -269,7 +269,7 @@ function Byzantium_Regions_Check(faction_name, turn_start)
 			if cm:is_multiplayer() == true then
 				-- MP fixes submod (BYZR-4): a choice, as the Byzantine restoration (user, 2026-10-30). Asked through a synced
 				-- dilemma at the Byzantine Empire's turn start; meeting the conditions mid-turn only enables the panel entry,
-				-- and "Not yet" is asked again at the next turn start.
+				-- and "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1).
 				Enable_Decision("restore_roman_empire", faction_name);
 
 				if turn_start == true then
@@ -279,6 +279,8 @@ function Byzantium_Regions_Check(faction_name, turn_start)
 				Enable_Decision("restore_roman_empire");
 			end
 		end
+	elseif turn_start == true and cm:is_multiplayer() == true then
+		MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_roman_empire"); -- MPC-1: meeting them again asks even if snoozed ("Never" stays)
 	end
 end
 

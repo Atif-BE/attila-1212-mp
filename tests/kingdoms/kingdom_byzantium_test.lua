@@ -269,3 +269,68 @@ test("MP: the Byzantine mission being issued only enables the panel entry; it as
 	eq(byz_log(m), {})
 	eq(decisions(env)[1], { "restore_byzantine_empire", "mk_fact_epirus", true })
 end)
+
+-- MPC-1: the snooze choices (SECOND/THIRD/FOURTH = ask again in 1 turn / in 15 turns / never) are kept by the MP choice library.
+test("MPC-1 MP: 'not for 15 turns' is not asked again until 15 turns later, even when armies enter the city", function()
+	local m = machine({ city_owner = "mk_fact_epirus" })
+	turn_start(m, "mk_fact_epirus")
+	choose(m, "mk_fact_epirus", 2)
+	for turn = 2, 15 do
+		m.set_turn(turn)
+		turn_start(m, "mk_fact_epirus")
+		enters_garrison(m, "mk_fact_epirus", CITY)
+	end
+	eq(byz_log(m), ASKED)
+	m.set_turn(16)
+	turn_start(m, "mk_fact_epirus")
+	eq(byz_log(m), { ASKED[1], ASKED[1] })
+end)
+
+test("MPC-1 MP: while snoozed, losing Constantinople and taking it back asks at the next turn start", function()
+	local m = machine({ city_owner = "mk_fact_epirus" })
+	turn_start(m, "mk_fact_epirus")
+	choose(m, "mk_fact_epirus", 2)
+	local city = m.cm:model():world():region_manager():region_by_key(CITY)
+	local epirus = city.owning_faction
+	local hungary = faction(m, "mk_fact_hungary")
+	city.owning_faction = function() return hungary end -- lost
+	m.set_turn(2)
+	turn_start(m, "mk_fact_epirus")
+	city.owning_faction = epirus -- and taken back
+	enters_garrison(m, "mk_fact_epirus", CITY)
+	eq(byz_log(m), ASKED)
+	m.set_turn(3)
+	turn_start(m, "mk_fact_epirus")
+	eq(byz_log(m), { ASKED[1], ASKED[1] })
+end)
+
+test("MPC-1 MP: after 'never', losing Constantinople and taking it back is never asked again", function()
+	local m = machine({ city_owner = "mk_fact_epirus" })
+	turn_start(m, "mk_fact_epirus")
+	choose(m, "mk_fact_epirus", 3)
+	local city = m.cm:model():world():region_manager():region_by_key(CITY)
+	local epirus = city.owning_faction
+	local hungary = faction(m, "mk_fact_hungary")
+	city.owning_faction = function() return hungary end -- lost
+	m.set_turn(2)
+	turn_start(m, "mk_fact_epirus")
+	city.owning_faction = epirus -- and taken back
+	enters_garrison(m, "mk_fact_epirus", CITY)
+	eq(byz_log(m), ASKED)
+	m.set_turn(3)
+	turn_start(m, "mk_fact_epirus")
+	eq(byz_log(m), ASKED)
+end)
+
+test("MPC-1 MP: one successor's 'never' does not stop another human successor being asked later", function()
+	local m = machine({ city_owner = "mk_fact_epirus" })
+	turn_start(m, "mk_fact_epirus")
+	choose(m, "mk_fact_epirus", 3)
+	local city = m.cm:model():world():region_manager():region_by_key(CITY)
+	local nicaea = faction(m, "mk_fact_nicaea")
+	city.owning_faction = function() return nicaea end -- Nicaea takes Constantinople
+	m.set_turn(2)
+	turn_start(m, "mk_fact_epirus")
+	turn_start(m, "mk_fact_nicaea")
+	eq(byz_log(m), { ASKED[1], { "trigger_dilemma", "mk_fact_nicaea", DILEMMA } })
+end)

@@ -15,7 +15,7 @@ BYZANTINE_EMPIRE_CANDIDATES = {EPIRUS_KEY, NICAEA_KEY, TREBIZOND_KEY}; -- MP fix
 
 function Add_Kingdom_Byzantium_Listeners()
 	-- MP fixes submod (KBYZ-2): registered even once restored, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_restore_byzantine_empire", Byzantine_Empire_MP_Choice);
+	MP_Choice_Register("mpfix_restore_byzantine_empire", Byzantine_Empire_MP_Choice, true); -- MPC-1: snoozable
 
 	if BYZANTINE_EMPIRE_FACTION == "NIL" then
 		cm:add_listener(
@@ -111,6 +111,7 @@ function Constantinople_Check(faction_name, turn_start)
 			Disable_Decision("restore_byzantine_empire");
 		elseif cm:is_multiplayer() == true and cm:model():world():faction_by_key(faction_name):is_human() == true then
 			Disable_Decision("restore_byzantine_empire", faction_name); -- MP fixes submod (DEC-1): as in SP, per faction
+			MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_byzantine_empire"); -- MPC-1: taking it back asks even if snoozed ("Never" stays)
 		end
 	end
 end
@@ -136,7 +137,7 @@ function Constantinople_Taken(faction_name, turn_start)
 		if cm:is_multiplayer() == true then
 			-- MP fixes submod (KBYZ-2): as in SP, the decision is the Byzantine successors'. It is asked through a synced
 			-- dilemma at the successor's turn start instead of a panel click; taking the city mid-turn only enables the
-			-- panel entry, and "Not yet" is asked again at the next turn start.
+			-- panel entry, and "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1).
 			Enable_Decision("restore_byzantine_empire", faction_name);
 
 			if turn_start == true then

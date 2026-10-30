@@ -203,3 +203,45 @@ test("SP: unchanged, a human Byzantine Empire gets the decision enabled and no d
 	eq(decisions(env), { { "restore_roman_empire", "mk_fact_nicaea", true } })
 	ok(env.REGISTRY_DECISIONS["restore_roman_empire"] ~= nil, "SP registration lost")
 end)
+
+-- MPC-1: the snooze choices (SECOND/THIRD/FOURTH = ask again in 1 turn / in 15 turns / never) are kept by the MP choice library.
+test("MPC-1 MP: 'not for 15 turns' is not asked again until 15 turns later, even when armies enter garrisons", function()
+	local m = machine()
+	turn_start(m, "mk_fact_nicaea")
+	choose(m, "mk_fact_nicaea", 2)
+	for turn = 2, 15 do
+		turn_start(m, "mk_fact_nicaea", turn)
+		enters_garrison(m, "mk_fact_nicaea")
+	end
+	eq(rome_log(m), { ASKED })
+	turn_start(m, "mk_fact_nicaea", 16)
+	eq(rome_log(m), { ASKED, ASKED })
+end)
+
+test("MPC-1 MP: while snoozed, losing a province and meeting the conditions again asks at the next turn start", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_nicaea")
+	choose(m, "mk_fact_nicaea", 2)
+	local has_required_regions = env.Has_Required_Regions
+	env.Has_Required_Regions = function() return false end -- a province was lost
+	turn_start(m, "mk_fact_nicaea", 2)
+	env.Has_Required_Regions = has_required_regions -- and taken back
+	enters_garrison(m, "mk_fact_nicaea")
+	eq(rome_log(m), { ASKED })
+	turn_start(m, "mk_fact_nicaea", 3)
+	eq(rome_log(m), { ASKED, ASKED })
+end)
+
+test("MPC-1 MP: after 'never', losing a province and meeting the conditions again is never asked again", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_nicaea")
+	choose(m, "mk_fact_nicaea", 3)
+	local has_required_regions = env.Has_Required_Regions
+	env.Has_Required_Regions = function() return false end -- a province was lost
+	turn_start(m, "mk_fact_nicaea", 2)
+	env.Has_Required_Regions = has_required_regions -- and taken back
+	enters_garrison(m, "mk_fact_nicaea")
+	eq(rome_log(m), { ASKED })
+	turn_start(m, "mk_fact_nicaea", 3)
+	eq(rome_log(m), { ASKED })
+end)

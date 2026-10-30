@@ -1,52 +1,84 @@
 key	text	tooltip
 dilemmas_localised_title_mpfix_form_kingdom_poland	Form the Kingdom of Poland	true
-dilemmas_localised_description_mpfix_form_kingdom_poland	We hold Gdansk, Poznan, Wroclaw and Krakow, the lands of the great Piast kings of old. The time has come to proclaim a true kingdom of the Poles.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_kingdom_poland	We hold Gdansk, Poznan, Wroclaw and Krakow, the lands of the great Piast kings of old. The time has come to proclaim a true kingdom of the Poles.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_polandFIRST	Proclaim the Kingdom!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandFIRST	Become the Kingdom of Poland.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_polandSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_polandTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_polandFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_polandFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_kingdom_armenia	Form the Kingdom of Armenia	true
-dilemmas_localised_description_mpfix_form_kingdom_armenia	We hold Dvin and Van, the heart of the old Armenian kingdom. The time has come to restore the Kingdom of Armenia.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_kingdom_armenia	We hold Dvin and Van, the heart of the old Armenian kingdom. The time has come to restore the Kingdom of Armenia.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaFIRST	Proclaim the Kingdom!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaFIRST	Become the Kingdom of Armenia.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_armeniaFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_armeniaFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_kingdom_spain	Form the Kingdom of Spain	true
-dilemmas_localised_description_mpfix_form_kingdom_spain	From Galicia to Andalusia and from Navarre to Valencia, the lands of Iberia beyond Portugal are ours. The time has come to unite them under one crown as the Kingdom of Spain.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_kingdom_spain	From Galicia to Andalusia and from Navarre to Valencia, the lands of Iberia beyond Portugal are ours. The time has come to unite them under one crown as the Kingdom of Spain.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spainFIRST	Proclaim the Kingdom!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainFIRST	Become the Kingdom of Spain.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spainSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spainTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spainFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_kingdom_italy	Form the Kingdom of Italy	true
-dilemmas_localised_description_mpfix_form_kingdom_italy	From Milan, Turin and Genoa in the north to Naples, Reggio and Syracuse in the south, the cities of Italy answer to us alone. The time has come to unite them as the Kingdom of Italy.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_kingdom_italy	From Milan, Turin and Genoa in the north to Naples, Reggio and Syracuse in the south, the cities of Italy answer to us alone. The time has come to unite them as the Kingdom of Italy.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italyFIRST	Proclaim the Kingdom!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italyFIRST	Become the Kingdom of Italy.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italySECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italySECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italyTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italyTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italyFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italyFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_empire_golden_horde	Form the Golden Horde	true
-dilemmas_localised_description_mpfix_form_empire_golden_horde	From Ryazan and Kursk to Caffa, Derbent and Saqsin, the western steppe answers to the sons of Jochi. The time has come to proclaim the Golden Horde.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_empire_golden_horde	From Ryazan and Kursk to Caffa, Derbent and Saqsin, the western steppe answers to the sons of Jochi. The time has come to proclaim the Golden Horde.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeFIRST	Proclaim the Empire!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeFIRST	Become the Golden Horde.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_golden_hordeFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_golden_hordeFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_empire_ilkhanate	Form the Ilkhanate	true
-dilemmas_localised_description_mpfix_form_empire_ilkhanate	From Tabriz and Ray to Isfahan, Shiraz and Herat, the lands of Persia lie under the banners of the house of Tolui. The time has come to proclaim the Ilkhanate.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_empire_ilkhanate	From Tabriz and Ray to Isfahan, Shiraz and Herat, the lands of Persia lie under the banners of the house of Tolui. The time has come to proclaim the Ilkhanate.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateFIRST	Proclaim the Empire!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateFIRST	Become the Ilkhanate.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_form_empire_persia	Restore the Persian Empire	true
-dilemmas_localised_description_mpfix_form_empire_persia	From Baghdad and Basra to Tabriz, Isfahan, Shiraz and Herat, the lands of the old Persian kings answer to us alone. The time has come to restore the Persian Empire.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+dilemmas_localised_description_mpfix_form_empire_persia	From Baghdad and Basra to Tabriz, Isfahan, Shiraz and Herat, the lands of the old Persian kings answer to us alone. The time has come to restore the Persian Empire.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these regions and winning them back asks again at once.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaFIRST	Proclaim the Empire!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaFIRST	Become the Persian Empire.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these regions and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_restore_byzantine_empire	Restore the Byzantine Empire	true
-dilemmas_localised_description_mpfix_restore_byzantine_empire	Constantinople, the Queen of Cities, is ours once more. The time has come to restore the Empire of the Romans in the East.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold Constantinople.	true
+dilemmas_localised_description_mpfix_restore_byzantine_empire	Constantinople, the Queen of Cities, is ours once more. The time has come to restore the Empire of the Romans in the East.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing Constantinople and taking it back asks again at the start of our next turn.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireFIRST	Restore the Empire!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireFIRST	Become the Byzantine Empire.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireTHIRD	We will be asked again in 15 turns, or sooner if we lose Constantinople and take it back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireFOURTH	We will never be asked again, and cannot take this decision later.	true
 dilemmas_localised_title_mpfix_ask_pope_for_money	Ask the Pope for Money	true
 dilemmas_localised_description_mpfix_ask_pope_for_money	The Holy Father holds us in high favour and would lend us gold from the treasury of the Church: 5,000 at a Papal Favour of 8, 7,500 at 9 and 10,000 at 10, at the cost of 3 Papal Favour.\n\nIf we decline, we will not be asked again until our favour has fallen to 7 or below and risen above 7 once more.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_moneyFIRST	Ask for the money.	true
@@ -54,8 +86,12 @@ cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_mon
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_moneySECOND	Not now.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_moneySECOND	Asked again only after our favour has fallen to 7 or below and risen above 7 again.	true
 dilemmas_localised_title_mpfix_restore_roman_empire	Restore the Roman Empire	true
-dilemmas_localised_description_mpfix_restore_roman_empire	Constantinople is ours, the Latins are gone, and from Italy and Dalmatia to Egypt, Africa and the East the old provinces of the Empire answer to us once more. The time has come to restore the Roman Empire.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these lands.	true
+dilemmas_localised_description_mpfix_restore_roman_empire	Constantinople is ours, the Latins are gone, and from Italy and Dalmatia to Egypt, Africa and the East the old provinces of the Empire answer to us once more. The time has come to restore the Roman Empire.\n\nIf we wait, we can be asked again next turn or in 15 turns, and losing any of these lands and winning them back asks again at the start of our next turn.\n\nIf we choose never, we will not be asked again, and cannot take this decision later.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireFIRST	Restore the Empire!	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireFIRST	Become the Roman Empire.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireSECOND	We will be asked again at the start of our next turn.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireTHIRD	Not for 15 turns.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireTHIRD	We will be asked again in 15 turns, or sooner if we lose any of these lands and win them back.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireFOURTH	Never.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireFOURTH	We will never be asked again, and cannot take this decision later.	true

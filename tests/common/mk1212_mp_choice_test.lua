@@ -239,3 +239,121 @@ test("an offer from an earlier turn does not block a new offer, even before the 
 	eq(m.log[#m.log], { "handled", "mk_fact_hungary", 0, "b" })
 	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "stale entry kept")
 end)
+
+-- MPC-1: snoozable dilemmas. Choices 1-3 (SECOND-FOURTH) mean "ask again next turn / in 15 turns / never".
+local function snooze_machine(opts)
+	local m, env = machine(opts)
+	env.MP_Choice_Register("mpfix_test_decision", function(faction_name, choice)
+		table.insert(m.log, { "decided", faction_name, choice })
+	end, true)
+	return m, env
+end
+
+local function offers_on(m, env, turn, faction_name, dilemma_key)
+	m.set_turn(turn)
+	return offer(env, faction_name or "mk_fact_hungary", dilemma_key or "mpfix_test_decision", {})
+end
+
+test("MPC-1: 'not for 15 turns' refuses offers until 15 turns later, then asks again", function()
+	local m, env = snooze_machine()
+	ok(offers_on(m, env, 3, "mk_fact_hungary"), "first offer refused")
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 2)
+	eq(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_decision"), 18)
+	ok(not offers_on(m, env, 4), "asked on the next turn")
+	ok(not offers_on(m, env, 17), "asked before the 15 turns were up")
+	ok(offers_on(m, env, 18), "not asked once the 15 turns were up")
+	eq(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_decision"), nil)
+end)
+
+test("MPC-1: 'not yet' asks again next turn", function()
+	local m, env = snooze_machine()
+	offers_on(m, env, 1)
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 1)
+	ok(offers_on(m, env, 2), "'not yet' not asked on the next turn")
+end)
+
+test("MPC-1: 'never' refuses every later offer, even after the snooze is cleared, and survives a save", function()
+	local m, env = snooze_machine()
+	offers_on(m, env, 1)
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 3)
+	eq(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_decision"), env.MP_CHOICE_NEVER)
+	env.MP_Choice_Clear_Snooze("mk_fact_hungary", "mpfix_test_decision") -- the requirements were met again
+	ok(not offers_on(m, env, 500), "asked again after 'never'")
+	m.save()
+	local m2, env2 = snooze_machine()
+	m2.saved = m.saved
+	m2.load()
+	ok(not offers_on(m2, env2, 501), "'never' lost on load")
+end)
+
+test("MPC-1: the feature's handler still gets every answer", function()
+	local m, env = snooze_machine()
+	offers_on(m, env, 1)
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 2)
+	eq(m.log[#m.log], { "decided", "mk_fact_hungary", 2 })
+end)
+
+test("MPC-1: a snooze is per faction and per dilemma", function()
+	local m, env = snooze_machine()
+	env.MP_Choice_Register("mpfix_test_other", function() end, true)
+	offers_on(m, env, 1, "mk_fact_hungary")
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 3)
+	ok(offers_on(m, env, 2, "mk_fact_france"), "another faction was snoozed")
+	ok(offers_on(m, env, 2, "mk_fact_hungary", "mpfix_test_other"), "another dilemma was snoozed")
+end)
+
+test("MPC-1: dilemmas registered without snoozing ignore those choices (Ask the Pope for money)", function()
+	local m, env = machine()
+	offers_on(m, env, 1, "mk_fact_hungary", "mpfix_test_annex")
+	choose(m, "mk_fact_hungary", "mpfix_test_annex", 3)
+	eq(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_annex"), nil)
+	ok(offers_on(m, env, 2, "mk_fact_hungary", "mpfix_test_annex"), "a non-snoozable dilemma was snoozed")
+end)
+
+test("MPC-1: clearing a snooze (the requirements were met again) lets the offer through at once", function()
+	local m, env = snooze_machine()
+	offers_on(m, env, 1)
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 2)
+	env.MP_Choice_Clear_Snooze("mk_fact_hungary", "mpfix_test_decision")
+	ok(offers_on(m, env, 2), "still snoozed after clearing")
+end)
+
+test("MPC-1: a snooze survives a save and load; a save from before snoozing loads with none", function()
+	local m, env = snooze_machine()
+	offers_on(m, env, 1)
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 2)
+	m.save()
+	local m2, env2 = snooze_machine()
+	m2.saved = m.saved
+	m2.load()
+	eq(env2.MP_Choice_Snoozed_Until("mk_fact_hungary", "mpfix_test_decision"), 16)
+	ok(not offers_on(m2, env2, 5), "snooze lost on load")
+	local m3, env3 = snooze_machine()
+	m3.saved = { MP_CHOICE_PENDING = "" }
+	m3.load()
+	ok(offers_on(m3, env3, 1), "an old save came back snoozed")
+end)
+
+test("MPC-1: every machine skips and makes the same offers, and saves the same snoozes", function()
+	local function run(local_faction)
+		local m, env = snooze_machine({ local_faction = local_faction })
+		offers_on(m, env, 1, "mk_fact_hungary")
+		offers_on(m, env, 1, "mk_fact_france")
+		choose(m, "mk_fact_france", "mpfix_test_decision", 2)
+		choose(m, "mk_fact_hungary", "mpfix_test_decision", 2)
+		for turn = 2, 40 do
+			if offers_on(m, env, turn, "mk_fact_hungary") then choose(m, "mk_fact_hungary", "mpfix_test_decision", 2) end
+			if offers_on(m, env, turn, "mk_fact_france") then choose(m, "mk_fact_france", "mpfix_test_decision", 3) end
+		end
+		m.save()
+		return m
+	end
+	local a, b = run("mk_fact_hungary"), run("mk_fact_france")
+	eq_log(a.log, b.log)
+	eq(a.saved.MP_CHOICE_SNOOZED, b.saved.MP_CHOICE_SNOOZED)
+	local asked = {}
+	for _, e in ipairs(a.log) do
+		if e[1] == "trigger_dilemma" then asked[e[2]] = (asked[e[2]] or 0) + 1 end
+	end
+	eq(asked, { mk_fact_hungary = 3, mk_fact_france = 2 }) -- turns 1, 16, 31 and 1, 16 (then never)
+end)

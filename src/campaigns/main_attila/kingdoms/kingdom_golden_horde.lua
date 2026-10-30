@@ -13,7 +13,7 @@ GOLDEN_HORDE_REGIONS_OWNED = false;
 
 function Add_Kingdom_Golden_Horde_Listeners()
 	-- MP fixes submod (KGH-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_empire_golden_horde", Golden_Horde_MP_Choice);
+	MP_Choice_Register("mpfix_form_empire_golden_horde", Golden_Horde_MP_Choice, true); -- MPC-1: snoozable
 
 	if GOLDEN_HORDE_FACTION == "NIL" then
 		cm:add_listener(
@@ -103,10 +103,16 @@ function Golden_Horde_Regions_Check(context, turn_start)
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 			if cm:is_multiplayer() == true then
 				-- MP fixes submod (KGH-2): as in SP, the decision is Ulus of Jochi's. It is asked through a synced dilemma
-				-- instead of a panel click; "Not yet" is asked again at its next turn start, and a capture only asks when
+				-- instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and a capture only asks when
 				-- it completes the regions (as KPOL-2).
 				if faction_name == JOCHI_KEY then
 					Enable_Decision("form_empire_golden_horde", faction_name);
+
+					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
+					-- overwrite it; its own turn start has just refreshed it.
+					if turn_start ~= true and had_regions ~= true then
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_golden_horde"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+					end
 
 					if turn_start == true or had_regions ~= true then
 						MP_Choice_Offer(faction_name, "mpfix_form_empire_golden_horde", {});

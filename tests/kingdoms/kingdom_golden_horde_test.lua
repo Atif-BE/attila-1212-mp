@@ -256,3 +256,57 @@ test("MP panel: the human's decision is removed when an AI faction forms the Gol
 	eq(env.GOLDEN_HORDE_FACTION, "mk_fact_ai")
 	eq(decisions(env), {})
 end)
+
+-- MPC-1: the snooze choices (SECOND/THIRD/FOURTH = ask again in 1 turn / in 15 turns / never) are kept by the MP choice library.
+test("MPC-1 MP: 'not for 15 turns' is not asked again until 15 turns later", function()
+	local m = machine()
+	turn_start(m, "mk_fact_goldenhorde")
+	choose(m, "mk_fact_goldenhorde", 2)
+	for turn = 2, 15 do
+		m.set_turn(turn)
+		turn_start(m, "mk_fact_goldenhorde")
+	end
+	eq(#empire_log(m), 1)
+	m.set_turn(16)
+	turn_start(m, "mk_fact_goldenhorde")
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA }, { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
+end)
+
+test("MPC-1 MP: while snoozed, completing the regions again after losing one asks at once", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_goldenhorde")
+	choose(m, "mk_fact_goldenhorde", 2)
+	local has_required_regions = env.Has_Required_Regions
+	env.Has_Required_Regions = function() return false end -- a region was lost
+	m.set_turn(2)
+	turn_start(m, "mk_fact_goldenhorde")
+	env.Has_Required_Regions = has_required_regions -- and taken back
+	local f = faction(m, "mk_fact_goldenhorde")
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA }, { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
+end)
+
+test("MPC-1 MP: after 'never', completing the regions again after losing one is never asked again", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_goldenhorde")
+	choose(m, "mk_fact_goldenhorde", 3)
+	local has_required_regions = env.Has_Required_Regions
+	env.Has_Required_Regions = function() return false end -- a region was lost
+	m.set_turn(2)
+	turn_start(m, "mk_fact_goldenhorde")
+	env.Has_Required_Regions = has_required_regions -- and taken back
+	local f = faction(m, "mk_fact_goldenhorde")
+	m.fire("SettlementOccupied", { faction = function() return f end })
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
+end)
+
+test("MPC-1 MP: another faction's capture between turns does not end a 15-turn snooze", function()
+	local m = machine()
+	turn_start(m, "mk_fact_goldenhorde")
+	choose(m, "mk_fact_goldenhorde", 2)
+	local other = faction(m, "mk_fact_ai")
+	m.fire("SettlementOccupied", { faction = function() return other end })
+	m.set_turn(2)
+	turn_start(m, "mk_fact_goldenhorde")
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
+end)

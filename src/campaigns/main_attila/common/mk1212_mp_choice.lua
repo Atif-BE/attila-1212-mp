@@ -25,10 +25,19 @@
 -- most one pending offer per dilemma: a second offer returns false and keeps the first offer's data.
 -- An offer still unanswered at that faction's next turn start has expired (a human must answer
 -- before ending the turn) and is dropped, so it can be offered again.
+--
+-- Snoozing (MPC-1): a dilemma registered with snoozable = true has four choices: FIRST is the feature's
+-- own, SECOND/THIRD ask again in 1/15 turns, FOURTH never asks again. The library keeps that snooze (saved)
+-- and refuses offers until then; MP_Choice_Clear_Snooze lifts a timed snooze early (e.g. the requirements
+-- were met again), never a "never". The handler still gets every answer.
 
 MP_CHOICE_PENDING = {}; -- array of {faction, dilemma, turn, data = {k = v}}, in offer order (saved)
+MP_CHOICE_SNOOZED = {}; -- array of {faction, dilemma, turn}: not offered before turn, or ever if MP_CHOICE_NEVER (saved)
+MP_CHOICE_NEVER = -1;
+MP_CHOICE_SNOOZE_TURNS = {[1] = 1, [2] = 15, [3] = MP_CHOICE_NEVER}; -- choice index -> turns until asked again
 
 local mp_choice_handlers = {};
+local mp_choice_snoozable = {};
 local MP_CHOICE_RESERVED = "[;|,=]";
 
 local function mp_choice_valid_key(value)
@@ -47,12 +56,39 @@ local function mp_choice_expire(faction_name)
 	end
 end
 
-function MP_Choice_Register(dilemma_key, handler)
+function MP_Choice_Register(dilemma_key, handler, snoozable)
 	if not mp_choice_valid_key(dilemma_key) or string.sub(dilemma_key, 1, 6) ~= "mpfix_" then
 		error("MP_Choice_Register: dilemma keys must be mpfix_ keys (" .. tostring(dilemma_key) .. ")", 2);
 	end
 
 	mp_choice_handlers[dilemma_key] = handler;
+	mp_choice_snoozable[dilemma_key] = snoozable == true;
+end
+
+local function mp_choice_snooze_index(faction_name, dilemma_key)
+	for i = 1, #MP_CHOICE_SNOOZED do
+		if MP_CHOICE_SNOOZED[i].faction == faction_name and MP_CHOICE_SNOOZED[i].dilemma == dilemma_key then
+			return i;
+		end
+	end
+end
+
+-- The turn before which this dilemma is not offered to this faction, MP_CHOICE_NEVER, or nil.
+function MP_Choice_Snoozed_Until(faction_name, dilemma_key)
+	local i = mp_choice_snooze_index(faction_name, dilemma_key);
+
+	if i and (MP_CHOICE_SNOOZED[i].turn == MP_CHOICE_NEVER or MP_CHOICE_SNOOZED[i].turn > cm:model():turn_number()) then
+		return MP_CHOICE_SNOOZED[i].turn;
+	end
+end
+
+-- Lifts a timed snooze; "never" stays.
+function MP_Choice_Clear_Snooze(faction_name, dilemma_key)
+	local i = mp_choice_snooze_index(faction_name, dilemma_key);
+
+	if i and MP_CHOICE_SNOOZED[i].turn ~= MP_CHOICE_NEVER then
+		table.remove(MP_CHOICE_SNOOZED, i);
+	end
 end
 
 function MP_Choice_Is_Pending(faction_name, dilemma_key)
@@ -65,7 +101,7 @@ function MP_Choice_Is_Pending(faction_name, dilemma_key)
 	return false;
 end
 
--- Returns false (and shows nothing) if this faction already has this dilemma pending.
+-- Returns false (and shows nothing) if this faction already has this dilemma pending, or it is snoozed.
 function MP_Choice_Offer(faction_name, dilemma_key, data)
 	local copy = {};
 
@@ -93,9 +129,11 @@ function MP_Choice_Offer(faction_name, dilemma_key, data)
 
 	mp_choice_expire(faction_name);
 
-	if MP_Choice_Is_Pending(faction_name, dilemma_key) then
+	if MP_Choice_Is_Pending(faction_name, dilemma_key) or MP_Choice_Snoozed_Until(faction_name, dilemma_key) then
 		return false;
 	end
+
+	MP_Choice_Clear_Snooze(faction_name, dilemma_key);
 
 	table.insert(MP_CHOICE_PENDING, {faction = faction_name, dilemma = dilemma_key, turn = cm:model():turn_number(), data = copy});
 	cm:trigger_dilemma(faction_name, dilemma_key);
@@ -135,6 +173,19 @@ function DilemmaChoiceMadeEvent_MP_Choice(context)
 			-- Removed before the handler runs, so a failing handler cannot leave it pending forever.
 			table.remove(MP_CHOICE_PENDING, i);
 
+			local snooze_turns = MP_CHOICE_SNOOZE_TURNS[context:choice()];
+
+			if mp_choice_snoozable[dilemma_key] and snooze_turns then
+				local until_turn = MP_CHOICE_NEVER;
+
+				if snooze_turns ~= MP_CHOICE_NEVER then
+					until_turn = cm:model():turn_number() + snooze_turns;
+				end
+
+				MP_Choice_Clear_Snooze(faction_name, dilemma_key);
+				table.insert(MP_CHOICE_SNOOZED, {faction = faction_name, dilemma = dilemma_key, turn = until_turn});
+			end
+
 			if mp_choice_handlers[dilemma_key] then
 				mp_choice_handlers[dilemma_key](faction_name, context:choice(), pending.data);
 			else
@@ -154,6 +205,7 @@ end
 ---------------- Saving/Loading ----------------
 ------------------------------------------------
 -- Format: faction|dilemma|turn|k=v,k=v;   (data keys sorted, so every machine writes the same string)
+-- Snoozes (MPC-1): faction|dilemma|turn;   in the order they were made, turn -1 = never. Older saves have none.
 
 cm:register_saving_game_callback(
 	function(context)
@@ -178,6 +230,15 @@ cm:register_saving_game_callback(
 		end
 
 		cm:save_value("MP_CHOICE_PENDING", savestring, context);
+
+		local snoozestring = "";
+
+		for i = 1, #MP_CHOICE_SNOOZED do
+			local snooze = MP_CHOICE_SNOOZED[i];
+			snoozestring = snoozestring..snooze.faction.."|"..snooze.dilemma.."|"..snooze.turn..";";
+		end
+
+		cm:save_value("MP_CHOICE_SNOOZED", snoozestring, context);
 	end
 );
 
@@ -196,6 +257,16 @@ cm:register_loading_game_callback(
 				end
 
 				table.insert(MP_CHOICE_PENDING, {faction = faction_name, dilemma = dilemma_key, turn = tonumber(turn_string), data = data});
+			end
+		end
+
+		MP_CHOICE_SNOOZED = {};
+
+		for entry in string.gmatch(cm:load_value("MP_CHOICE_SNOOZED", "", context), "[^;]+") do
+			local faction_name, dilemma_key, turn_string = string.match(entry, "^([^|]*)|([^|]*)|([^|]*)$");
+
+			if faction_name and tonumber(turn_string) then
+				table.insert(MP_CHOICE_SNOOZED, {faction = faction_name, dilemma = dilemma_key, turn = tonumber(turn_string)});
 			end
 		end
 	end

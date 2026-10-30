@@ -11,6 +11,21 @@ DECISION_PANEL_OPEN = false;
 -- MP fixes submod (DEC-UI-1): a click only runs on the clicking machine, so in MP the panel is view only and a
 -- decision is taken through that faction's synced turn-start dilemma (MP_Choice_Offer).
 local MP_DECISION_TOOLTIP = "You will be asked at the start of your turn.";
+-- MPC-1: UI only, from the local faction's saved snooze (the same on every machine).
+local MP_DECISION_SNOOZED_TOOLTIP = "You will be asked again at the start of turn ";
+local MP_DECISION_NEVER_TOOLTIP = "You chose never to be asked about this decision.";
+
+local function MP_Decision_Tooltip(decision)
+	local snoozed_until = MP_Choice_Snoozed_Until and MP_Choice_Snoozed_Until(cm:get_local_faction(), "mpfix_"..decision);
+
+	if snoozed_until and snoozed_until == MP_CHOICE_NEVER then
+		return MP_DECISION_NEVER_TOOLTIP;
+	elseif snoozed_until then
+		return MP_DECISION_SNOOZED_TOOLTIP..tostring(snoozed_until)..".";
+	end
+
+	return MP_DECISION_TOOLTIP;
+end
 -- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). They are
 -- shown with their conditions, and the accept button says they happen on their own.
 local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true};
@@ -208,7 +223,7 @@ function OnComponentMouseOn_Decisions_UI(context)
 			if cm:is_multiplayer() == true and MP_AUTOMATIC_DECISIONS[decision] then
 				btnDecision:SetTooltipText(MP_AUTOMATIC_DECISION_TOOLTIP);
 			elseif cm:is_multiplayer() == true then
-				btnDecision:SetTooltipText(MP_DECISION_TOOLTIP);
+				btnDecision:SetTooltipText(MP_Decision_Tooltip(decision));
 			else
 				btnDecision:SetTooltipText(UI_LOCALISATION["decision_enact_decision"]);
 			end

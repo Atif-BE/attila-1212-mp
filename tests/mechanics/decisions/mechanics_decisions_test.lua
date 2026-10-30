@@ -123,6 +123,25 @@ test("DEC-UI-1 MP: the accept button's tooltip says the player will be asked at 
 	end
 end)
 
+-- MPC-1: the tooltip reads the local faction's saved snooze (UI only; the same saved state on every machine).
+test("MPC-1 MP: the accept button's tooltip shows a snooze's turn, or that the player chose never", function()
+	local function tooltip(turn)
+		local m, env, ui = machine()
+		env.MP_CHOICE_NEVER = -1
+		env.MP_Choice_Snoozed_Until = function(faction_name, dilemma_key)
+			if faction_name == "mk_fact_hungary" and dilemma_key == "mpfix_form_kingdom_poland" then return turn end
+		end
+		env.Add_Decisions_Listeners()
+		env.DECISION_PANEL_OPEN = true
+		m.fire("ComponentMouseOn", { string = "form_kingdom_poland_Decision_Button", component = "c" })
+		eq(m.log, {})
+		return ui.tooltip
+	end
+	ok(tooltip(20):find("turn 20", 1, true), tooltip(20))
+	ok(tooltip(-1):find("never", 1, true), tooltip(-1))
+	ok(tooltip(nil):find("start of your turn", 1, true), tooltip(nil))
+end)
+
 -- DEC-UI-4: decisions that MP keeps automatic (rank-ups, the Roman Empire) are shown with their conditions, and the
 -- accept button says they happen on their own.
 test("DEC-UI-4 MP: the automatic decisions' accept button says they happen automatically", function()
