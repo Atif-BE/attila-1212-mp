@@ -35,3 +35,15 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkh
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateFIRST	Become the Ilkhanate.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_ilkhanateSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_ilkhanateSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_form_empire_persia	Restore the Persian Empire	true
+dilemmas_localised_description_mpfix_form_empire_persia	From Baghdad and Basra to Tabriz, Isfahan, Shiraz and Herat, the lands of the old Persian kings answer to us alone. The time has come to restore the Persian Empire.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaFIRST	Proclaim the Empire!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaFIRST	Become the Persian Empire.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_empire_persiaSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_empire_persiaSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_restore_byzantine_empire	Restore the Byzantine Empire	true
+dilemmas_localised_description_mpfix_restore_byzantine_empire	Constantinople, the Queen of Cities, is ours once more. The time has come to restore the Empire of the Romans in the East.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold Constantinople.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireFIRST	Restore the Empire!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireFIRST	Become the Byzantine Empire.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireSECOND	We will be asked again at the start of our next turn.	true

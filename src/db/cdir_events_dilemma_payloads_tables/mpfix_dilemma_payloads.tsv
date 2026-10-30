@@ -13,3 +13,7 @@ FIRST	mpfix_form_empire_golden_horde	7712108	att_payload_resolution_dummy	DURATI
 SECOND	mpfix_form_empire_golden_horde	7712109	att_payload_resolution_dummy	DURATION[1];GLOBAL
 FIRST	mpfix_form_empire_ilkhanate	7712110	att_payload_resolution_dummy	DURATION[1];GLOBAL
 SECOND	mpfix_form_empire_ilkhanate	7712111	att_payload_resolution_dummy	DURATION[1];GLOBAL
+FIRST	mpfix_form_empire_persia	7712112	att_payload_resolution_dummy	DURATION[1];GLOBAL
+SECOND	mpfix_form_empire_persia	7712113	att_payload_resolution_dummy	DURATION[1];GLOBAL
+FIRST	mpfix_restore_byzantine_empire	7712114	att_payload_resolution_dummy	DURATION[1];GLOBAL
+SECOND	mpfix_restore_byzantine_empire	7712115	att_payload_resolution_dummy	DURATION[1];GLOBAL

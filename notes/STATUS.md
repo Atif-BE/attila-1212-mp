@@ -71,6 +71,8 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | KITA-1 / KITA-2 | kingdoms/kingdom_italy.lua | Italy as Spain (KSPA-2), for any human of the nine Italian factions: asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only to each of them. AI and SP unchanged. | HIGH (mechanism verified with Poland; Italy's own rows unseen) | not yet |
 | KGH-1 / KGH-2 | kingdoms/kingdom_golden_horde.lua | The Golden Horde as Armenia (KARM-2): a human Ulus of Jochi is asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
 | KILK-1 / KILK-2 | kingdoms/kingdom_ilkhanate.lua | The Ilkhanate as Armenia (KARM-2): a human Ulus of Tolui is asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
+| KBYZ-1 / KBYZ-2 | kingdoms/kingdom_byzantium.lua | Restoring the Byzantine Empire: a human Epirus, Nicaea or Trebizond holding Constantinople is asked through a synced dilemma at its turn start instead of the empire restoring itself; the panel shows the decision view-only. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
+| KPER-1 / KPER-2 | kingdoms/kingdom_persia.lua | Persia as Spain (KSPA-2), for a human Ghurid, Hazaraspid, Ildegizid or Salghurid faction: asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only to each of them. AI and SP unchanged. | HIGH (mechanism verified with Poland; own rows unseen) | not yet |
 | DEC-1 / DEC-UI-1..3 | mechanics/decisions, mechanics/main.lua | Decisions panel on in MP, view only: each player sees their own faction's decisions (per-faction lists), Accept runs nothing and says "You will be asked at the start of your turn." SP unchanged. | MEDIUM (UI never run in MP before) | MP 2026-10-29/30 (2 PCs): panel opens with tooltip; clicking Accept changed nothing (logs identical); Austria (no decisions) saw an empty panel |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | MP 2026-10-29: both headers `slots_patch false`; panel button not checked |
 
@@ -119,7 +121,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
 | Mongol historical army | Off (flag) | HIGH | Real-time callback retries |
 | Lucky Nations / Ironman / Challenges | Off in MP (fixed) | — | LUCK-1, IRON-1..3, CHAL-1 fixed |
-| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland, Armenia, Spain, Italy, the Golden Horde and the Ilkhanate: human asked by synced dilemma in MP (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2); Persia and Byzantium next. |
+| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland, Armenia, Spain, Italy, the Golden Horde, the Ilkhanate, Persia and Byzantium: human asked by synced dilemma in MP (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2, KPER-2, KBYZ-2); all formations done. |
 | Byzantium (greek fire, reconquest) | Partial | HIGH | Greek fire `math.random` is hidden only by a nil bug. `BYZ_ANATOLA` typo. |
 | Story (England, France, Reconquista, ...) | Active | MEDIUM | Nil errors, unsaved trackers, missions overridden when two humans play |
 | Nicknames | Active | MEDIUM | `cm:random_number` inside `pairs()`, on display-only state |
@@ -133,7 +135,7 @@ These come up again and again. Each needs one shared solution before any script 
 | HRE (8 files) | SP-only | HIGH | UI votes and reforms, local elector, timers |
 | Population (3 files) | SP-only | HIGH | UI-side manpower changes, recruitment mirror, mid-campaign enable crash |
 | Annex / Buffer / Region Trading | SP-only | HIGH | Blocker 1 |
-| Decisions | MP: panel view only (DEC-UI-3); Poland, Armenia, Spain, Italy, Golden Horde and Ilkhanate decisions done (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2), the others still SP-only | HIGH | Blocker 1, phase 3 |
+| Decisions | MP: panel view only (DEC-UI-3); Poland, Armenia, Spain, Italy, Golden Horde, Ilkhanate, Persia and Byzantium decisions done (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2, KPER-2, KBYZ-2); still SP-only: restore the Roman Empire, found a kingdom / an empire, ask the Pope for money | HIGH | Blocker 1, phase 3 |
 | `lua_scripts` (dev, util, ancillaries, frontend) | Library / frontend | MEDIUM | Local file and registry reads. Frontend `svr` flags carry into the campaign. |
 
 ## Bugs that are the same on every machine (not desyncs, but noted)

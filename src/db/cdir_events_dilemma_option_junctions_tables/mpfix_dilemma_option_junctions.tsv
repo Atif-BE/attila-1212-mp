@@ -19,3 +19,9 @@ mpfix_form_empire_golden_horde	7712014	GEN_TARGET_NONE	\N
 mpfix_form_empire_ilkhanate	7712015	CND_CAMPAIGN	main_attila
 mpfix_form_empire_ilkhanate	7712016	VAR_CHANCE	100
 mpfix_form_empire_ilkhanate	7712017	GEN_TARGET_NONE	\N
+mpfix_form_empire_persia	7712018	CND_CAMPAIGN	main_attila
+mpfix_form_empire_persia	7712019	VAR_CHANCE	100
+mpfix_form_empire_persia	7712020	GEN_TARGET_NONE	\N
+mpfix_restore_byzantine_empire	7712021	CND_CAMPAIGN	main_attila
+mpfix_restore_byzantine_empire	7712022	VAR_CHANCE	100
+mpfix_restore_byzantine_empire	7712023	GEN_TARGET_NONE	\N

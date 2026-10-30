@@ -7,3 +7,5 @@ false	mpfix_form_kingdom_spain	Proclaim the Kingdom of Spain?	Form the Kingdom o
 false	mpfix_form_kingdom_italy	Proclaim the Kingdom of Italy?	Form the Kingdom of Italy	rom_event_document.png	mk_eur_faction_generic	true	Ybor
 false	mpfix_form_empire_golden_horde	Proclaim the Golden Horde?	Form the Golden Horde	rom_event_document.png	mk_eur_faction_generic	true	Ybor
 false	mpfix_form_empire_ilkhanate	Proclaim the Ilkhanate?	Form the Ilkhanate	rom_event_document.png	mk_eur_faction_generic	true	Ybor
+false	mpfix_form_empire_persia	Proclaim the Persian Empire?	Restore the Persian Empire	rom_event_document.png	mk_eur_faction_generic	true	Ybor
+false	mpfix_restore_byzantine_empire	Restore the Byzantine Empire?	Restore the Byzantine Empire	rom_event_document.png	mk_eur_faction_generic	true	Ybor
