@@ -1,6 +1,6 @@
 # kingdoms/kingdom_spain.lua
 **MP status (2026-10-30):** a human Aragon, Castile or Navarre is asked through a synced dilemma (KSPA-2, as Poland's KPOL-2); the panel shows the decision view-only. Before: PARTIAL — formation listeners (FactionTurnStart / SettlementOccupied) run in MP via `Kingdom_Initializer` (`original/campaigns/main_attila/kingdoms/main.lua:21-31`, called from `mk1212_start.lua:66`); the decision UI/registration is SP-only (`if cm:is_multiplayer() == false` at `kingdom_spain.lua:36`).
-**Purpose:** Forms the Kingdom of Spain (Aragon/Castile/Navarre) when the required regions are held; in MP (or for AI) it is formed automatically, in SP a human gets a decision.
+**Purpose:** Forms the Kingdom of Spain (Aragon/Castile/Navarre) when the required regions are held; AI factions form it automatically; a human gets a decision in SP and a synced dilemma in MP (since 2026-10-30; before, MP formed it automatically for humans too).
 
 ## Findings
 ### KSPA-1 HIGH — SP-only decision path keys off the local faction

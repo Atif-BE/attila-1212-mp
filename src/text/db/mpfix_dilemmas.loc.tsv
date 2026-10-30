@@ -17,3 +17,9 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spa
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainFIRST	Become the Kingdom of Spain.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_spainSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_spainSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_form_kingdom_italy	Form the Kingdom of Italy	true
+dilemmas_localised_description_mpfix_form_kingdom_italy	From Milan, Turin and Genoa in the north to Naples, Reggio and Syracuse in the south, the cities of Italy answer to us alone. The time has come to unite them as the Kingdom of Italy.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these regions.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italyFIRST	Proclaim the Kingdom!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italyFIRST	Become the Kingdom of Italy.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_form_kingdom_italySECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_form_kingdom_italySECOND	We will be asked again at the start of our next turn.	true
