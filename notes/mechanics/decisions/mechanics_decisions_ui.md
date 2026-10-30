@@ -33,10 +33,10 @@
 - Plan: also call `Add_Decisions_Listeners()` in the MP branch once DEC-1, DEC-UI-1 and DEC-UI-2 are fixed. Its listeners only touch UI in MP. MP saves already contain the (empty) decision lists.
 
 ### DEC-UI-4 — automatic decisions say so in MP
-- **Decided (user, 2026-10-30):** in MP the rank-ups and the Roman Empire stay automatic, as their effect is only a rename (plus the rank number, a message and, for Rome, the "the Glorious" nickname); no bonuses or effect bundles. They are shown in the Decisions panel with 1212's own conditions, and the accept button says they happen automatically.
+- **Decided (user, 2026-10-30):** in MP the rank-ups stay automatic, as their effect is only a rename (plus the rank number and a message); no bonuses or effect bundles. They are shown in the Decisions panel with 1212's own conditions, and the accept button says they happen automatically. (The Roman Empire was first kept automatic too; it became a synced choice, BYZR-4.)
 - **Status:** DONE (2026-10-30) | Confidence: HIGH (UI text only)
-- **Fix:** `src/.../mechanics/decisions/mechanics_decisions_ui.lua`: `MP_AUTOMATIC_DECISIONS` (`found_a_kingdom`, `found_an_empire`, `restore_roman_empire`) get the accept-button tooltip "This happens automatically once the conditions are met." in MP; the others keep "You will be asked at the start of your turn."; SP keeps 1212's "enact" text.
-- **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`, "DEC-UI-4" tests (MP wording for all three, SP unchanged).
+- **Fix:** `src/.../mechanics/decisions/mechanics_decisions_ui.lua`: `MP_AUTOMATIC_DECISIONS` (`found_a_kingdom`, `found_an_empire`; `restore_roman_empire` was in it until it became a synced choice, BYZR-4) get the accept-button tooltip "This happens automatically once the conditions are met." in MP; the others keep "You will be asked at the start of your turn."; SP keeps 1212's "enact" text.
+- **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`, "DEC-UI-4" tests (MP wording for both rank-ups, "asked at turn start" for Poland and the Roman Empire, SP unchanged).
 - **In-game:** not yet tested.
 
 ## Safe local-only uses

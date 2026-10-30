@@ -19,3 +19,5 @@ FIRST	mpfix_restore_byzantine_empire
 SECOND	mpfix_restore_byzantine_empire
 FIRST	mpfix_ask_pope_for_money
 SECOND	mpfix_ask_pope_for_money
+FIRST	mpfix_restore_roman_empire
+SECOND	mpfix_restore_roman_empire

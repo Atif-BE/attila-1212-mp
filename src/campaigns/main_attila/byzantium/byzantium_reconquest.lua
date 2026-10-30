@@ -21,6 +21,9 @@ LATIN_EMPIRE_DEAD = false;
 ROMAN_EMPIRE_RESTORED = false;
 
 function Add_Byzantium_Reconquest_Listeners()
+	-- MP fixes submod (BYZR-4): registered even once restored, so a saved offer's answer is still handled.
+	MP_Choice_Register("mpfix_restore_roman_empire", Roman_Empire_MP_Choice);
+
 	if ROMAN_EMPIRE_RESTORED == false then
 		cm:add_listener(
 			"FactionTurnStart_Byzantium_Regions_Check",
@@ -39,7 +42,7 @@ function Add_Byzantium_Reconquest_Listeners()
 	end
 
 	-- MP fixes submod (DEC-UI-4, BYZR-3): registered in MP too, so the view-only panel shows the conditions (tooltip is UI
-	-- only). In MP the restoration stays automatic (user, 2026-10-30); the panel says so.
+	-- only). In MP a human is asked through a synced dilemma (BYZR-4).
 	Register_Decision(
 		"restore_roman_empire", 
 		function() 
@@ -137,7 +140,7 @@ end
 
 function FactionTurnStart_Byzantium_Regions_Check(context)
 	if context:faction():name() == BYZANTINE_EMPIRE_FACTION then
-		Byzantium_Regions_Check(context:faction():name());
+		Byzantium_Regions_Check(context:faction():name(), true);
 	end
 end
 
@@ -147,7 +150,7 @@ function CharacterEntersGarrison_Byzantium_Regions_Check(context)
 	end
 end
 
-function Byzantium_Regions_Check(faction_name)
+function Byzantium_Regions_Check(faction_name, turn_start)
 	local latins = cm:model():world():faction_by_key(LATIN_EMPIRE_KEY);
 
 	if latins:is_null_interface() == false then
@@ -260,11 +263,46 @@ function Byzantium_Regions_Check(faction_name)
 	end;
 
 	if ROMAN_EMPIRE_RESTORED == false and LATIN_EMPIRE_DEAD == true and has_constantinople == true and has_regions_africa == true and has_regions_anatolia == true and has_regions_dalmatia == true and has_regions_egypt == true and has_regions_italy == true and has_regions_greece == true and has_regions_oriens == true then
-		if cm:is_multiplayer() == true or cm:model():world():faction_by_key(faction_name):is_human() == false then
+		if cm:model():world():faction_by_key(faction_name):is_human() == false then
 			Roman_Empire_Restored(faction_name);
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
-			Enable_Decision("restore_roman_empire");
+			if cm:is_multiplayer() == true then
+				-- MP fixes submod (BYZR-4): a choice, as the Byzantine restoration (user, 2026-10-30). Asked through a synced
+				-- dilemma at the Byzantine Empire's turn start; meeting the conditions mid-turn only enables the panel entry,
+				-- and "Not yet" is asked again at the next turn start.
+				Enable_Decision("restore_roman_empire", faction_name);
+
+				if turn_start == true then
+					MP_Choice_Offer(faction_name, "mpfix_restore_roman_empire", {});
+				end
+			else
+				Enable_Decision("restore_roman_empire");
+			end
 		end
+	end
+end
+
+-- MP fixes submod (BYZR-4): the conditions Byzantium_Regions_Check tests, re-checked when the answer arrives.
+function Roman_Empire_Conditions_Met(faction_name)
+	local latins = cm:model():world():faction_by_key(LATIN_EMPIRE_KEY);
+	local latins_dead = LATIN_EMPIRE_DEAD;
+
+	if latins:is_null_interface() == false then
+		latins_dead = latins:has_home_region() ~= true and latins:has_faction_leader() ~= true and latins:military_force_list():num_items() == 0;
+	end
+
+	return latins_dead == true
+		and cm:model():world():region_manager():region_by_key("att_reg_thracia_constantinopolis"):owning_faction():name() == faction_name
+		and Has_Required_Regions(faction_name, BYZ_REGIONS_AFRICA) and Has_Required_Regions(faction_name, BYZ_REGIONS_ANATOLIA)
+		and Has_Required_Regions(faction_name, BYZ_REGIONS_DALMATIA) and Has_Required_Regions(faction_name, BYZ_REGIONS_EGYPT)
+		and Has_Required_Regions(faction_name, BYZ_REGIONS_ITALY) and Has_Required_Regions(faction_name, BYZ_REGIONS_GREECE)
+		and Has_Required_Regions(faction_name, BYZ_REGIONS_ORIENS);
+end
+
+-- MP fixes submod (BYZR-4): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = restore the Roman Empire.
+function Roman_Empire_MP_Choice(faction_name, choice, data)
+	if choice == 0 and ROMAN_EMPIRE_RESTORED == false and faction_name == BYZANTINE_EMPIRE_FACTION and Roman_Empire_Conditions_Met(faction_name) then
+		Roman_Empire_Restored(faction_name);
 	end
 end
 

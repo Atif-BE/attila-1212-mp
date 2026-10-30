@@ -10,3 +10,4 @@ false	mpfix_form_empire_ilkhanate	Proclaim the Ilkhanate?	Form the Ilkhanate	rom
 false	mpfix_form_empire_persia	Proclaim the Persian Empire?	Restore the Persian Empire	rom_event_document.png	mk_eur_faction_generic	true	Ybor
 false	mpfix_restore_byzantine_empire	Restore the Byzantine Empire?	Restore the Byzantine Empire	rom_event_document.png	mk_eur_faction_generic	true	Ybor
 false	mpfix_ask_pope_for_money	Ask the Holy Father for gold?	Ask the Pope for Money	rom_event_document.png	mk_eur_faction_generic	true	Ybor
+false	mpfix_restore_roman_empire	Restore the Roman Empire?	Restore the Roman Empire	rom_event_document.png	mk_eur_faction_generic	true	Ybor

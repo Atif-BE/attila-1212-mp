@@ -114,17 +114,19 @@ test("DEC-UI-1 MP: clicking a decision's accept button runs no callback (the cho
 end)
 
 test("DEC-UI-1 MP: the accept button's tooltip says the player will be asked at turn start", function()
-	local m, env, ui = machine()
-	env.Add_Decisions_Listeners()
-	env.DECISION_PANEL_OPEN = true
-	m.fire("ComponentMouseOn", { string = "form_kingdom_poland_Decision_Button", component = "c" })
-	ok(ui.tooltip and ui.tooltip:find("start of your turn"), "tooltip: " .. tostring(ui.tooltip))
+	for _, key in ipairs({ "form_kingdom_poland", "restore_roman_empire" }) do
+		local m, env, ui = machine()
+		env.Add_Decisions_Listeners()
+		env.DECISION_PANEL_OPEN = true
+		m.fire("ComponentMouseOn", { string = key .. "_Decision_Button", component = "c" })
+		ok(ui.tooltip and ui.tooltip:find("start of your turn"), key .. " tooltip: " .. tostring(ui.tooltip))
+	end
 end)
 
 -- DEC-UI-4: decisions that MP keeps automatic (rank-ups, the Roman Empire) are shown with their conditions, and the
 -- accept button says they happen on their own.
 test("DEC-UI-4 MP: the automatic decisions' accept button says they happen automatically", function()
-	for _, key in ipairs({ "found_a_kingdom", "found_an_empire", "restore_roman_empire" }) do
+	for _, key in ipairs({ "found_a_kingdom", "found_an_empire" }) do
 		local m, env, ui = machine()
 		env.Add_Decisions_Listeners()
 		env.DECISION_PANEL_OPEN = true

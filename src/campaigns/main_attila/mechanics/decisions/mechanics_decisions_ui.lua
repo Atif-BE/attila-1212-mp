@@ -13,7 +13,7 @@ DECISION_PANEL_OPEN = false;
 local MP_DECISION_TOOLTIP = "You will be asked at the start of your turn.";
 -- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). They are
 -- shown with their conditions, and the accept button says they happen on their own.
-local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true, ["restore_roman_empire"] = true};
+local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true};
 local MP_AUTOMATIC_DECISION_TOOLTIP = "This happens automatically once the conditions are met.";
 
 -- MP fixes submod (DEC-UI-2): UI only. In MP the panel shows the local faction's registered decisions (an

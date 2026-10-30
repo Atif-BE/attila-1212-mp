@@ -53,3 +53,9 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_mon
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_moneyFIRST	Receive gold, at the cost of 3 Papal Favour.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_moneySECOND	Not now.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_moneySECOND	Asked again only after our favour has fallen to 7 or below and risen above 7 again.	true
+dilemmas_localised_title_mpfix_restore_roman_empire	Restore the Roman Empire	true
+dilemmas_localised_description_mpfix_restore_roman_empire	Constantinople is ours, the Latins are gone, and from Italy and Dalmatia to Egypt, Africa and the East the old provinces of the Empire answer to us once more. The time has come to restore the Roman Empire.\n\nIf we wait, we will be asked again at the start of our next turn, as long as we still hold these lands.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireFIRST	Restore the Empire!	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireFIRST	Become the Roman Empire.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_roman_empireSECOND	Not yet.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_roman_empireSECOND	We will be asked again at the start of our next turn.	true

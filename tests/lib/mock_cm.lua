@@ -164,6 +164,8 @@ function Mock.new(opts)
 			end,
 			is_horde = function() return f.horde == true end,
 			home_region = function() return own_regions[1] or null_interface end,
+			has_home_region = function() return own_regions[1] ~= nil end,
+			has_faction_leader = function() return f.leader_cqi ~= nil end,
 			-- factions[i].leader_cqi gives the faction a leader (null interface otherwise).
 			faction_leader = function()
 				if not f.leader_cqi then return null_interface end
