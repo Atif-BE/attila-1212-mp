@@ -7,3 +7,6 @@ mpfix_form_kingdom_poland	7712002	GEN_TARGET_NONE	\N
 mpfix_form_kingdom_armenia	7712003	CND_CAMPAIGN	main_attila
 mpfix_form_kingdom_armenia	7712004	VAR_CHANCE	100
 mpfix_form_kingdom_armenia	7712005	GEN_TARGET_NONE	\N
+mpfix_form_kingdom_spain	7712006	CND_CAMPAIGN	main_attila
+mpfix_form_kingdom_spain	7712007	VAR_CHANCE	100
+mpfix_form_kingdom_spain	7712008	GEN_TARGET_NONE	\N

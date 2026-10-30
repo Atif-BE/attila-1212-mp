@@ -5,3 +5,5 @@ FIRST	mpfix_form_kingdom_poland	7712100	att_payload_resolution_dummy	DURATION[1]
 SECOND	mpfix_form_kingdom_poland	7712101	att_payload_resolution_dummy	DURATION[1];GLOBAL
 FIRST	mpfix_form_kingdom_armenia	7712102	att_payload_resolution_dummy	DURATION[1];GLOBAL
 SECOND	mpfix_form_kingdom_armenia	7712103	att_payload_resolution_dummy	DURATION[1];GLOBAL
+FIRST	mpfix_form_kingdom_spain	7712104	att_payload_resolution_dummy	DURATION[1];GLOBAL
+SECOND	mpfix_form_kingdom_spain	7712105	att_payload_resolution_dummy	DURATION[1];GLOBAL

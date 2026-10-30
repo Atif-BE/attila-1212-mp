@@ -67,6 +67,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | COM-2 / POPE-2 / MONG-4 / TIM-3 | common, pope, mongols, timurids | In MP, the old-age check and the Mongol/Timurid precursor incidents run once per round (Pope succession did too, until POPE-6 turned it off in MP) (`MP_Once_Per_Round`), not once per human | HIGH | not yet |
 | KPOL-2 | kingdoms/kingdom_poland.lua | First MP decision (blocker 1, phase 3): a human Lesser Poland is asked through a synced dilemma ("Proclaim the Kingdom!" / "Not yet.", asked again each turn) instead of auto-forming. AI and SP unchanged. | HIGH (raised 2026-10-30: Q6 answered, the dilemma rows worked in game) | MP 2026-10-30 (2 PCs): dilemma on turn 6, "Proclaim" (choice 0) renamed Lesser Poland on both PCs, identical logs |
 | KARM-1 / KARM-2 | kingdoms/kingdom_armenia.lua | Armenia as Poland (KPOL-2): a human Cilicia is asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only. AI and SP unchanged. | HIGH (mechanism verified with Poland; Armenia's own rows unseen) | not yet |
+| KSPA-1 / KSPA-2 | kingdoms/kingdom_spain.lua | Spain as Poland (KPOL-2), for a human Aragon, Castile or Navarre: asked through a synced dilemma instead of auto-forming; the panel shows the decision view-only to each of them. AI and SP unchanged. | HIGH (mechanism verified with Poland; Spain's own rows unseen) | not yet |
 | DEC-1 / DEC-UI-1..3 | mechanics/decisions, mechanics/main.lua | Decisions panel on in MP, view only: each player sees their own faction's decisions (per-faction lists), Accept runs nothing and says "You will be asked at the start of your turn." SP unchanged. | MEDIUM (UI never run in MP before) | MP 2026-10-29/30 (2 PCs): panel opens with tooltip; clicking Accept changed nothing (logs identical); Austria (no decisions) saw an empty panel |
 | SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | MP 2026-10-29: both headers `slots_patch false`; panel button not checked |
 
@@ -115,7 +116,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
 | Mongol historical army | Off (flag) | HIGH | Real-time callback retries |
 | Lucky Nations / Ironman / Challenges | Off in MP (fixed) | — | LUCK-1, IRON-1..3, CHAL-1 fixed |
-| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland and Armenia: human asked by synced dilemma in MP (KPOL-2, KARM-2); the other 6 next. |
+| Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland, Armenia and Spain: human asked by synced dilemma in MP (KPOL-2, KARM-2, KSPA-2); the other 5 next. |
 | Byzantium (greek fire, reconquest) | Partial | HIGH | Greek fire `math.random` is hidden only by a nil bug. `BYZ_ANATOLA` typo. |
 | Story (England, France, Reconquista, ...) | Active | MEDIUM | Nil errors, unsaved trackers, missions overridden when two humans play |
 | Nicknames | Active | MEDIUM | `cm:random_number` inside `pairs()`, on display-only state |
@@ -129,7 +130,7 @@ These come up again and again. Each needs one shared solution before any script 
 | HRE (8 files) | SP-only | HIGH | UI votes and reforms, local elector, timers |
 | Population (3 files) | SP-only | HIGH | UI-side manpower changes, recruitment mirror, mid-campaign enable crash |
 | Annex / Buffer / Region Trading | SP-only | HIGH | Blocker 1 |
-| Decisions | MP: panel view only (DEC-UI-3); Poland and Armenia decisions done (KPOL-2, KARM-2), the others still SP-only | HIGH | Blocker 1, phase 3 |
+| Decisions | MP: panel view only (DEC-UI-3); Poland, Armenia and Spain decisions done (KPOL-2, KARM-2, KSPA-2), the others still SP-only | HIGH | Blocker 1, phase 3 |
 | `lua_scripts` (dev, util, ancillaries, frontend) | Library / frontend | MEDIUM | Local file and registry reads. Frontend `svr` flags carry into the campaign. |
 
 ## Bugs that are the same on every machine (not desyncs, but noted)
