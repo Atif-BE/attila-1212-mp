@@ -118,11 +118,20 @@ test("turn 5 in SP: another AI Catholic faction is excommunicated and its leader
 	})
 end)
 
--- Session 2026-10-29: killing an AI faction leader from a human's MP turn start was followed by a host
--- crash, with CharacterBecomesFactionLeader logged at once on the client but not on the host. The
--- new-leader path is already verified in SP, so in MP only 1212's own Pope succession kills a leader.
-test("turn 5 in MP: no faction leader is killed by the test; the Pope is replaced through 1212's own succession", function()
-	eq_log(scenario_turn(5, true), { { "Pope_Changeover_Automatic", 2, 5 } })
+-- Sessions 2026-10-29 and 2026-10-30: a script kill at a human's MP turn start reached the client only
+-- (host crash, then a desync with the Pope's kill). Both turn-5 scenarios kill a leader, so in MP
+-- neither runs (POPE-6 turns 1212's own succession off in MP too).
+test("turn 5 in MP: nothing is killed and the Pope is not replaced", function()
+	eq_log(scenario_turn(5, true), {})
+end)
+
+test("turn 5 in MP: the Pope succession scenario notes that it was skipped", function()
+	local _, m = scenario_turn(5, true)
+	local found = false
+	for _, e in ipairs(m.log) do
+		if e[1] == "MK1212_MP_TRACER_NOTE" and e[3] == "pope_changeover" and e[4] == "skipped" and e[5] == "multiplayer" then found = true end
+	end
+	ok(found, "no skipped note for pope_changeover in MP")
 end)
 
 test("turn 5 in MP: the new-leader scenario notes that it was skipped", function()
@@ -135,7 +144,7 @@ test("turn 5 in MP: the new-leader scenario notes that it was skipped", function
 end)
 
 test("turn 5 (Pope succession): skipped when the Papal States are dead", function()
-	local m = Mock.new({ multiplayer = true, turn = 5, factions = WORLD })
+	local m = Mock.new({ multiplayer = false, turn = 5, factions = WORLD })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
 	env.MK1212_TESTTRIGGER_ACTIVE = true
 	local called = false

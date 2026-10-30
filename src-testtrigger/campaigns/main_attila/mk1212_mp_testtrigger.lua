@@ -29,11 +29,10 @@
 --     own turn) and the excommunication bundle removed right after it. Skipped in MP: in the 2026-10-29
 --     session this kill was followed by a host crash, with the leader change logged at once on the client
 --     but not on the host.
---   Turn 5, pope_changeover: 1212's own Pope succession runs now (Pope_Changeover_Automatic, as its
---     scheduled-Pope branch does). It kills the Papal States' leader at a human turn start, which 1212 does
---     in every campaign at turn 10 (Honorius III, 1216.5) and at each later scheduled Pope. Expect the new
---     Pope's spawn, the old Pope's kill, cha_trait_pope and hide_character on the new Pope, and "new Pope"
---     messages, identical in both logs. It takes Honorius III's turn-10 change, so turn 10 then passes quietly.
+--   Turn 5, pope_changeover (SP only): 1212's own Pope succession runs now (Pope_Changeover_Automatic, as its
+--     scheduled-Pope branch does). Expect the new Pope's spawn, the old Pope's kill, cha_trait_pope and
+--     hide_character on the new Pope, and the "new Pope" message. Skipped in MP: the succession is off in MP
+--     (POPE-6; in the 2026-10-30 session the old Pope's kill reached the client only and the game desynced).
 --   Turn 6, kpol2_regions: if Lesser Poland is human, the four Polish regions it lacks are given to it
 --     (Transfer_Region_To_Faction; a region held by the other human is taken from it too). The "Form the
 --     Kingdom of Poland" dilemma appears at its turn-6 start: answer "Not yet." once, then "Proclaim the Kingdom!" on turn 7.
@@ -187,6 +186,11 @@ local function Scenario_PFAV3_New_Leader()
 end
 
 local function Scenario_Pope_Changeover()
+	if cm:is_multiplayer() then
+		note("pope_changeover", "skipped", "multiplayer");
+		return;
+	end
+
 	local papacy = pick_faction({ PAPACY_KEY_TT }, {}, false);
 
 	if not papacy or PAPAL_STATES_DEAD == true or not Pope_Changeover_Automatic then

@@ -158,7 +158,8 @@ function FactionTurnStart_Pope(context)
 		end
 	end
 
-	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and MP_Once_Per_Round("pope_succession") then
+	-- POPE-6: off in MP. The old Pope's kill reached one PC only in MP (session 2026-10-30), so the first Pope stays.
+	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and cm:is_multiplayer() == false then
 		local turn_number = cm:model():turn_number();
 		local years_in_office = (turn_number - LAST_POPE) / 2;
 

@@ -156,7 +156,7 @@ function Add_MK1212_Common_Listeners()
 	end
 end
 
--- MP fixes submod (COM-2, POPE-2, MONG-4, TIM-3): 1212 runs some world-wide checks "on the human's
+-- MP fixes submod (COM-2, MONG-4, TIM-3; POPE-2 until POPE-6 turned the succession off in MP): 1212 runs some world-wide checks "on the human's
 -- turn start", which with two humans in MP runs them twice per round. In MP, returns true only the
 -- first time it is asked for a given check in a turn (round). Always true in SP. Saved.
 MP_ROUND_CHECKS = {};

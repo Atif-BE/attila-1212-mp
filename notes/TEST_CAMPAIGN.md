@@ -17,7 +17,7 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 | 2 | Pop-up "The Fate of the Angevin" for both players (Q6) | **P1 picks the first option, P2 the second** (different options, so the logs show a non-zero choice). |
 | 3 | An AI region with a governor changes hands; its old owner keeps another region (COM-6) | Nothing. |
 | 4 | An AI Catholic faction is excommunicated and lifted (PFAV-3) | Nothing (a "lifted" message may show). |
-| 5 | The Pope is replaced through 1212's own succession (Q11, POPE-6). In SP only: another AI faction is also excommunicated and its leader killed (PFAV-3) | Nothing (a "new Pope" message may show). **If the game crashes here, note who crashed and send both logs:** that is the answer to Q11. |
+| 5 | Nothing in MP. In SP only: an AI faction is excommunicated and its leader killed (PFAV-3), then the Pope is replaced through 1212's own succession | Nothing. |
 | 6 | P1 (Lesser Poland) is given Gdansk, Poznan, Wroclaw and Krakow (KPOL-2); if P2 holds one, P2 loses it | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check the text reads well (blank line in the middle). Answer **"Not yet."** The panel entry is now active. |
 | 7 | An AI faction becomes another AI's vassal (VAS-1: the logs show whether the game reports it as an event) | P1: the pop-up comes again. Answer **"Proclaim the Kingdom!"**. Both: P1's faction is renamed to the Kingdom of Poland on both screens; the panel entry is gone. |
 | 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. |
@@ -48,7 +48,7 @@ If the game desyncs at any point, note the turn and what was happening, and send
 
 **2026-10-30, MP co-op, 2 PCs (host: Lesser Poland, client: Austria), tracer v7, difficulties 0 (host) and 1 (client).** Logs: host `MK1212_mptrace_mk_fact_lesserpoland_20261030_*.log` (Attila folder), client `sessions/29102026/friend/MK1212_mptrace_mk_fact_austria_20261030_*.log`. A first start (00:27) was left after turn 2; the test ran in the 00:31 campaign, resynced at turn 5 (00:39 logs).
 - Turns 1-4: identical apart from local lines. Q6: the client picked 0 and the host 1 on turn 2, identical in both logs. COM-6: Cyzicus to Scotland, identical; the clear still unseen. PFAV-3 manual: identical.
-- Turn 5: the forced Pope succession desynced (POPE-6 confirmed): the kill took effect at once on the client but not on the host. The players resynced.
+- Turn 5: the forced Pope succession desynced (POPE-6 confirmed): the kill took effect at once on the client but not on the host. The game showed its desync message and offered a resync, which worked (state taken from the host).
 - Turns 5-10 after the resync: identical line for line (68,503 lines each). KPOL-2 proclaimed on turn 6 and renamed on both PCs. VAS-1 forced vassal identical. MONG-1: the turn-8 Mongol armies spawned identically.
 - Tracer: one `ERR` per PC (1212's own `FactionUnvassalized` has no character); fixed in v8, which also logs `force_make_vassal`.
 

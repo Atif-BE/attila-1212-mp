@@ -12,17 +12,22 @@
 
 ### POPE-2 MEDIUM (M1) — Succession logic runs once per human faction per round
 - **Status:** FIXED (2026-10-29) | Confidence: HIGH
-- **Fix:** the succession block in `FactionTurnStart_Pope` (`src/.../mechanics/pope/mechanics_pope.lua`) is guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
+- **Fix:** (until POPE-6, see below) the succession block in `FactionTurnStart_Pope` (`src/.../mechanics/pope/mechanics_pope.lua`) was guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
 - **Proof:** `tests/m1/once_per_round_test.lua`, "POPE-2 MP". Against the previous code it ran twice per round with two humans.
 - **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
 - **In-game:** not yet tested
+- **Superseded in MP (2026-10-30):** POPE-6 turns the whole succession block off in MP, so the once-per-round guard is gone from it; the "POPE-2 MP" test now expects no roll at all. If the succession comes back in MP (POPE-6 option 2), it needs a once-per-round guard again.
 - Where: `mechanics_pope.lua:161-194` (the `context:faction():is_human()` gate in `FactionTurnStart_Pope`).
 - What: The changeover check runs at the turn start of every human faction. In SP that is once per round. With N humans it is N times per round.
 - Why it breaks MP: It is deterministic, so it does not desync, but the behaviour changes with the number of humans. On the random path (`:165-178`, reached once `NextPope()` is nil), `random_percent(CHANCE)` is rolled N times per round, so Popes are replaced roughly N times as often. On the scripted path, the change happens at the first human's turn start, so it depends on turn order: the second human's turn start in the same round sees the new Pope.
 - Fix direction: gate on a single world-level tick, e.g. the Papal States' own `FactionTurnStart`, or a "processed this turn" turn-number guard saved with `cm:save_value`.
 
 ### POPE-6 HIGH (L1-like, engine) — Succession kills the Papal States' leader at a human MP turn start; the kill lands on one PC only
-- **Status:** CONFIRMED (2026-10-30), live in every MP campaign at turn 10. No fix yet: the fix depends on a user decision and on Q11.
+- **Status:** FIXED (2026-10-30), by turning the succession off in MP (fix option 1, the user's choice) | Confidence: HIGH
+- **Fix:** `FactionTurnStart_Pope` (`src/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:161-162`) runs the succession block only when `cm:is_multiplayer() == false`. In MP there is no scripted succession: no spawn, no kill, no `random_percent` roll, no "new Pope" message, so the start-position Pope (Innocent III) stays unless the engine itself ends his life. The scripts never make him immortal (only Popes spawned by `Pope_Changeover` are), so whether he can die of old age depends on the start position (not checked). If he does, the engine's own succession should be the same on every PC, but his heir gets no `cha_trait_pope` and stays visible until the next load re-hides the leader (`mechanics_pope.lua:115-118`): a content gap, not a desync. `CURRENT_POPE`/`LAST_POPE` stay at their start values in MP, so the saved keys are unchanged. SP is unchanged. The test-trigger's `pope_changeover` scenario is skipped in MP too.
+- **Proof:** `tests/mechanics/pope/mechanics_pope_test.lua`: in MP with two humans, no changeover at turn 10 (scheduled), at turn 40 (catch-up) or on the random path, and no RNG draw; in SP all three still happen as before. `tests/testtrigger_test.lua`: turn 5 in MP changes nothing and notes the skip.
+- **Confidence reason:** the fix removes the cause (no script kill in MP) and needs no engine assumption. It is a loss of content in MP, not a repair: bringing the succession back in MP waits on Q11 (fix option 2).
+- **In-game:** not yet tested. Expect turn 10 to pass with no "new Pope" message and no desync.
 - Where: `Pope_Changeover` (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:210-277`), called from `FactionTurnStart_Pope` (`:144-195`) at a human's turn start, in SP and MP (the `AUTOMATIC_POPE_SELECTION` gate at `:161` is commented out). Every Pope up to Alexander VI (1492.5) has a fixed year (`mechanics_pope_lists.lua:7-44`), so the scheduled branch (`:179-182`) runs at turn 10 of **every** campaign (Honorius III, 1216.5), then turn 31, turn 60 and so on. It spawns the new Pope as heir, then `kill_character`s the old one (`:235`), then reads `faction_leader()` again to give the new Pope `cha_trait_pope` and hide him (`:238-243`).
 - **What happened (MP session 2026-10-30, 2 PCs, tracer v7, test-trigger forced the succession at Austria's turn-5 start; Austria was the client):**
   - Both PCs: identical up to `spawn_character_into_family_tree` and `kill_character character_cqi:629`.
@@ -30,7 +35,7 @@
   - Host: no leader change before the next read (whether it would have come later is unknown); `cha_trait_pope` and `hide_character` went to 629, the old Pope. From there `mk_trait_old` went to different characters and `cm:random_number` results differed: a desync. The players resynced from the host's state, in which 629 is still alive and Pope (re-hidden on load); turns 5-10 then matched line for line.
   - The 2026-10-29 session showed the same split for Portugal's leader at Austria's turn start, followed by a host crash.
 - Why it breaks MP: the kill takes effect at once on one machine only (at least when made during the client's turn; a `force_make_vassal` at the same moment reached both PCs, so this is specific to kills), so the Papal States' leader, the trait holder and every later roll diverge. The second `faction_leader()` read only makes it visible sooner.
-- **Fix options (decision needed):**
+- **Fix options (2026-10-30: option 1 chosen; option 2 stays open for later):**
   1. *Interim, safe:* in MP, skip the automatic Pope change (the first Pope stays). No kill, no desync; the only loss is the historical Pope names and "new Pope" messages in MP. SP unchanged.
   2. *After Q11:* if kills land on every PC when made at the host's or an AI turn, move the MP changeover to that moment (e.g. the Papal States' own turn start) and give the trait in `CharacterBecomesFactionLeader`.
   3. *Without a kill:* only if the engine offers a synced way to replace a faction leader (none known).
