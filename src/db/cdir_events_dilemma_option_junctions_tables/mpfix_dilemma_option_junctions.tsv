@@ -25,3 +25,6 @@ mpfix_form_empire_persia	7712020	GEN_TARGET_NONE	\N
 mpfix_restore_byzantine_empire	7712021	CND_CAMPAIGN	main_attila
 mpfix_restore_byzantine_empire	7712022	VAR_CHANCE	100
 mpfix_restore_byzantine_empire	7712023	GEN_TARGET_NONE	\N
+mpfix_ask_pope_for_money	7712024	CND_CAMPAIGN	main_attila
+mpfix_ask_pope_for_money	7712025	VAR_CHANCE	100
+mpfix_ask_pope_for_money	7712026	GEN_TARGET_NONE	\N

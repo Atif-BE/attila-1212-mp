@@ -47,3 +47,9 @@ cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantin
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireFIRST	Become the Byzantine Empire.	true
 cdir_events_dilemma_choice_details_localised_choice_label_mpfix_restore_byzantine_empireSECOND	Not yet.	true
 cdir_events_dilemma_choice_details_localised_choice_title_mpfix_restore_byzantine_empireSECOND	We will be asked again at the start of our next turn.	true
+dilemmas_localised_title_mpfix_ask_pope_for_money	Ask the Pope for Money	true
+dilemmas_localised_description_mpfix_ask_pope_for_money	The Holy Father holds us in high favour and would lend us gold from the treasury of the Church: 5,000 at a Papal Favour of 8, 7,500 at 9 and 10,000 at 10, at the cost of 3 Papal Favour.\n\nIf we decline, we will not be asked again until our favour has fallen to 7 or below and risen above 7 once more.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_moneyFIRST	Ask for the money.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_moneyFIRST	Receive gold, at the cost of 3 Papal Favour.	true
+cdir_events_dilemma_choice_details_localised_choice_label_mpfix_ask_pope_for_moneySECOND	Not now.	true
+cdir_events_dilemma_choice_details_localised_choice_title_mpfix_ask_pope_for_moneySECOND	Asked again only after our favour has fallen to 7 or below and risen above 7 again.	true

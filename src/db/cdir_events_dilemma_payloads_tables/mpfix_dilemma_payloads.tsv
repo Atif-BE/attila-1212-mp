@@ -17,3 +17,5 @@ FIRST	mpfix_form_empire_persia	7712112	att_payload_resolution_dummy	DURATION[1];
 SECOND	mpfix_form_empire_persia	7712113	att_payload_resolution_dummy	DURATION[1];GLOBAL
 FIRST	mpfix_restore_byzantine_empire	7712114	att_payload_resolution_dummy	DURATION[1];GLOBAL
 SECOND	mpfix_restore_byzantine_empire	7712115	att_payload_resolution_dummy	DURATION[1];GLOBAL
+FIRST	mpfix_ask_pope_for_money	7712116	att_payload_resolution_dummy	DURATION[1];GLOBAL
+SECOND	mpfix_ask_pope_for_money	7712117	att_payload_resolution_dummy	DURATION[1];GLOBAL

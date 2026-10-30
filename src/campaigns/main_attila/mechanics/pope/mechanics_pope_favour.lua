@@ -17,6 +17,7 @@ PAPAL_FAVOUR_SYSTEM_ACTIVE = true; -- Disabled if Papal States faction does not 
 PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED = false; -- Papal favour will never restart even if the Papal States faction is alive.
 FACTION_POPE_FAVOUR = {};
 FACTION_EXCOMMUNICATED = {};
+POPE_MONEY_MP_ASKED = {}; -- MP fixes submod (PFAV-7): faction key -> true once asked in its current streak above favour 7 (saved)
 MAX_POPE_FAVOUR = 10;
 MIN_POPE_FAVOUR = 0;
 AT_WAR_WITH_POPE = {};
@@ -34,45 +35,56 @@ function Add_Pope_Favour_Listeners()
 		true
 	);
 
+	if cm:is_multiplayer() == true then
+		-- MP fixes submod (PFAV-7): "Ask the Pope for money" as a synced choice, after the favour update above.
+		MP_Choice_Register("mpfix_ask_pope_for_money", Pope_Money_MP_Choice);
+		cm:add_listener(
+			"FactionTurnStart_Pope_Money_MP",
+			"FactionTurnStart",
+			true,
+			function(context) FactionTurnStart_Pope_Money_MP(context) end,
+			true
+		);
+	end
+
 	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true and PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED == false then
 		Activate_Papal_Favour_System();
 	end
 
-	if cm:is_multiplayer() == false then
-		Register_Decision(
-			"ask_pope_for_money", 
-			function() 	
-				local conditionstring = "Conditions:\n\n([[rgba:8:201:27:150]]Y[[/rgba]]) - Is religion: Catholic.\n";
-				local money = "5000";
-				local faction_name = cm:get_local_faction();
-				
-				if FACTION_EXCOMMUNICATED[faction_name] == true then
-					conditionstring = conditionstring.."([[rgba:255:0:0:150]]X[[/rgba]]) - Is not excommunicated.\n";
-				else
-					conditionstring = conditionstring.."([[rgba:8:201:27:150]]Y[[/rgba]]) - Is not excommunicated.\n";
-				end
+	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip is UI only).
+	Register_Decision(
+		"ask_pope_for_money", 
+		function() 	
+			local conditionstring = "Conditions:\n\n([[rgba:8:201:27:150]]Y[[/rgba]]) - Is religion: Catholic.\n";
+			local money = "5000";
+			local faction_name = cm:get_local_faction();
 			
-				if FACTION_POPE_FAVOUR[faction_name] > 7 then
-					conditionstring = conditionstring.."([[rgba:8:201:27:150]]Y[[/rgba]]) - Papal Favour is greater than 7.\n";
-				else
-					conditionstring = conditionstring.."([[rgba:255:0:0:150]]X[[/rgba]]) - Papal Favour is greater than 7.\n";
-				end
-			
-				if FACTION_POPE_FAVOUR[faction_name] == 9 then
-					money = "7500";
-				elseif FACTION_POPE_FAVOUR[faction_name] == 10 then
-					money = "10000";
-				end
-			
-				conditionstring = conditionstring.."\nEffects:\n\n- Recieve [[rgba:255:215:0:215]]"..money.." money[[/rgba]] at the cost of [[rgba:255:0:0:150]]3 Papal Favour[[/rgba]].";
-			
-				return conditionstring;
-			end, 
-			nil, 
-			nil, 
-			Decision_Pope_Money
-		);
-	end
+			if FACTION_EXCOMMUNICATED[faction_name] == true then
+				conditionstring = conditionstring.."([[rgba:255:0:0:150]]X[[/rgba]]) - Is not excommunicated.\n";
+			else
+				conditionstring = conditionstring.."([[rgba:8:201:27:150]]Y[[/rgba]]) - Is not excommunicated.\n";
+			end
+		
+			if FACTION_POPE_FAVOUR[faction_name] > 7 then
+				conditionstring = conditionstring.."([[rgba:8:201:27:150]]Y[[/rgba]]) - Papal Favour is greater than 7.\n";
+			else
+				conditionstring = conditionstring.."([[rgba:255:0:0:150]]X[[/rgba]]) - Papal Favour is greater than 7.\n";
+			end
+		
+			if FACTION_POPE_FAVOUR[faction_name] == 9 then
+				money = "7500";
+			elseif FACTION_POPE_FAVOUR[faction_name] == 10 then
+				money = "10000";
+			end
+		
+			conditionstring = conditionstring.."\nEffects:\n\n- Recieve [[rgba:255:215:0:215]]"..money.." money[[/rgba]] at the cost of [[rgba:255:0:0:150]]3 Papal Favour[[/rgba]].";
+		
+			return conditionstring;
+		end, 
+		nil, 
+		nil, 
+		Decision_Pope_Money
+	);
 	
 	local faction_list = cm:model():world():faction_list();
 	local pope_faction = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
@@ -375,6 +387,8 @@ function FactionTurnStart_Check_Catholic_Nations(context)
 
 		if context:faction():is_human() and cm:is_multiplayer() == false then
 			Remove_Decision("ask_pope_for_money");
+		elseif context:faction():is_human() then
+			Remove_Decision("ask_pope_for_money", faction_name); -- MP fixes submod (PFAV-7): per faction
 		end
 	end
 
@@ -594,6 +608,8 @@ function FactionReligionConverted_Pope(context)
 			if faction:is_human() then 
 				if cm:is_multiplayer() == false then
 					Remove_Decision("ask_pope_for_money");
+				else
+					Remove_Decision("ask_pope_for_money", faction_name); -- MP fixes submod (PFAV-7): per faction, at once
 				end
 
 				if MISSION_TAKE_JERUSALEM_ACTIVE == true then
@@ -928,6 +944,53 @@ function Remove_Excommunication_Manual(faction_name)
 	end
 end
 
+-- MP fixes submod (PFAV-7, blocker 1): in MP the decision is a synced dilemma asked at a human faction's turn start,
+-- once per streak above favour 7: "Not now" (or no answer) is not asked again until the favour has been 7 or below at
+-- one of its turn starts. The panel entry is kept per faction from the same model state (view only).
+function Pope_Money_MP_Eligible(faction_name)
+	local faction = cm:model():world():faction_by_key(faction_name);
+
+	return PAPAL_FAVOUR_SYSTEM_ACTIVE == true and faction:state_religion() == "att_rel_chr_catholic" and FACTION_EXCOMMUNICATED[faction_name] ~= true
+		and FACTION_POPE_FAVOUR[faction_name] ~= nil and FACTION_POPE_FAVOUR[faction_name] > 7;
+end
+
+function FactionTurnStart_Pope_Money_MP(context)
+	local faction = context:faction();
+	local faction_name = faction:name();
+
+	if faction:is_human() == false or faction_name == PAPAL_STATES_KEY then
+		return;
+	end
+
+	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true and faction:state_religion() == "att_rel_chr_catholic" and FACTION_EXCOMMUNICATED[faction_name] ~= true then
+		Add_Decision("ask_pope_for_money", faction_name, false, false);
+
+		if Pope_Money_MP_Eligible(faction_name) then
+			Enable_Decision("ask_pope_for_money", faction_name);
+
+			if POPE_MONEY_MP_ASKED[faction_name] ~= true and MP_Choice_Offer(faction_name, "mpfix_ask_pope_for_money", {}) then
+				POPE_MONEY_MP_ASKED[faction_name] = true;
+			end
+
+			return;
+		end
+
+		Disable_Decision("ask_pope_for_money", faction_name);
+	else
+		Remove_Decision("ask_pope_for_money", faction_name);
+	end
+
+	POPE_MONEY_MP_ASKED[faction_name] = nil;
+end
+
+-- The answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = ask for the money; re-checked, as the favour may
+-- have changed since the offer.
+function Pope_Money_MP_Choice(faction_name, choice, data)
+	if choice == 0 and Pope_Money_MP_Eligible(faction_name) then
+		Decision_Pope_Money(faction_name);
+	end
+end
+
 function Decision_Pope_Money(faction_name)
 	local faction =  cm:model():world():faction_by_key(faction_name);
 
@@ -1005,6 +1068,7 @@ cm:register_saving_game_callback(
 	function(context)
 		SaveKeyPairTable(context, FACTION_POPE_FAVOUR, "FACTION_POPE_FAVOUR");
 		SaveBooleanPairTable(context, FACTION_EXCOMMUNICATED, "FACTION_EXCOMMUNICATED");
+		SaveBooleanPairTable(context, POPE_MONEY_MP_ASKED, "POPE_MONEY_MP_ASKED"); -- MP fixes submod (PFAV-7)
 		cm:save_value("PAPAL_FAVOUR_SYSTEM_ACTIVE", PAPAL_FAVOUR_SYSTEM_ACTIVE, context);
 		cm:save_value("PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED", PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED, context);
 		cm:save_value("FAVOUR_LAST_ATTACKED_GARRISON", FAVOUR_LAST_ATTACKED_GARRISON, context);
@@ -1016,6 +1080,7 @@ cm:register_loading_game_callback(
 	function(context)
 		FACTION_POPE_FAVOUR = LoadKeyPairTableNumbers(context, "FACTION_POPE_FAVOUR");
 		FACTION_EXCOMMUNICATED = LoadBooleanPairTable(context, "FACTION_EXCOMMUNICATED");
+		POPE_MONEY_MP_ASKED = LoadBooleanPairTable(context, "POPE_MONEY_MP_ASKED"); -- MP fixes submod (PFAV-7); empty in older saves
 		PAPAL_FAVOUR_SYSTEM_ACTIVE = cm:load_value("PAPAL_FAVOUR_SYSTEM_ACTIVE", true, context);
 		PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED = cm:load_value("PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED", false, context);
 		FAVOUR_LAST_ATTACKED_GARRISON = cm:load_value("FAVOUR_LAST_ATTACKED_GARRISON", "", context);

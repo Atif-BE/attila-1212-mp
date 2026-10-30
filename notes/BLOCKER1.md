@@ -31,7 +31,7 @@ Dilemma text is static: it comes from `.loc` files, so it cannot say "Annex Croa
 The user confirmed that MP shows a Decisions button but the panel is empty: `CreateDecisionsPanel()` runs from `Add_Decisions_UI_Listeners()`, which only the SP branch of `Mechanic_Initializer` calls, and `Register_Decision` is SP-only everywhere.
 - **Panel:** exactly as in SP for viewing (decisions, conditions, maps). In MP the Accept button does not act. It shows "You will be asked at the start of your turn". A panel click cannot reach the other PC.
 - **Taking a decision:** when a decision is available to a human, it is offered at that faction's turn start as a dilemma ("Do it now" / "Not yet") through `MP_Choice_Offer`. "Not yet" means it is offered again at the next turn start while still available.
-- **Includes** "Ask the Pope for money" (favour 8+), which MP lacks today. Formations, rank-ups and the Byzantine/Roman restorations, automatic in MP today, become choices for humans. AI factions keep the automatic path.
+- **Includes** "Ask the Pope for money" (favour 8+), which MP lacks today. **Decided (user, 2026-10-30): ask once when it unlocks;** "Not now" is not asked again until the favour has fallen to 7 or below and risen above 7 again (PFAV-7). Formations, rank-ups and the Byzantine/Roman restorations, automatic in MP today, become choices for humans. AI factions keep the automatic path.
 
 ## 1212 already uses this pattern in MP
 
