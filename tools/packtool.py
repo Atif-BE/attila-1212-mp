@@ -11,8 +11,9 @@ Paths inside packs use backslashes; prefixes are matched case-insensitively with
 as a PFH4 Mod pack (type 3, no flags, no dependencies, timestamp 0, index sorted), the same
 layout RPFM writes for Attila mod packs. DB tables and .loc files are kept as text and converted
 (see attila_db.py): db/<table>/<name>.tsv -> db/<table>/<name>, text/db/<name>.loc.tsv -> text/db/<name>.loc.
+A pack built into this repo's build folder is also copied to both data folders of the one-PC test rig, when it exists.
 """
-import struct, sys, os
+import struct, sys, os, shutil
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attila_db
@@ -46,6 +47,8 @@ def read_index(path):
 PACK_TYPE_MOD = 3
 PACKED_EXTENSIONS = (".lua", ".tsv", ".esf")  # scripts, DB/loc text, the start position; editor backups or notes under src/ never do
 GENERATED_STARTPOS = os.path.join("campaigns", "main_attila", "startpos.esf")  # VICT-1
+TEST_RIG_DATA = (r"C:\AttilaTest\Host\data", r"C:\AttilaTest\Player2\data")  # two instances on one PC, see CLAUDE.md
+BUILD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build")
 
 
 def packed_file(rel, full):
@@ -86,6 +89,48 @@ def build(src_root, out_path):
             o.write(data)
     return len(files)
 
+def remove_leftover(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        print(f"could not remove {path}: {e}")
+
+def deploy(pack, data_dirs):
+    """Copy a built pack into every data folder, or into none if one can't take it, so the copies stay identical.
+    Returns (updated folders, [(failed folder, reason)]). A PC with none of the folders is skipped."""
+    if not any(os.path.isdir(d) for d in data_dirs):
+        return [], []
+    steps = [(d, os.path.join(d, os.path.basename(pack))) for d in data_dirs]
+    moved, placed = [], []
+    data_dir = None
+    try:
+        for data_dir, dest in steps:
+            shutil.copyfile(pack, dest + ".tmp")
+        for data_dir, dest in steps:
+            if os.path.exists(dest):
+                os.replace(dest, dest + ".old")  # a pack the game holds open fails here, before anything is replaced
+                moved.append(dest)
+        for data_dir, dest in steps:
+            os.replace(dest + ".tmp", dest)
+            placed.append(dest)
+    except OSError as e:
+        for dest in placed:
+            if dest not in moved:
+                remove_leftover(dest)
+        for dest in moved:
+            try:
+                os.replace(dest + ".old", dest)
+            except OSError as restore_error:
+                print(f"could not restore {dest} from {dest}.old: {restore_error}")
+        for _, dest in steps:
+            remove_leftover(dest + ".tmp")
+        return [], [(data_dir, str(e))]
+    for dest in moved:
+        remove_leftover(dest + ".old")
+    return list(data_dirs), []
+
 def match(name, prefixes):
     n = name.lower()
     return not prefixes or any(n.startswith(p.lower()) for p in prefixes)
@@ -98,6 +143,13 @@ def main():
             sys.exit(f"{GENERATED_STARTPOS} is missing from {src_root}: run python tools/gen_mp_victory.py first")
         count = build(src_root, out)
         print(f"{out}: packed {count} files from {src_root}")
+        if os.path.normcase(os.path.dirname(os.path.abspath(out))) == os.path.normcase(BUILD_DIR):
+            updated, failed = deploy(out, TEST_RIG_DATA)
+            for data_dir in updated:
+                print(f"copied to {data_dir}")
+            if failed:
+                reasons = "; ".join(f"{data_dir}: {reason}" for data_dir, reason in failed)
+                sys.exit(f"Nothing was copied to the test rig ({reasons}). Close the games and build again.")
         return
     if cmd == "list":
         prefixes = sys.argv[3:]

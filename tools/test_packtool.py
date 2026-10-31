@@ -1,9 +1,12 @@
 """Tests for tools/packtool.py (run: python -m unittest discover -s tools -p "test_*.py")."""
+import contextlib
+import io
 import os
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import packtool  # noqa: E402
@@ -98,6 +101,149 @@ class BuildEdgeTest(unittest.TestCase):
             out = os.path.join(tmp, "out.pack")
             packtool.build(src, out)
             self.assertEqual([n for n, _, _ in packtool.read_index(out)], ["campaigns/main_attila/a.lua"])
+
+
+class DeployTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pack = os.path.join(self.tmp.name, "build", "x.pack")
+        write(self.tmp.name, "build/x.pack", b"new")
+        self.host = os.path.join(self.tmp.name, "Host", "data")
+        self.player2 = os.path.join(self.tmp.name, "Player2", "data")
+        os.makedirs(self.host)
+        os.makedirs(self.player2)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def read(self, folder):
+        with open(os.path.join(folder, "x.pack"), "rb") as f:
+            return f.read()
+
+    def test_replaces_the_pack_in_every_data_folder(self):
+        write(self.tmp.name, "Host/data/x.pack", b"old")
+        self.assertEqual(packtool.deploy(self.pack, (self.host, self.player2)), ([self.host, self.player2], []))
+        self.assertEqual((self.read(self.host), self.read(self.player2)), (b"new", b"new"))
+
+    def test_does_nothing_on_a_pc_without_the_rig(self):
+        missing = os.path.join(self.tmp.name, "nope", "data")
+        self.assertEqual(packtool.deploy(self.pack, (missing, missing + "2")), ([], []))
+
+    def test_a_missing_folder_stops_both_copies(self):
+        missing = os.path.join(self.tmp.name, "nope", "data")
+        updated, failed = packtool.deploy(self.pack, (self.host, missing))
+        self.assertEqual((updated, [folder for folder, _ in failed]), ([], [missing]))
+        self.assertEqual(os.listdir(self.host), [])
+
+    @unittest.skipUnless(os.name == "nt", "an open file blocks a rename on Windows only")
+    def test_a_pack_held_open_stops_both_copies_and_leaves_nothing_behind(self):
+        write(self.tmp.name, "Host/data/x.pack", b"old")
+        write(self.tmp.name, "Player2/data/x.pack", b"old")
+        with open(os.path.join(self.player2, "x.pack"), "rb"):
+            updated, failed = packtool.deploy(self.pack, (self.host, self.player2))
+        self.assertEqual((updated, [folder for folder, _ in failed]), ([], [self.player2]))
+        self.assertEqual((self.read(self.host), self.read(self.player2)), (b"old", b"old"))
+        self.assertEqual((os.listdir(self.host), os.listdir(self.player2)), (["x.pack"], ["x.pack"]))
+
+    def test_a_failed_final_step_puts_the_old_packs_back(self):
+        write(self.tmp.name, "Host/data/x.pack", b"old")
+        write(self.tmp.name, "Player2/data/x.pack", b"old")
+        real_replace = os.replace
+
+        def replace(source, dest):
+            if source == os.path.join(self.player2, "x.pack.tmp"):
+                raise OSError("sharing violation")
+            real_replace(source, dest)
+
+        with mock.patch.object(packtool.os, "replace", replace):
+            result = packtool.deploy(self.pack, (self.host, self.player2))
+        self.assertEqual(result, ([], [(self.player2, "sharing violation")]))
+        self.assertEqual((self.read(self.host), self.read(self.player2)), (b"old", b"old"))
+        self.assertEqual((os.listdir(self.host), os.listdir(self.player2)), (["x.pack"], ["x.pack"]))
+
+    def test_a_failed_final_step_removes_a_pack_that_is_new_to_a_folder(self):
+        write(self.tmp.name, "Player2/data/x.pack", b"old")
+        real_replace = os.replace
+
+        def replace(source, dest):
+            if source == os.path.join(self.player2, "x.pack.tmp"):
+                raise OSError("sharing violation")
+            real_replace(source, dest)
+
+        with mock.patch.object(packtool.os, "replace", replace):
+            result = packtool.deploy(self.pack, (self.host, self.player2))
+        self.assertEqual(result, ([], [(self.player2, "sharing violation")]))
+        self.assertEqual(os.listdir(self.host), [])
+        self.assertEqual(self.read(self.player2), b"old")
+
+    def test_a_failed_restore_is_named_and_the_other_folder_is_still_restored(self):
+        write(self.tmp.name, "Host/data/x.pack", b"old")
+        write(self.tmp.name, "Player2/data/x.pack", b"old")
+        real_replace = os.replace
+
+        def replace(source, dest):
+            if source in (os.path.join(self.player2, "x.pack.tmp"), os.path.join(self.host, "x.pack.old")):
+                raise OSError("sharing violation")
+            real_replace(source, dest)
+
+        output = io.StringIO()
+        with mock.patch.object(packtool.os, "replace", replace), contextlib.redirect_stdout(output):
+            result = packtool.deploy(self.pack, (self.host, self.player2))
+        self.assertEqual(result, ([], [(self.player2, "sharing violation")]))
+        self.assertIn("could not restore " + os.path.join(self.host, "x.pack"), output.getvalue())
+        self.assertEqual(self.read(self.player2), b"old")
+        self.assertEqual(os.listdir(self.player2), ["x.pack"])
+
+    def test_a_leftover_that_cannot_be_removed_is_reported(self):
+        missing = os.path.join(self.tmp.name, "nope", "data")
+        output = io.StringIO()
+        with mock.patch.object(packtool.os, "remove", side_effect=OSError("held")), contextlib.redirect_stdout(output):
+            updated, failed = packtool.deploy(self.pack, (self.host, missing))
+        self.assertEqual((updated, [folder for folder, _ in failed]), ([], [missing]))
+        self.assertIn("could not remove", output.getvalue())
+
+
+class BuildCommandTest(unittest.TestCase):
+    def run_build(self, tmp, out, rig):
+        src = os.path.join(tmp, "src-tracer")
+        write(src, "campaigns/main_attila/a.lua", b"x")
+        with mock.patch.object(sys, "argv", ["packtool.py", "build", src, out]), \
+             mock.patch.object(packtool, "TEST_RIG_DATA", rig), \
+             mock.patch.object(packtool, "BUILD_DIR", os.path.join(tmp, "build")), \
+             contextlib.redirect_stdout(io.StringIO()):
+            packtool.main()
+
+    @unittest.skipUnless(os.name == "nt", "Windows paths ignore case")
+    def test_the_build_folder_match_ignores_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rig = (os.path.join(tmp, "Host"),)
+            os.makedirs(rig[0])
+            self.run_build(tmp, os.path.join(tmp, "BUILD", "x.pack"), rig)
+            self.assertEqual(os.listdir(rig[0]), ["x.pack"])
+
+    def test_a_pack_built_into_build_goes_to_the_rig(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rig = (os.path.join(tmp, "Host"), os.path.join(tmp, "Player2"))
+            for folder in rig:
+                os.makedirs(folder)
+            self.run_build(tmp, os.path.join(tmp, "build", "x.pack"), rig)
+            self.assertEqual([os.listdir(folder) for folder in rig], [["x.pack"], ["x.pack"]])
+
+    def test_a_pack_built_elsewhere_stays_put(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rig = (os.path.join(tmp, "Host"),)
+            os.makedirs(rig[0])
+            self.run_build(tmp, os.path.join(tmp, "another", "build", "x.pack"), rig)
+            self.assertEqual(os.listdir(rig[0]), [])
+
+    def test_a_failed_copy_fails_the_command_and_names_the_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = os.path.join(tmp, "Host")
+            bad = os.path.join(tmp, "Player2")
+            os.makedirs(good)  # Player2 does not exist, so the copy into it fails
+            with self.assertRaisesRegex(SystemExit, r"Nothing was copied.*Player2"):
+                self.run_build(tmp, os.path.join(tmp, "build", "x.pack"), (good, bad))
+            self.assertEqual(os.listdir(good), [])
 
 
 if __name__ == "__main__":
