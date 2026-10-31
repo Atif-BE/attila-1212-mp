@@ -19,7 +19,7 @@
 - **Fix:** the handover's Population branch also requires SP (`cm:is_multiplayer() == false`), where Population runs. SP unchanged.
 - **Proof:** `tests/mechanics/mechanics_annex_vassals_test.lua` "ANNEX-2 MP: annexing runs no Population code"; the SP regression test still sees the Population calls.
 - **Confidence reason:** a plain gate on a value that is the same on every machine.
-- **In-game:** not yet tested (test campaign turns 13-14, `notes/TEST_CAMPAIGN.md`).
+- **In-game:** not yet tested (test campaign turns 3-5, `notes/TEST_CAMPAIGN.md`).
 - Where: `:132-142`. `POPULATION_REGIONS_POPULATIONS` is initialised to `{}` at require time (`mechanics/population/mechanics_population.lua:48`), so the `if` is always true, and it calls `Apply_Region_Economy_Factionwide` (population).
 - What/Why: If Annex is enabled in MP while Population stays SP-only, annexation applies `mk_bundle_population_bundle_region` and runs population economy code on empty population tables. That diverges from SP and is an enabling blocker, not a desync by itself (deterministic).
 - Fix direction: Gate on Population actually being active (explicit flag), not on the global's existence.
@@ -29,7 +29,7 @@
 - **Fix:** vassal tracking is deterministic since VAS-1/2/4. In MP `DIPLOMACY_SELECTED_FACTION` is only read for the tooltip; the click does nothing.
 - **Proof:** the VAS tests and the ANNEX-1 button test.
 - **Confidence reason:** rests on VAS-1 (MEDIUM until seen in game). Known UI-only leftover: `TimeTrigger_Annex_UI` calls `Get_Vassal_Currently_Annexing(cm:get_local_faction())`, which may create an empty vassal list for the local faction on one PC. Every reader treats nil and `{}` alike, so only that PC's save string differs.
-- **In-game:** not yet tested (test campaign turns 13-14, `notes/TEST_CAMPAIGN.md`).
+- **In-game:** not yet tested (test campaign turns 3-5, `notes/TEST_CAMPAIGN.md`).
 - Where: `FACTIONS_TO_FACTIONS_VASSALIZED` (`common/mk1212_vassal_tracking.lua`, a separate auditor's area) at `:101-113`, `:161-166`, `:188-193`, `:418-431`; `DIPLOMACY_SELECTED_FACTION` at `:249-332`, `:368-381`.
 - What/Why: The model-side annex logic is only as deterministic as vassal tracking. `DIPLOMACY_SELECTED_FACTION` is UI-local and must never leave the click handler as model input.
 - Fix direction: Confirm vassal tracking is deterministic in MP before enabling.

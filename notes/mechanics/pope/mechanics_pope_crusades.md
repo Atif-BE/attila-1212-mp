@@ -77,7 +77,7 @@
   - The queued kill with second argument `true` (Q11 proved `false, true`).
   - The cutscene: besides `cm:play_sound`, closing the movie panel runs `cm:override_ui("disable_event_panel_auto_open", false)` from a local event, at a different moment on each PC (`mk1212_campaign_cutscenes.lua:67`). It is probably UI only.
   - `possible_christian_faction ~= owner` (`End_Crusade`) compares faction objects. The mock returns the same object for both, and the engine may not, which decides whether the owned-target dilemma is reached at all.
-- **In-game:** not yet tested (test campaign turns 7 and 11, `notes/TEST_CAMPAIGN.md`).
+- **In-game:** not yet tested (test campaign turns 2-3 and 8, `notes/TEST_CAMPAIGN.md`; the crusade's end is not forced).
 
 ### CRUS-10 HIGH — Defence army experience follows each player's difficulty
 - Where: `original/campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua:985-998` (`Crusade_Defense_Force`).
