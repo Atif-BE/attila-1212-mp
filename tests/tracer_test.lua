@@ -557,14 +557,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 9", function()
+test("the header reports tracer version 10", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "9")
+	eq(version, "10")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -616,4 +616,14 @@ test("IncidentOccuredEvent and DilemmaIssuedEvent are logged as model (E) lines"
 		if f[4] == "IncidentOccuredEvent" or f[4] == "DilemmaIssuedEvent" then kinds[f[4]] = f[3] end
 	end
 	eq(kinds, { IncidentOccuredEvent = "E", DilemmaIssuedEvent = "E" })
+end)
+
+test("STOP-1: set_region_abandoned is logged, so the stopgap's abandon can be compared between PCs", function()
+	local m, env, written = machine()
+	m.cm:set_region_abandoned("r_x")
+	fire_turn(m, "mk_fact_vassal")
+	eq_log(non_io(m.log), { { "set_region_abandoned", "r_x" } })
+	local cmds = lines_of(trace_text(written), "C")
+	eq(cmds[1][4], "set_region_abandoned")
+	eq(cmds[1][5], "r_x")
 end)

@@ -30,6 +30,7 @@ LAST_POPE = 0;
 PAPAL_STATES_DEAD = false;
 POPE_CONTROLLING_FACTION = "mk_fact_papacy";
 POPE_DEAD = false;
+POPE_TRAIT_PENDING = false; -- POPE-6: in MP the new Pope's trait waits for his leader event (saved)
 
 function Add_Pope_Listeners()
 	cm:add_listener(
@@ -37,6 +38,13 @@ function Add_Pope_Listeners()
 		"CharacterBecomesFactionLeader",
 		true,
 		function(context) CharacterBecomesFactionLeader_Pope(context) end,
+		true
+	);
+	cm:add_listener(
+		"CharacterBecomesFactionLeader_Pope_Trait",
+		"CharacterBecomesFactionLeader",
+		true,
+		function(context) CharacterBecomesFactionLeader_Pope_Trait(context) end,
 		true
 	);
 	cm:add_listener(
@@ -142,6 +150,17 @@ function CharacterBecomesFactionLeader_Pope(context)
 	end
 end
 
+-- POPE-6: a queued kill changes the leader later in the turn, so the new Pope is read from the event (PLAYBOOK K1).
+function CharacterBecomesFactionLeader_Pope_Trait(context)
+	local character = context:character();
+
+	if POPE_TRAIT_PENDING == true and character:faction():name() == PAPAL_STATES_KEY then
+		POPE_TRAIT_PENDING = false;
+		cm:force_add_trait("character_cqi:"..character:command_queue_index(), "cha_trait_pope", false);
+		cm:hide_character("character_cqi:"..character:command_queue_index(), true);
+	end
+end
+
 function FactionTurnStart_Pope(context)
 	local papacy = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
 
@@ -159,8 +178,7 @@ function FactionTurnStart_Pope(context)
 		end
 	end
 
-	-- POPE-6: off in MP. The old Pope's kill reached one PC only in MP (session 2026-10-30), so the first Pope stays.
-	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and cm:is_multiplayer() == false then
+	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and MP_Once_Per_Round("pope_succession") then
 		local turn_number = cm:model():turn_number();
 		local years_in_office = (turn_number - LAST_POPE) / 2;
 
@@ -233,12 +251,13 @@ function Pope_Changeover(name, age)
 	if papacy:has_faction_leader() then
 		local current_pope = papacy:faction_leader();
 
+		POPE_TRAIT_PENDING = cm:is_multiplayer();
 		cm:set_character_immortality("character_cqi:"..current_pope:command_queue_index(), false);
-		cm:kill_character("character_cqi:"..current_pope:command_queue_index(), false, false);
+		cm:kill_character("character_cqi:"..current_pope:command_queue_index(), false, cm:is_multiplayer()); -- POPE-6: queued in MP (PLAYBOOK K1)
 	end
 	
 	-- Give the new Pope his trait and hide him
-	if papacy:has_faction_leader() then
+	if cm:is_multiplayer() == false and papacy:has_faction_leader() then
 		local current_pope = papacy:faction_leader();
 
 		cm:force_add_trait("character_cqi:"..current_pope:command_queue_index(), "cha_trait_pope", false);
@@ -332,6 +351,7 @@ cm:register_saving_game_callback(
 		cm:save_value("LAST_POPE", LAST_POPE, context);
 		cm:save_value("PAPAL_STATES_DEAD", PAPAL_STATES_DEAD, context);
 		cm:save_value("POPE_CONTROLLING_FACTION", POPE_CONTROLLING_FACTION, context);
+		cm:save_value("POPE_TRAIT_PENDING", POPE_TRAIT_PENDING, context);
 	end
 );
 
@@ -342,5 +362,6 @@ cm:register_loading_game_callback(
 		LAST_POPE = cm:load_value("LAST_POPE", 0, context);
 		PAPAL_STATES_DEAD = cm:load_value("PAPAL_STATES_DEAD", false, context);
 		POPE_CONTROLLING_FACTION = cm:load_value("POPE_CONTROLLING_FACTION", "mk_fact_papacy", context);
+		POPE_TRAIT_PENDING = cm:load_value("POPE_TRAIT_PENDING", false, context);
 	end
 );

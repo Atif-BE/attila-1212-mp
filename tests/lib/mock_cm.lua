@@ -51,6 +51,7 @@ local RECORDED = {
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
 	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
+	"set_region_abandoned",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -129,6 +130,9 @@ function Mock.new(opts)
 		local faction_cqi = f.cqi or (100 + #factions + 1)
 		local own_regions, forces, characters = {}, {}, {}
 		for _ = 1, (f.characters or 0) do table.insert(characters, strict("character", {})) end
+		for _, cqi in ipairs(f.character_cqis or {}) do
+			table.insert(characters, strict("character", { command_queue_index = function() return cqi end }))
+		end
 		for _, fc in ipairs(f.forces or {}) do
 			local general = strict("character", {
 				logical_position_x = function() return fc.x end,

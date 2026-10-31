@@ -79,8 +79,8 @@ local function pope_rolls(multiplayer, humans)
 	return #m.draws
 end
 
-test("POPE-2 MP: no Pope replacement roll at all (succession is off in MP, POPE-6)", function()
-	eq(pope_rolls(true, { "mk_fact_france", "mk_fact_england" }), 0)
+test("POPE-2 MP: one Pope replacement roll per round, not one per human", function()
+	eq(pope_rolls(true, { "mk_fact_france", "mk_fact_england" }), 1)
 end)
 
 test("POPE-2 SP: one roll per round as before", function()

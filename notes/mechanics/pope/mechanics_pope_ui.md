@@ -14,7 +14,7 @@
 - **Differences from SP (user, 2026-10-30):** the crusade bundle goes on the faction leader's army only, if they lead one, because a dilemma cannot pick an army. In co-op, the human ally of a human target owner is not asked.
 - **Proof:** `tests/mechanics/pope/mechanics_pope_crusades_test.lua`, "PUI-1".
 - **Confidence:** MEDIUM. It uses the proven `MP_Choice` path (ANNEX-1 passed in game), but the join itself has only been tested against mocks.
-- **In-game:** not yet tested (test campaign turn 11).
+- **In-game:** not yet tested (test campaign turn 3).
 
 ### PUI-2 HIGH — Recruiting crusader units from a UI click
 - Where: `:369-447`. `cm:add_unit_to_force` at `:379`, the cap decrement `CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name]` at `:387` (saved at `mechanics_pope_crusades.lua:1038`), plus `TriggerShortcut("auto_merge_units")` (`:413`) and `SimulateClick` (`:435`, `:442`, `:547`, `:551`) driven by `TimeTrigger` (`:516-567`).
