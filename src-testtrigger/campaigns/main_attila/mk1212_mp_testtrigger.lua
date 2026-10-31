@@ -45,8 +45,8 @@
 --     native synced command. If so, RecruitmentItemIssuedByPlayer shows in both logs ("sim_click_event" notes, also written
 --     for a hand-made recruitment, the control) and the game stays in sync, and that event can carry a click to every PC.
 --     Each note names the event's data and accessors, which show what such a channel could carry. It is not saved.
---   Turns 1-7, sim_click_build (Blocker 1), also in SP: as above, but with a settlement's panel open and no unit card to
---     click, so a closed or empty recruitment list falls through to this. That PC hovers each visible building slot until the popup offers a usable building, clicks it, and 1.5 seconds
+--   Turns 1-7, sim_click_build (Blocker 1), also in SP: with no unit card to click, the objectives click arms this, because
+--     it closes the settlement panel. The next settlement panel opened then runs it, once. That PC hovers each visible building slot until the popup offers a usable building, clicks it, and 1.5 seconds
 --     later clicks the same card in the slot, which cancels it. BuildingConstructionIssuedByPlayer must show in both logs
 --     with the same residence_region, and the treasury must end unchanged. "sim_click_build" notes name each step.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
@@ -74,7 +74,9 @@ local u1_clicked = false; -- per PC on purpose: the probe tests a click on one m
 local SIM_CLICK_CALLS = { "SimulateClick", "SimulateLClick" };
 local sim_clicks = 0; -- per PC on purpose, like u1_clicked
 local sim_build; -- the scripted build in progress on this PC: { slot, slot_id, card_id }
+local sim_build_armed = false; -- per PC on purpose, not saved
 local SIM_BUILD_MAX_DEPTH = 8;
+local SIM_BUILD_START_TRIGGER = "MK1212_TT_Sim_Build_Start";
 local SIM_BUILD_PICK_TRIGGER = "MK1212_TT_Sim_Build_Pick";
 local SIM_BUILD_CANCEL_TRIGGER = "MK1212_TT_Sim_Build_Cancel";
 local SIM_BUILD_HOVER_SECONDS = 0.3; -- for the popup to appear
@@ -512,11 +514,42 @@ local function Sim_Build_Cancel()
 	note("sim_click_build", "cancel", "skipped", "card_not_in_a_slot=" .. card_id);
 end
 
+local function Sim_Build_Start()
+	local faction_name = cm:get_local_faction();
+
+	if sim_build then
+		note("sim_click_build", "skipped", "already_running");
+	elseif cm:model():turn_number() >= U1_CLICK_TURN then
+		note("sim_click_build", "skipped", "past_turn_7");
+	elseif context_faction_name and context_faction_name ~= faction_name then
+		note("sim_click_build", "skipped", "not_your_turn=" .. context_faction_name);
+	elseif #visible_slots() == 0 then
+		note("sim_click_build", "skipped", "no_building_slot");
+	else
+		sim_build = { slot = 1 };
+		Sim_Build_Hover();
+	end
+end
+
+-- The objectives click closes the settlement panel, so it only arms this (session of 2026-10-31).
+local function PanelOpenedCampaign_TestTrigger(context)
+	if sim_build_armed and context.string == "settlement_panel" then
+		sim_build_armed = false;
+		cm:add_time_trigger(SIM_BUILD_START_TRIGGER, SIM_BUILD_HOVER_SECONDS);
+	end
+end
+
 local function TimeTrigger_TestTrigger(context)
 	local steps = { [SIM_BUILD_PICK_TRIGGER] = Sim_Build_Pick, [SIM_BUILD_CANCEL_TRIGGER] = Sim_Build_Cancel };
 	local step = steps[context.string];
 
-	if step and sim_build then
+	if context.string == SIM_BUILD_START_TRIGGER then
+		step = Sim_Build_Start;
+	elseif not sim_build then
+		step = nil;
+	end
+
+	if step then
 		local ok, err = pcall(step);
 
 		if not ok then
@@ -524,22 +557,6 @@ local function TimeTrigger_TestTrigger(context)
 			note("sim_click_build", "error", tostring(err));
 		end
 	end
-end
-
--- True if a settlement panel is open, so the build probe runs.
-local function Sim_Build_Start()
-	if sim_build then
-		note("sim_click_build", "skipped", "already_running");
-		return true;
-	end
-
-	if #visible_slots() == 0 then
-		return false;
-	end
-
-	sim_build = { slot = 1 };
-	Sim_Build_Hover();
-	return true;
 end
 
 -- Blocker 1 probe: a simulated click on a native button, on one PC (see the header).
@@ -554,10 +571,9 @@ local function Sim_Click_Recruit()
 	local card_uic, reason = find_recruit_card();
 
 	if not card_uic then
-		if not Sim_Build_Start() then
-			note("sim_click_recruit", "skipped", reason);
-		end
-
+		note("sim_click_recruit", "skipped", reason);
+		sim_build_armed = true;
+		note("sim_click_build", "armed");
 		return;
 	end
 
@@ -691,6 +707,14 @@ cm:add_listener(
 	"ComponentLClickUp",
 	true,
 	function(context) ComponentLClickUp_TestTrigger(context) end,
+	true
+);
+
+cm:add_listener(
+	"PanelOpenedCampaign_MK1212_TestTrigger",
+	"PanelOpenedCampaign",
+	true,
+	function(context) PanelOpenedCampaign_TestTrigger(context) end,
 	true
 );
 
