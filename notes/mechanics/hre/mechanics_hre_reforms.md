@@ -5,12 +5,18 @@
 ## Findings
 
 ### HRER-1 HIGH — A human emperor passes reforms from a UI click
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HREU-1)
+- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `mechanics_hre_ui.lua:239-246` calls `Pass_Reform` (`:153-244`).
 - What: `Pass_Reform` removes and applies effect bundles, rebuilds the electors, sets `force_diplomacy` and `force_make_peace` between all members (reform 5), runs `grant_faction_handover` to annex every member plus region bundles (reform 9), and deducts authority.
 - Why it desyncs: only the clicking machine runs any of this. Wars, peace and whole factions then differ between machines.
 - Fix direction: send it through a synced UI event and run it in the handler.
 
 ### HRER-2 HIGH — Human reform votes are cast and retracted from UI clicks
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HREU-1)
+- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `mechanics_hre_ui.lua:247-256` calls `Cast_Vote_Reform` and `Remove_Vote_Reform` (`:246-256`). `Calculate_Reform_Votes` (`:101-121`) keeps a human's vote only if it is already in `reforms_votes` (`:113-116`).
 - Why it desyncs: `reforms_votes` differs between machines, so the AI emperor's pass condition (`:91`) differs and an AI reform passes on one machine only.
 - Fix direction: route through a synced UI event.

@@ -19,6 +19,14 @@
 - Why it matters in MP: nothing reads the file back, so it does not feed logic. But if `io` is nil in the game sandbox (UNVERIFIED), every `DebugLog` call throws. Calls inside `pcall` would abort part-way, and `State_Check` (`factions.lua:446`) is not inside a `pcall`. It would fail the same way on every machine, so it is deterministic but breaks behaviour.
 - Fix direction: route through the mod's normal logger or make it a no-op.
 
+### HRE-3 HIGH — Set-up and reform votes read `cm:is_new_game()`, and old MP saves have no HRE state
+- Where: `original/.../mechanics_hre_reforms.lua:109`, read each round. The `if cm:is_new_game()` set-up in each `Add_*_Listeners`.
+- What: vanilla's `is_new_game()` is `__save_counter == 1` (`lib_campaign_manager.lua:655`), and the counter rises in the saving callback (`:504`). So it can differ between machines once one has saved. Whether a client runs that callback is not known. An old MP save is not new, so set-up would never run.
+- Why it desyncs: a human member's reform vote is re-tallied on one machine and frozen on the other, so `reforms_votes` splits, and an AI emperor's reform can pass on one machine.
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (no per-machine read is left on this path)
+- **Fix:** In MP, `mkHRE.mp_started` (saved) decides set-up, on a new campaign and on an old save alike. `Is_First_Run()` replaces `cm:is_new_game()` in set-up and in `Calculate_Reform_Votes`. `mp_started` is set before any UI work, and UI at boot and inside state changes runs protected in MP, so a UI error on one machine stops nothing else there. SP still uses `cm:is_new_game()`.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
+
 ## Safe local-only uses
 - `mkHRE:Button_Check()` (`:53-63`): uses the local faction only to show or hide `button_hre`. UI only.
 - Save/load callbacks (`:77-87`): registered unconditionally at require time, so identical on every machine. In MP they save and load the default `mkHRE.destroyed=false`. No issue.

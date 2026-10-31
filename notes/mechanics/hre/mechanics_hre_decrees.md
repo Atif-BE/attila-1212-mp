@@ -5,6 +5,9 @@
 ## Findings
 
 ### HRED-1 HIGH — A human emperor's decree is activated from a UI click
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HREU-1)
+- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `mkHRE:Activate_Decree` (`:108-134`) is called from `ComponentLClickUp` at `mechanics_hre_ui.lua:231-236`.
 - What: it applies effect bundles to every HRE faction (`:170-180`), deducts Imperial Authority (`:113`), sets `active_decree` and the turns left, and calls `Refresh_Region_Growths_Population(true)`.
 - Why it desyncs: only the clicking machine applies the bundles and deducts authority. Every other machine's model is missing them.

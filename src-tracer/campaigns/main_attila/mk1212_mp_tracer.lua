@@ -29,6 +29,7 @@
 --   A probe details          engine probe or test note:
 --                              Q9  "liberation liberator liberated allied=bool at=event|turn_end:faction"
 --                              Q10 "humans_allied a b allied=bool" (once, at the first world snapshot)
+--                              Q13 "hre_stance member emperor stance=n" (each member, at the emperor's turn start)
 --                              "scenario name step ..." written by the test-trigger pack via MK1212_MP_TRACER_NOTE
 --                              "script_error_rewrapped moment": script_error came or changed after the tracer loaded
 --   SERR message             a game script called script_error (incl. errors the fixes pack's guards
@@ -42,7 +43,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "11";
+local TRACER_VERSION = "12";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -481,10 +482,25 @@ local function log_humans_allied()
 	end
 end
 
+-- Q13: HRE member states come from this value, so every machine must read the same one.
+local function log_hre_stances()
+	local emperor_key = mkHRE.emperor_key;
+	for i = 1, #mkHRE.factions do
+		local member = mkHRE.factions[i];
+		if member ~= emperor_key then
+			emit("A", "hre_stance", member, emperor_key,
+				"stance=" .. tostring(cm:model():campaign_ai():strategic_stance_between_factions(member, emperor_key)));
+		end
+	end
+end
+
 local function on_faction_turn(context, phase)
 	local faction = context:faction();
 	if phase == "start" then
 		acting_faction = faction:name();
+		if mkHRE and faction:name() == mkHRE.emperor_key then
+			guard("hre_stance", log_hre_stances);
+		end
 		local turn = now_turn();
 		if turn ~= last_world_turn then
 			last_world_turn = turn;

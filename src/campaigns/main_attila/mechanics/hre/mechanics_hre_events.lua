@@ -89,7 +89,7 @@ function mkHRE:Add_Event_Listeners(emperor_key)
         )
 
         -- Initialize HRE events timer if this is a new game
-        if cm:is_new_game() then
+        if self:Is_First_Run() then
             hre_events_timer = cm:random_number(hre_events_turns_between_dilemmas_max - 1, hre_events_min_turn - 1)
         end
     else

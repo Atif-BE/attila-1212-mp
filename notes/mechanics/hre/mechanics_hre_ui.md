@@ -5,6 +5,9 @@
 ## Findings
 
 ### HREU-1 HIGH — UI clicks change model state directly, with no sync
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (no click reaches state in MP)
+- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `OnComponentLClickUp_HRE_UI` (`:203-277`):
   - `:221` `Cast_Vote_For_Faction(cm:get_local_faction(), hre_faction_selected)` (election vote)
   - `:228` `Cast_Vote_For_Factions_Candidate_HRE(...)` (back a candidate)
@@ -16,11 +19,17 @@
 - Fix direction: each button sends a synced UI event carrying (faction, action, argument). The handler, run on every machine, does the state change and then refreshes the UI locally.
 
 ### HREU-2 LOW — Turn-end handler closes the panel and disables the button on every human's turn end
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (UI only)
+- **Fix:** In MP only this machine's own player ending their turn closes the panel.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `:279-288`. It checks `context:faction():is_human()`, not whether the faction is the local one.
 - Why it breaks MP: in MP, another human ending their turn closes this player's panel and sets `button_hre` to inactive. UI only, so no desync, but it hurts usability.
 - Fix direction: compare with `cm:get_local_faction()`.
 
 ### HREU-3 LOW — UI code writes to the shared `emperors_names_numbers` table
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (UI only)
+- **Fix:** In MP the panel no longer writes `emperors_names_numbers`.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `:365-369`, `:389-393`.
 - What: opening the panel stores `1` for an unseen forename. The model code at `mechanics_hre_factions.lua:887-891` increments the same table, so a machine that opened the panel gets a different count than one that did not. It only affects displayed regnal numbers, not model state. The table is not saved (HREF-5).
 

@@ -245,7 +245,7 @@ local function initialized(multiplayer)
 end
 
 test("DEC-UI-3, ANNEX-1: MP turns the Decisions panel and Annex Vassals on, SP is unchanged", function()
-	eq(initialized(true), { "Annex_Vassals", "Decisions", "Dynamic_Faction_Names", "Islamic", "Plague", "Pope", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
+	eq(initialized(true), { "Annex_Vassals", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague", "Pope", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
 	eq(initialized(false), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
 		"Pope", "Population", "Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
 end)

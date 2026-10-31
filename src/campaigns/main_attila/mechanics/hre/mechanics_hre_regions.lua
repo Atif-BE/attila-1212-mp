@@ -25,10 +25,10 @@ function mkHRE:Add_Region_Listeners()
 		true
 	);
 
-	if cm:is_new_game() then
+	if self:Is_First_Run() then
 		for i = 1, #self.regions do
 			local region_name = self.regions[i];
-			local region_owning_faction_name = cm:model():world():region_manager():region_by_key(region_name):owning_faction():name();
+			local region_owning_faction_name = self:Region_Owner_Name(region_name);
 
 			if HasValue(self.factions, region_owning_faction_name) then
 				table.insert(self.regions_in_empire, region_name);
@@ -67,8 +67,8 @@ function mkHRE:Check_Regions_In_Empire()
     -- Check each HRE region
     for i = 1, #self.regions do
         local region_name = self.regions[i]
-        local region_owning_faction_name = cm:model():world():region_manager():region_by_key(region_name):owning_faction():name()
-        
+        local region_owning_faction_name = self:Region_Owner_Name(region_name)
+
         if HasValue(self.factions, region_owning_faction_name) then
             table.insert(regions_in_empire, region_name)
             

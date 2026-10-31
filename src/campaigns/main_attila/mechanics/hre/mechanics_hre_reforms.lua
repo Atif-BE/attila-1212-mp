@@ -79,7 +79,7 @@ function mkHRE:Add_Reform_Listeners()
 		true
 	);
 
-	if cm:is_new_game() then
+	if self:Is_First_Run() then
 		self:Calculate_Reform_Votes();
 	end
 end
@@ -106,7 +106,7 @@ function mkHRE:Calculate_Reform_Votes()
 		local faction = cm:model():world():faction_by_key(faction_name);
 		local faction_state = self:Get_Faction_State(faction_name);
 
-		if cm:is_new_game() or faction:is_human() == false then
+		if self:Is_First_Run() or faction:is_human() == false then
 			if faction_state == "loyal" or faction_state == "puppet" or faction_state == "neutral" then
 				table.insert(tab, faction_name);
 			end
@@ -214,7 +214,7 @@ function mkHRE:Pass_Reform(reform_number)
     self:Remove_Imperial_Expansion_Effect_Bundles(self.emperor_key)
     self:Remove_Unlawful_Territory_Effect_Bundles(self.emperor_key)
     self:HRE_Vanquish_Pretender()
-    self:CloseHREPanel(false)
+    self:Protected_UI("CloseHREPanel", false)
 
     if IRONMAN_ENABLED then
       Unlock_Achievement("achievement_renovatio_imperii")

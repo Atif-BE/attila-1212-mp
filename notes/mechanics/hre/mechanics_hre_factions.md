@@ -5,6 +5,9 @@
 ## Findings
 
 ### HREF-1 MEDIUM — MP-active areas read `mkHRE` globals that stay frozen at their defaults in MP
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (every reader runs on saved, synced `mkHRE`)
+- **Fix:** HRE is on in MP, so readers see live values and members stop forming kingdoms, as in SP. The MP dilemma paths sit behind the same gates. Known gap: a queued kingdom or Rome dilemma answered after its faction became emperor is not re-checked; see slice C of `MP_PLAN.md`.
+- **Proof:** `tests/mechanics/dfn_panel_mp_test.lua`, the `tests/kingdoms/` tests. In-game: not yet.
 - Where: defaults at `:17` (`emperor_key = "mk_fact_hre"`) and `:31` (`factions = {}`). `factions` is only filled from `factions_start` inside `Add_Faction_Listeners` (`:107-109`), which never runs in MP. Readers: `mechanics/mechanics_dynamic_faction_names.lua:52,81,164,178,191,229-233,316-320`, `kingdoms/kingdom_*.lua` (for example `kingdom_byzantium.lua:47,115` and `kingdom_italy.lua:51,103`), `byzantium/byzantium_reconquest.lua:63,255`, `mechanics/population/mechanics_population.lua:639`.
 - What: in MP, `HasValue(mkHRE.factions, x)` is always false, `mkHRE.emperor_key` is always `mk_fact_hre`, and `active_decree` is always `"nil"`.
 - Why it matters in MP: this is deterministic, so it does not desync today. But MP and SP behave differently: HRE members are not blocked from forming kingdoms, and DFN always names `mk_fact_hre` as the emperor. If HRE is enabled later, these readers start seeing values that change at runtime. Every machine then has to hold an identical `mkHRE` state, or DFN and kingdom checks diverge too.
@@ -53,6 +56,22 @@
 - `:309-312`: `member_faction` is a string, so `emperor_faction:at_war_with(member_faction)` and `member_faction:started_war_this_turn()` throw.
 - `:508-514`: the `>= 7` branch can never run.
 - Both fail identically on every machine. Listed only so nobody mistakes them for MP bugs.
+
+### HREF-8 MEDIUM — `Emperor_Check` blocks its own election (same on every machine, SP too)
+- Where: `original/.../mechanics_hre_factions.lua:666`, then `mechanics_hre_elections.lua:137`.
+- What: it sets `election_in_progress`, then `Process_Election_Result_HRE_Elections` returns at once because that flag is set. Nothing clears it. So a dead emperor with no pretender gets no successor, and the same flag blocks the next `CharacterBecomesFactionLeader` election until a reload.
+- Status: OPEN, not fixed: a gameplay change, for a deliberate decision like POP-6. Not a desync. The panel also errors on a dead emperor (`mechanics_hre_ui.lua:349`, UI only).
+
+### HREF-9 MEDIUM — The pretender nomination repeats and goes out in another faction's turn (MPC-2)
+- Where: `original/.../mechanics_hre_factions.lua:147-151`, `:874`, handler `:258`.
+- What: under an excommunicated emperor with no pretender, each emperor turn triggers the dilemma for a human, in the emperor's turn. `emperor_pretender_key` stays `"nil"` until the answer, so copies pile up. Each stale "reject" costs 2 favour again, and a stale "accept" overwrites whatever pretender then exists.
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (same pattern as the crusade and annex offers; `MP_Choice` cannot hold 1212's own key)
+- **Fix:** In MP one offer (`mp_pretender_offer`, saved) waits for that human's turn start and blocks others until answered or lost (`MP_CHOICE_LOST_TURNS`). A late answer changes nothing. A dead candidate releases it. `Pretender_Offer_Valid` re-checks at the trigger and at the answer: not the emperor's ally, no pretender or cooldown, not a member, not excommunicated, empire not ended. SP unchanged.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
+
+### HREF-10 LOW — On an old MP save, `Pretender_End_Mission` overrides a mission that was never issued
+- Where: `src/.../mechanics_hre_factions.lua`, the `override_mission_succeeded_status` calls. A human Sicily on a save past turn 2 never got its story mission.
+- Status: OPEN, accepted: SP does the same for a pretender who came through the nomination dilemma, which has no mission, and it runs alike on every machine.
 
 ## Safe local-only uses
 - `Button_Check()` calls (`:206, :291, :916, :945`): button visibility only.

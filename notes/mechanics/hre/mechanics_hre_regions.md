@@ -27,5 +27,12 @@
 ### HREG-4 LOW — `regions_unlawful_territory` is saved but never written
 - Where: `:17`, `:209`, `:217`. Dead state. No MP impact.
 
+### HREG-5 LOW — Region owner reads fail on an abandoned region
+- Where: `original/.../mechanics_hre_regions.lua:31`, `:70`, `mechanics_hre_factions.lua:348`, `:428`, `mechanics_hre_ui.lua:168`, `:271`, `:442`, `:798`.
+- What: `owning_faction():name()` on a null owner. The stopgap abandons regions in MP (STOP-1), so a whole region check or the panel could fail. Razed regions belong to the rebels (`mk1212_common.lua:353`), so razing does not cause this.
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (`is_null_interface` on an owner has precedent in 1212)
+- **Fix:** `mkHRE:Region_Owner_Name` returns nil for an abandoned region, and every caller copes. **SP change, bug fix:** the same reads, for abandoned regions only.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
+
 ## Dependencies
 - `mkHRE.regions`, `mkHRE.frankfurt_region_key`, `mkHRE.factions`, `Change_Imperial_Authority`.

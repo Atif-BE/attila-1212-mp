@@ -20,7 +20,7 @@ function mkHRE:Add_Election_Listeners()
 		true
 	);
 
-	if cm:is_new_game() then
+	if self:Is_First_Run() then
 		self.elector_votes = DeepCopy(self.elector_votes_start);
 	end
 end

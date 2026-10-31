@@ -49,17 +49,20 @@ Nothing ships to players until C is done. HRE stays off in MP until B.
 9. Old-save setup.
 10. `Add_HRE_Listeners` in the MP branch. Test the DFN and kingdom readers with live `mkHRE` state (HREF-1).
 
+Also done in B: 1212's HRE and Sicily story on in MP (STORY-HRE; Sicily's crusade dilemma stays SP-only, as `mpfix_crusade_*` already asks), one pretender offer at a time (HREF-9), abandoned regions (HREG-5).
+
 **C. Human choices, on `MP_Choice`.**
 11. Reform votes and passing a reform.
 12. Election vote.
 13. Decree pages.
 14. Reform 9 leaves humans out.
 15. Generated `mpfix_hre_*` dilemmas and `.loc` rows.
+16. The 9 kingdom and Rome handlers re-check the HRE gate at the answer: a human elected emperor while a form-kingdom dilemma is queued must not form it.
 
 **D. In game.** Test-trigger scenarios for a forced election, decree, reform and pretender, on the rig. Include Frankfurt's transfer to a new emperor: it lands at a turn end, a moment no script transfer has been seen at in MP. HRE stays MEDIUM at best until seen.
 
 ## Not in scope
 
 - Population stays off. Decrees and reform 9 run without it in MP.
-- HRED-5, HREF-7, HREL-5, HRER-5 are the same on every machine: they need their own decision, as POP-6 does.
+- HRED-5, HREF-7, HREF-8, HREL-5, HRER-5 are the same on every machine: they need their own decision, as POP-6 does.
 - `DebugLog`'s `io.open` (HRE-2) writes a file nothing reads and logic never sees. Left as is unless `io` turns out to be missing in game.

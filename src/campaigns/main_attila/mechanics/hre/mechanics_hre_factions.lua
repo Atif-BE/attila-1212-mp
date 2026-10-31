@@ -29,6 +29,8 @@ mkHRE.frankfurt_status = "capital";
 mkHRE.liberated_faction = nil;
 mkHRE.liberated_factions_pending = {}; -- MP fixes submod (HREF-2): "faction|liberator", waiting for the next turn boundary, in event order (saved).
 mkHRE.frankfurt_transfer_pending = false; -- MP fixes submod (HREF-2): same, saved.
+mkHRE.mp_pretender_offer = "nil"; -- MP fixes submod (HREF-9): the human waiting to be offered the pretendership, or asked already (saved).
+mkHRE.mp_pretender_offer_turn = 0; -- MP fixes submod (HREF-9): the turn it was asked, 0 if not yet (saved).
 mkHRE.liberation_disabled = true;
 mkHRE.factions = {};
 mkHRE.factions_to_states = {};
@@ -113,7 +115,7 @@ function mkHRE:Add_Faction_Listeners()
 		true
 	);
 
-	if cm:is_new_game() then
+	if self:Is_First_Run() then
 		self.factions = DeepCopy(self.factions_start);
 		self.factions_to_states = DeepCopy(self.factions_to_states_start);
 
@@ -134,6 +136,7 @@ function FactionTurnStart_HRE_Factions(context)
     local faction_name = context:faction():name();
 
     mkHRE:Resolve_Pending();
+    mkHRE:Pretender_Offer_Check(faction_name);
 
     if faction_name == mkHRE.emperor_key and mkHRE.current_reform < 9 then
         local faction_list = cm:model():world():faction_list();
@@ -275,6 +278,20 @@ end
 
 function DilemmaChoiceMadeEvent_HRE_Pretender(context)
 	if context:dilemma() == "mk_dilemma_hre_pretender_nomination" then
+		if cm:is_multiplayer() then
+			-- MP fixes submod (HREF-9): a late answer to an offer already counted as lost changes nothing.
+			if mkHRE.mp_pretender_offer ~= context:faction():name() or mkHRE.mp_pretender_offer_turn == 0 then
+				return;
+			end
+
+			mkHRE.mp_pretender_offer = "nil";
+			mkHRE.mp_pretender_offer_turn = 0;
+
+			if not mkHRE:Pretender_Offer_Valid(context:faction():name()) then
+				return;
+			end
+		end
+
 		if context:choice() == 0 then
 			-- Choice made to become a pretender!
 			local pretender = context:faction():name();
@@ -371,7 +388,7 @@ function GarrisonAttackedEvent_HRE_Factions(context)
 end
 
 function GarrisonOccupiedEvent_HRE_Frankfurt(context)
-	local frankfurt_owner_name = cm:model():world():region_manager():region_by_key(mkHRE.frankfurt_region_key):owning_faction():name();
+	local frankfurt_owner_name = mkHRE:Region_Owner_Name(mkHRE.frankfurt_region_key);
 	local region_name = context:garrison_residence():region():name();
 	local region_owning_faction_name = context:garrison_residence():region():owning_faction():name();
 
@@ -460,10 +477,10 @@ function mkHRE:Resolve_Liberation(faction_name, liberator_key)
 end
 
 function mkHRE:Resolve_Frankfurt_Transfer()
-	local owning_faction_name = cm:model():world():region_manager():region_by_key(mkHRE.frankfurt_region_key):owning_faction():name();
+	local owning_faction_name = mkHRE:Region_Owner_Name(mkHRE.frankfurt_region_key);
 
 	-- If conqueror is an HRE faction, transfer Frankfurt to the new emperor!
-	if owning_faction_name ~= mkHRE.emperor_key and HasValue(mkHRE.factions, owning_faction_name) then
+	if owning_faction_name and owning_faction_name ~= mkHRE.emperor_key and HasValue(mkHRE.factions, owning_faction_name) then
 		Transfer_Region_To_Faction(mkHRE.frankfurt_region_key, mkHRE.emperor_key);
 	end
 end
@@ -881,7 +898,46 @@ function mkHRE:Replace_Emperor(faction_name)
     end
 end
 
+-- MP fixes submod (HREF-9): 1212 asks in the emperor's turn, and asks again each turn until answered, but the engine
+-- keeps every copy and a dilemma belongs in the player's own turn (MPC-2). So in MP one offer waits for that player's
+-- turn start, and no other is made until it is answered or lost.
+function mkHRE:Pretender_Offer_Check(faction_name)
+	if self.mp_pretender_offer == faction_name then
+		local turn_number = cm:model():turn_number();
+
+		if self.mp_pretender_offer_turn == 0 then
+			if self:Pretender_Offer_Valid(faction_name) then
+				self.mp_pretender_offer_turn = turn_number;
+				cm:trigger_dilemma(faction_name, "mk_dilemma_hre_pretender_nomination");
+			else
+				self.mp_pretender_offer = "nil";
+			end
+		elseif self.mp_pretender_offer_turn + MP_CHOICE_LOST_TURNS <= turn_number then
+			self.mp_pretender_offer = "nil";
+			self.mp_pretender_offer_turn = 0;
+		end
+	end
+end
+
+-- The offer can wait for turns, and the world moves on: the emperor may have changed, or the empire ended.
+function mkHRE:Pretender_Offer_Valid(faction_name)
+	local faction = cm:model():world():faction_by_key(faction_name);
+
+	return not self.destroyed and self.current_reform < 9 and self.emperor_pretender_key == "nil" and self.emperor_pretender_cooldown <= 0
+		and FactionIsAlive(faction_name) and FactionIsAlive(self.emperor_key) and HasValue(self.factions, faction_name) ~= true
+		and FACTION_EXCOMMUNICATED[faction_name] ~= true and faction:allied_with(cm:model():world():faction_by_key(self.emperor_key)) ~= true;
+end
+
 function mkHRE:Assign_New_Pretender(exclude_player)
+    if self.mp_pretender_offer ~= "nil" then
+        if FactionIsAlive(self.mp_pretender_offer) then
+            return;
+        end
+
+        self.mp_pretender_offer = "nil";
+        self.mp_pretender_offer_turn = 0;
+    end
+
     if self.emperor_pretender_cooldown > 0 then
         DebugLog("Assign_New_Pretender: Cooldown active (" .. tostring(self.emperor_pretender_cooldown) .. "). No new pretender assigned.");
         return;
@@ -931,7 +987,12 @@ function mkHRE:Assign_New_Pretender(exclude_player)
 		local pretender_faction = cm:model():world():faction_by_key(pretender);
 
 		if pretender_faction:is_human() then
-			cm:trigger_dilemma(pretender, "mk_dilemma_hre_pretender_nomination");
+			if cm:is_multiplayer() then
+				self.mp_pretender_offer = pretender;
+				self.mp_pretender_offer_turn = 0;
+			else
+				cm:trigger_dilemma(pretender, "mk_dilemma_hre_pretender_nomination");
+			end
 		else
 			self.emperor_pretender_key = pretender;
 			local faction_string = "factions_screen_name_"..pretender;
@@ -1173,6 +1234,8 @@ cm:register_saving_game_callback(
 		cm:save_value("mkHRE.liberation_disabled", mkHRE.liberation_disabled, context);
 		SaveTable(context, mkHRE.liberated_factions_pending, "mkHRE.liberated_factions_pending");
 		cm:save_value("mkHRE.frankfurt_transfer_pending", mkHRE.frankfurt_transfer_pending, context);
+		cm:save_value("mkHRE.mp_pretender_offer", mkHRE.mp_pretender_offer, context);
+		cm:save_value("mkHRE.mp_pretender_offer_turn", mkHRE.mp_pretender_offer_turn, context);
 	end
 );
 
@@ -1191,5 +1254,7 @@ cm:register_loading_game_callback(
 		mkHRE.liberation_disabled = cm:load_value("mkHRE.liberation_disabled", true, context);
 		mkHRE.liberated_factions_pending = LoadTable(context, "mkHRE.liberated_factions_pending");
 		mkHRE.frankfurt_transfer_pending = cm:load_value("mkHRE.frankfurt_transfer_pending", false, context);
+		mkHRE.mp_pretender_offer = cm:load_value("mkHRE.mp_pretender_offer", "nil", context);
+		mkHRE.mp_pretender_offer_turn = cm:load_value("mkHRE.mp_pretender_offer_turn", 0, context);
 	end
 );

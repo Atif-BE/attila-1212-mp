@@ -466,6 +466,9 @@ test("HREF-6: a human pretender's acceptance is announced to every human, the sa
 	local function run(local_faction)
 		local m, env = machine({ local_faction = local_faction })
 		env.mkHRE:Add_Faction_Listeners()
+		env.mkHRE.factions = { "mk_fact_hre", "mk_fact_saxony" } -- Bavaria is outside the empire, so it can be offered
+		env.mkHRE.mp_pretender_offer = "mk_fact_bavaria"
+		env.mkHRE.mp_pretender_offer_turn = 1
 		answer(m, "mk_fact_bavaria", "mk_dilemma_hre_pretender_nomination", 0)
 		return m, env
 	end

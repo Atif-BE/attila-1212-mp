@@ -20,6 +20,9 @@
 - Fix direction: use a synced RNG, and make sure votes are recalculated only from model events.
 
 ### HREL-3 HIGH — Human votes only enter through UI clicks
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HREU-1)
+- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `Refresh_HRE_Elections` skips human factions (`:388, :396`). Human votes are written only by `Cast_Vote_For_Faction` and `Cast_Vote_For_Factions_Candidate_HRE` (`:617-664`), which are called from `ComponentLClickUp` (`mechanics_hre_ui.lua:221, :228`).
 - Why it desyncs: the clicking machine stores the vote in `elector_votes` and other machines do not. The next `Process_Election_Result_HRE_Elections` (`:135-267`) counts different totals, so a different emperor is chosen. See HREU-1.
 - Fix direction: send votes through a synced UI event (`UITriggerScriptEvent`-style) and change `elector_votes` only inside its handler.

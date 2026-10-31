@@ -19,8 +19,12 @@ require("mechanics/hre/mechanics_hre_regions");
 require("mechanics/hre/mechanics_hre_ui");
 
 mkHRE.destroyed = false;
+mkHRE.mp_started = false; -- MP fixes submod (HRE-3): HRE has been set up in this MP campaign (saved).
+mkHRE.mp_setup = false; -- MP fixes submod (HRE-3): set-up is running, in a new campaign or an MP save from before HRE ran in MP.
 
 function Add_HRE_Listeners()
+	mkHRE.mp_setup = cm:is_multiplayer() and mkHRE.mp_started ~= true;
+
 	if not mkHRE.destroyed then
 		if mkHRE.current_reform < 9 then
 			mkHRE:Add_Faction_Listeners();
@@ -32,9 +36,47 @@ function Add_HRE_Listeners()
 		end
 	end
 
-	mkHRE:Add_UI_Listeners();
+	mkHRE.mp_setup = false;
+	mkHRE.mp_started = cm:is_multiplayer();
+
+	mkHRE:Protected_UI("Add_UI_Listeners");
 	mkHRE:Intro_Message();
 	mkHRE:Button_Check();
+end
+
+-- MP fixes submod (HRE-3): a UI error on one machine must not stop the state changes or mechanics that follow it
+-- there. It is reported, so a panel missing on one PC can be traced. SP runs it as 1212 does.
+function mkHRE:Protected_UI(method, ...)
+	if cm:is_multiplayer() == false then
+		return self[method](self, ...);
+	end
+
+	local success, error_msg = pcall(self[method], self, ...);
+
+	if not success then
+		script_error("HRE UI: "..method.." failed: "..tostring(error_msg));
+	end
+end
+
+-- 1212's set-up runs on a new game. MP fixes submod (HRE-3): cm:is_new_game() can differ between machines once a
+-- game has saved, and an MP save from before HRE ran in MP has no HRE state, so MP goes by its own saved flag.
+function mkHRE:Is_First_Run()
+	if cm:is_multiplayer() then
+		return self.mp_setup;
+	end
+
+	return cm:is_new_game();
+end
+
+-- MP fixes submod (HREG-5): the owner's key, nil for an abandoned region (the stopgap makes them).
+function mkHRE:Region_Owner_Name(region_name)
+	local owning_faction = cm:model():world():region_manager():region_by_key(region_name):owning_faction();
+
+	if owning_faction:is_null_interface() then
+		return nil;
+	end
+
+	return owning_faction:name();
 end
 
 function mkHRE:Intro_Message()
@@ -76,6 +118,10 @@ function mkHRE:Message_Factions()
 end
 
 function mkHRE:Button_Check()
+	self:Protected_UI("Button_Check_UI"); -- Runs inside state changes.
+end
+
+function mkHRE:Button_Check_UI()
 	local root = cm:ui_root();
 	local btnHRE = UIComponent(root:Find("button_hre"));
 	local faction_name = cm:get_local_faction();
@@ -102,11 +148,13 @@ end
 cm:register_saving_game_callback(
 	function(context)
 		cm:save_value("mkHRE.destroyed", mkHRE.destroyed, context);
+		cm:save_value("mkHRE.mp_started", mkHRE.mp_started, context);
 	end
 );
 
 cm:register_loading_game_callback(
 	function(context)
 		mkHRE.destroyed = cm:load_value("mkHRE.destroyed", false, context);
+		mkHRE.mp_started = cm:load_value("mkHRE.mp_started", false, context);
 	end
 );

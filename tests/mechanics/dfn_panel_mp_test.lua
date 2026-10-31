@@ -33,6 +33,7 @@ local function machine(opts)
 	env.FACTIONS_DFN_LEVEL = opts.levels or {}
 	env.DFN_NAMES_LOCALISATION["mk_fact_a_lvl5"] = opts.lvl5_name and "Empire of A" or nil
 	env.FactionIsAlive = function() return true end -- common's check needs more of the model than this test sets up
+	env.mkHRE = opts.mkHRE
 	env.Add_MK1212_Common_Listeners()
 	env.Add_Dynamic_Faction_Names_Listeners()
 	return m, env
@@ -88,6 +89,15 @@ test("MP: a human reaching 4 regions still becomes a kingdom on its own, and its
 	eq(renames(m), { { "mk_fact_a", "campaign_localised_strings_string_mk_fact_a_lvl2" } })
 	eq(env.FACTIONS_DFN_LEVEL["mk_fact_a"], 2)
 	eq(decisions(env), { { "found_an_empire", "mk_fact_a", false }, BOTH_HUMANS[3], BOTH_HUMANS[4] })
+end)
+
+test("HREF-1: with HRE on in MP, the emperor gets no kingdom rank and a member no empire rank, as in SP", function()
+	local m, env = machine({ a_regions = 4, mkHRE = { emperor_key = "mk_fact_a", factions = { "mk_fact_a" } } })
+	turn_start(m, "mk_fact_a")
+	eq(env.FACTIONS_DFN_LEVEL["mk_fact_a"], 1)
+	local m2, env2 = machine({ a_regions = 18, levels = { mk_fact_a = 2 }, mkHRE = { emperor_key = "mk_fact_b", factions = { "mk_fact_a", "mk_fact_b" } } })
+	turn_start(m2, "mk_fact_a")
+	eq(env2.FACTIONS_DFN_LEVEL["mk_fact_a"], 2)
 end)
 
 test("MP: a human kingdom reaching 18 regions still becomes an empire on its own, and its last entry goes", function()

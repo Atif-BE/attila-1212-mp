@@ -477,6 +477,27 @@ test("logs allied_with between human factions once, at the first world snapshot"
 	eq(probes, { { "mk_fact_latinempire", "mk_fact_seljuks", "allied=true" } })
 end)
 
+test("Q13: logs each HRE member's stance towards the emperor at the emperor's turn start, and only then", function()
+	local m, env, written = machine({ stances = { ["mk_fact_vassal|mk_fact_latinempire"] = -2 } })
+	env.mkHRE = { emperor_key = "mk_fact_latinempire", factions = { "mk_fact_latinempire", "mk_fact_vassal" } }
+	fire_turn(m, "mk_fact_seljuks")
+	fire_turn(m, "mk_fact_latinempire")
+	local probes = {}
+	for _, f in ipairs(lines_of(trace_text(written), "A")) do
+		if f[4] == "hre_stance" then table.insert(probes, { f[5], f[6], f[7] }) end
+	end
+	eq(probes, { { "mk_fact_vassal", "mk_fact_latinempire", "stance=-2" } })
+end)
+
+test("Q13: the stance probe changes no game state", function()
+	local m, env, written = machine()
+	env.mkHRE = { emperor_key = "mk_fact_latinempire", factions = { "mk_fact_latinempire", "mk_fact_vassal" } }
+	local log = #non_io(m.log)
+	fire_turn(m, "mk_fact_latinempire")
+	eq(#non_io(m.log), log)
+	eq(#m.draws, 0)
+end)
+
 -- Q7: post-battle captive events are logged as model events, so the battle event order is visible.
 test("logs post-battle captive and secondary-general events", function()
 	local m, env, written = machine()
@@ -557,14 +578,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 11", function()
+test("the header reports tracer version 12", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "11")
+	eq(version, "12")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()

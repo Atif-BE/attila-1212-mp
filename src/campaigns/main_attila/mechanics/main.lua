@@ -44,6 +44,7 @@ function Mechanic_Initializer()
 		Add_Annex_Vassals_Listeners(); -- MP fixes submod (ANNEX-1): human masters choose by turn-start dilemma.
 		Add_Decisions_Listeners(); -- MP fixes submod (DEC-UI-3): view-only panel; decisions are taken by turn-start dilemma.
 		Add_Dynamic_Faction_Names_Listeners();
+		Add_HRE_Listeners(); -- MP fixes submod (notes/mechanics/hre/MP_PLAN.md): the panel is view only; humans choose by turn-start dilemma.
 		Add_Islamic_Listeners();
 		Add_Plague_Listeners();
 		Add_Pope_Listeners();
