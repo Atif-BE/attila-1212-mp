@@ -5,12 +5,18 @@
 ## Findings
 
 ### HREG-1 MEDIUM — Region checks run once per human turn
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (same helper as COM-2; the timer path is HREF-2)
+- **Fix:** `Check_Regions_In_Empire` at human turn starts uses `MP_Once_Per_Round`.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:44-50`. `Check_Regions_In_Empire` runs on every human `FactionTurnStart`, and also from `GarrisonOccupiedEvent` (`mechanics_hre_factions.lua:387`) and the liberation timer (`mechanics_hre_factions.lua:426`, see HREF-2).
 - What: every time it runs, it removes and re-applies the expansionism bundles on all members (`:54-56`, `:102-110`).
 - Why it breaks MP: deterministic as long as the timer is fixed. With N humans it runs N times per round. When it is called from the timer (HREF-2), the bundle changes happen at different points in the model sequence on different machines.
 - Fix direction: run once per round from a model event.
 
 ### HREG-2 MEDIUM — Reconquered/lost messages sent to the local faction
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HRE-1)
+- **Fix:** Through `Message_Factions` (HRE-1).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:117-137`, `:143-163`.
 - What: the message goes to `cm:get_local_faction()`. The authority change at `:139` and `:165` is outside the local check, which is correct. Only the message is local. This is the same UNVERIFIED event-feed question as HRE-1.
 

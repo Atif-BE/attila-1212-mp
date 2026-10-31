@@ -11,6 +11,9 @@
 - Fix direction: when enabling HRE, treat `mkHRE.factions` and `mkHRE.emperor_key` as synced model state and test the DFN and kingdom readers with it.
 
 ### HREF-2 HIGH — Real-time `TimeTrigger`s drive model changes
+- **Status:** FIXED (2026-10-31) | Confidence: MEDIUM (a script region transfer at a human's turn end has not been seen in MP. In-game scenario in slice D)
+- **Fix:** In MP both timers become pending state (`liberated_factions_pending`, `frankfurt_transfer_pending`, saved), resolved at the next faction turn start or end, as VAS-1. The liberator is kept with the pending entry. SP keeps the timers.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:300` (`cm:add_time_trigger("hre_liberation_check", 0.5)`), `:806` (`"hre_frankfurt_transfer_delay"`), and the handler at `:408-435`.
 - What: half a second after a liberation, or after the emperor changes, the handler edits `mkHRE.factions`, calls `Set_Faction_State`, which runs `Refresh_HRE_Elections` and the AI votes with their RNG, and calls `Transfer_Region_To_Faction(frankfurt, emperor)`.
 - Why it desyncs: `TimeTrigger` runs on wall-clock time on each machine. A slow client can process it after a different model event (for example the next faction's `FactionTurnStart` or a battle) than the host does. The Frankfurt transfer and the RNG draws then happen at different points in the model sequence.
@@ -23,6 +26,9 @@
 - Fix direction: use a known-synced RNG, or derive a value deterministically from turn number and faction key.
 
 ### HREF-4 MEDIUM — Per-human checks run once per human turn, so the outcome depends on how many humans there are
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (same helper as COM-2)
+- **Fix:** `Check_Factions_In_Empire`, `Destroyed_Check` and `Emperor_Check` use `MP_Once_Per_Round`. `Button_Check` still runs for each human (UI).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:203-209`. `Check_Factions_In_Empire`, `Button_Check`, `Destroyed_Check` and `Emperor_Check` run on every human `FactionTurnStart`. `Emperor_Check` decrements `emperor_replacement_cooldown` at `:586-588`.
 - What: the code was written for one player. With N humans these run N times per round, so the cooldown runs N times faster and elections can fire mid-round between human turns.
 - Why it breaks MP: the model stays deterministic, but timing depends on how many humans there are.
@@ -35,6 +41,9 @@
 - Fix direction: save these values, or make them derivable from saved state.
 
 ### HREF-6 MEDIUM — Message events addressed to `cm:get_local_faction()`
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HRE-1)
+- **Fix:** Through `Message_Factions` (HRE-1).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:273-280` (pretender accepted), `:566-573` (HRE destroyed), `:893-900` (AI pretender).
 - What: each machine posts the message to its own local faction.
 - Why it matters: the same UNVERIFIED question as HRE-1 (whether event-feed entries are model state).

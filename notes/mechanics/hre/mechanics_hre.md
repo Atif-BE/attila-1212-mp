@@ -5,6 +5,9 @@
 ## Findings
 
 ### HRE-1 MEDIUM — Intro message sent to the local faction only
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (same reason as every message fix: the calls are identical, whatever Q3 turns out to be)
+- **Fix:** Messages go through `mkHRE:Message_Factions()`: every human in MP on every machine, the local faction in SP.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `original/campaigns/main_attila/mechanics/hre/mechanics_hre.lua:24`, `:39-48`
 - What: on a new game, if `cm:get_local_faction()` is an HRE member or the pretender, `cm:show_message_event(local_faction, ...)` is called.
 - Why it matters in MP: each machine sends a different (or no) event-feed message. Host is `mk_fact_hre` and client is `mk_fact_france`: the host adds an event for HRE, the client adds nothing. This only matters if event-feed entries count as synced model state. That is UNVERIFIED and is the same question for every `show_message_event(cm:get_local_faction(), ...)` in this area (see HREF-6, HREG-2, HRED-3, HRER-4).

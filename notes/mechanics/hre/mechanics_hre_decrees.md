@@ -16,10 +16,16 @@
 - Fix direction: use a synced RNG, or a deterministic choice such as turn number modulo the decree count.
 
 ### HRED-3 MEDIUM — Decree message sent to the local faction
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HRE-1)
+- **Fix:** Through `Message_Factions` (HRE-1).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:117-126`.
 - What: `show_message_event(cm:get_local_faction(), ...)` runs only if the local faction is an HRE member. This is the same UNVERIFIED event-feed question as HRE-1.
 
 ### HRED-4 MEDIUM — Calls into the SP-only population system
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (Population is off in MP)
+- **Fix:** `Refresh_Region_Growths_Population` and reform 9's population block run in SP only.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:133`, `:159` call `Refresh_Region_Growths_Population(true)` (`mechanics/population/mechanics_population.lua:869`).
 - Why it matters: population is also SP-only (`mechanics/main.lua:37`). Enabling HRE in MP without population would run this on uninitialised population tables. UNVERIFIED whether that throws or silently does nothing.
 - Fix direction: guard it, or enable population first.

@@ -16,10 +16,16 @@
 - Fix direction: route through a synced UI event.
 
 ### HRER-3 MEDIUM — Reform votes recalculated on every human turn start
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (same helper as COM-2)
+- **Fix:** `Calculate_Reform_Votes` uses `MP_Once_Per_Round`.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:95-97`.
 - What: runs once per human per round. It is deterministic, but the code assumes one player.
 
 ### HRER-4 MEDIUM — Reform message sent to the local faction
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HRE-1)
+- **Fix:** Through `Message_Factions` (HRE-1).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `:231-239`. This is the same UNVERIFIED event-feed question as HRE-1.
 
 ### HRER-5 LOW — Uses an undefined global `context` in a model call

@@ -54,6 +54,8 @@ local RECORDED = {
 	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
+	"cai_strategic_stance_manager_promote_specified_stance_towards_target_faction",
+	"cai_strategic_stance_manager_block_all_stances_but_that_specified_towards_target_faction",
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
 	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
@@ -197,6 +199,13 @@ function Mock.new(opts)
 			military_force_list = function() return list_of(current_forces(), "military_force_list") end,
 			character_list = function() return list_of(current_characters(), "character_list") end,
 			allied_with = function(_, other) return relations.allied[f.name .. "|" .. other:name()] == true end,
+			num_allies = function()
+				local count = 0
+				for key, allied in pairs(relations.allied) do
+					if allied and key:sub(1, #f.name + 1) == f.name .. "|" then count = count + 1 end
+				end
+				return count
+			end,
 			at_war_with = function(_, other) return relations.war[f.name .. "|" .. other:name()] == true end,
 			at_war = function()
 				for key in pairs(relations.war) do
@@ -215,6 +224,7 @@ function Mock.new(opts)
 					is_null_interface = function() return false end,
 					cqi = function() return f.leader_cqi end,
 					command_queue_index = function() return f.leader_cqi end,
+					get_forename = function() return f.leader_forename or "names_name_mock" end,
 					-- The leader leads an army if one of factions[i].forces has his cqi.
 					has_military_force = function()
 						for _, fc in ipairs(f.forces or {}) do
@@ -289,6 +299,12 @@ function Mock.new(opts)
 		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end
+	-- Strategic stance: opts.stances = { ["faction|other"] = n }, 0 otherwise.
+	function model:campaign_ai()
+		return strict("campaign_ai", {
+			strategic_stance_between_factions = function(_, a, b) return (opts.stances or {})[a .. "|" .. b] or 0 end,
+		})
+	end
 	function model:faction_for_command_queue_index(cqi) return faction_by_cqi[cqi] or null_interface end
 	function model:character_for_command_queue_index(cqi) return characters_by_cqi[cqi] or null_interface end
 	function m.remove_character(cqi) characters_by_cqi[cqi] = nil end

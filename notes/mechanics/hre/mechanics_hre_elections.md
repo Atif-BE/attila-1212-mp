@@ -5,6 +5,9 @@
 ## Findings
 
 ### HREL-1 HIGH — Elector list seeded with `cm:get_local_faction()`
+- **Status:** FIXED (2026-10-31) | Confidence: HIGH (the list no longer reads anything per machine)
+- **Fix:** In MP every human member is added, in `mkHRE.factions` order, and is never trimmed. SP still adds the local faction.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
 - Where: `original/campaigns/main_attila/mechanics/hre/mechanics_hre_elections.lua:405-408`, and the weakest-elector trim that skips "the player" at `:418`.
 - What: `Add_New_Electors_HRE_Elections` adds the local faction to `elector_factions` if it is an HRE member, and never removes it when trimming.
 - Why it desyncs: host is `mk_fact_bavaria`, client is `mk_fact_saxony`, and both are HRE members. The host's elector list contains Bavaria and the client's contains Saxony, so the 7th elector slot differs. Vote counts, `Process_Election_Result` and `Replace_Emperor` then diverge, including effect bundles, wars and a region transfer.
