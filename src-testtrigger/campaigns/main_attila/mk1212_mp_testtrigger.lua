@@ -39,6 +39,12 @@
 --     set_region_abandoned (tracer v10) and queued kill by the next human turn start. kept_faction_region=true in the
 --     note means no such last region existed, so probably no kill runs. The regions go before the queued kill lands, so
 --     this is also the first look at a kill landing on a dying faction.
+--   Turns 1-7, sim_click_recruit (Blocker 1), also in SP as a dry run: during their own turn, with an army's recruitment
+--     list open, a player clicks the objectives button (top bar). That PC alone then simulates a click on the first unit
+--     card, in turn SimulateClick and SimulateLClick. It tests whether a simulated click on a native button is sent as a
+--     native synced command. If so, RecruitmentItemIssuedByPlayer shows in both logs ("sim_click_event" notes, also written
+--     for a hand-made recruitment, the control) and the game stays in sync, and that event can carry a click to every PC.
+--     Each note names the event's data and accessors, which show what such a channel could carry. It is not saved.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
 --     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
 --     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
@@ -60,6 +66,13 @@ local U1_CLICK_TURN = 8;
 local U1_CLICK_COMPONENT = "button_missions";
 local U1_DILEMMA = "mk_dilemma_story_england_war_with_france"; -- its choices only show text or apply a dummy payload
 local u1_clicked = false; -- per PC on purpose: the probe tests a click on one machine
+
+local SIM_CLICK_CALLS = { "SimulateClick", "SimulateLClick" };
+local sim_clicks = 0; -- per PC on purpose, like u1_clicked
+-- Native player actions, from empire.retail.dll: is each sent to every PC, and what data does it carry?
+local SIM_CLICK_EVENTS = {
+	"RecruitmentItemIssuedByPlayer", "BuildingConstructionIssuedByPlayer", "ResearchStarted", "GovernorshipTaxRateChanged"
+};
 
 local TEST_CRUSADE_MESSAGE_TURN = 2;
 local TEST_CRUSADE_START_TURN = 3;
@@ -359,8 +372,136 @@ local function FactionTurnStart_TestTrigger(context)
 	Run_Scenarios(context:faction());
 end
 
--- Blocker 1 probe: deliberately changes state from a click on one PC (see the header).
+-- The first unit card in the open recruitment list, or nil and the reason.
+local function find_recruit_card()
+	local list_address = cm:ui_root():Find("recuitment_list");
+
+	if not list_address then
+		return nil, "no_recruitment_list";
+	end
+
+	local list_uic = UIComponent(list_address);
+
+	if not list_uic:Visible() then
+		return nil, "recruitment_list_closed";
+	end
+
+	local list_box_uic = UIComponent(list_uic:Find("list_box"));
+
+	for i = 0, list_box_uic:ChildCount() - 1 do
+		local card_uic = UIComponent(list_box_uic:Find(i));
+
+		if string.find(card_uic:Id(), "_recruitable") and card_uic:CurrentState() ~= "inactive" then
+			return card_uic;
+		end
+	end
+
+	return nil, "no_unit_card";
+end
+
+-- Blocker 1 probe: a simulated click on a native button, on one PC (see the header).
+local function Sim_Click_Recruit()
+	local faction_name = cm:get_local_faction();
+
+	if context_faction_name and context_faction_name ~= faction_name then
+		note("sim_click_recruit", "skipped", "not_your_turn=" .. context_faction_name);
+		return;
+	end
+
+	local card_uic, reason = find_recruit_card();
+
+	if not card_uic then
+		note("sim_click_recruit", "skipped", reason);
+		return;
+	end
+
+	local call = SIM_CLICK_CALLS[sim_clicks % #SIM_CLICK_CALLS + 1];
+	sim_clicks = sim_clicks + 1;
+	note("sim_click_recruit", "clicked_by=" .. faction_name, "call=" .. call, "card=" .. card_uic:Id(), "state=" .. tostring(card_uic:CurrentState()));
+	card_uic[call](card_uic);
+end
+
+local function context_read(context, method, read)
+	local ok, value = pcall(function() return read(context[method](context)); end);
+
+	if ok then
+		return value;
+	end
+end
+
+-- The accessor names the event's context offers, sorted: pairs order is per machine.
+local function context_methods(context)
+	local names = {};
+
+	local function add(from)
+		if type(from) == "table" then
+			for name, _ in pairs(from) do
+				if type(name) == "string" and string.sub(name, 1, 2) ~= "__" then
+					names[name] = true;
+				end
+			end
+		end
+	end
+
+	add(context);
+	local meta = getmetatable(context);
+
+	if type(meta) == "table" then
+		add(meta);
+		add(meta.__index);
+	end
+
+	local sorted = {};
+
+	for name, _ in pairs(names) do
+		table.insert(sorted, name);
+	end
+
+	table.sort(sorted);
+	return table.concat(sorted, "+");
+end
+
+local function Sim_Click_Event(event, context)
+	if not MK1212_TESTTRIGGER_ACTIVE then
+		return;
+	end
+
+	local parts = {};
+
+	local function add(key, value)
+		if value ~= nil then
+			table.insert(parts, key .. "=" .. tostring(value));
+		end
+	end
+
+	add("faction", context_read(context, "faction", function(faction) return faction:name(); end));
+	add("character", context_read(context, "character", function(character) return character:command_queue_index(); end));
+	add("region", context_read(context, "region", function(region) return region:name(); end));
+	add("unit", context_read(context, "unit", function(unit) return unit:unit_key(); end));
+	add("building", context_read(context, "building", function(building) return building:name(); end));
+
+	local ok, text = pcall(function() return context.string; end);
+
+	if ok then
+		add("string", text);
+	end
+
+	local listed, methods = pcall(context_methods, context);
+	note("sim_click_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
+end
+
 local function ComponentLClickUp_TestTrigger(context)
+	if MK1212_TESTTRIGGER_ACTIVE and context.string == U1_CLICK_COMPONENT and cm:model():turn_number() < U1_CLICK_TURN then
+		local ok, err = pcall(Sim_Click_Recruit);
+
+		if not ok then
+			note("sim_click_recruit", "error", tostring(err));
+		end
+
+		return;
+	end
+
+	-- Blocker 1 probe: deliberately changes state from a click on one PC (see the header).
 	if u1_clicked or not MK1212_TESTTRIGGER_ACTIVE or not cm:is_multiplayer() or context.string ~= U1_CLICK_COMPONENT
 	or cm:model():turn_number() ~= U1_CLICK_TURN then
 		return;
@@ -380,6 +521,18 @@ cm:add_listener(
 	function(context) ComponentLClickUp_TestTrigger(context) end,
 	true
 );
+
+for i = 1, #SIM_CLICK_EVENTS do
+	local event = SIM_CLICK_EVENTS[i];
+
+	cm:add_listener(
+		event .. "_MK1212_TestTrigger",
+		event,
+		true,
+		function(context) Sim_Click_Event(event, context) end,
+		true
+	);
+end
 
 cm:add_listener(
 	"FactionTurnStart_MK1212_TestTrigger",

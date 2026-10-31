@@ -26,6 +26,17 @@ One throwaway MP campaign that checks what is still unseen in game. The pack hol
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
+## Simulated click on a native button (`sim_click_recruit`, Blocker 1)
+
+Runs on turns 1-7, needs a new campaign with the test pack. It answers whether a simulated click on a native button goes to every PC as a synced command. If it does, any script button can reach every PC through the native event.
+
+1. **SP dry run (a minute).** Open an army's recruitment list, click the objectives button. A unit must join the queue. Click it again for the second call (`SimulateLClick`). No unit on either: check the log first. `skipped recruitment_list_closed`, or the objectives panel covering the list, means the probe's own button got in the way, not that the route failed. A `state=` other than `active` on the `sim_click_recruit` line means the card itself may not have been usable.
+2. **MP, first player.** During your own turn, recruit one unit by hand (the control). Then, with the recruitment list still open, click the objectives button: once if the dry run queued a unit on its first click, twice if only on its second (each PC's clicks start at `SimulateClick`, and a new session starts there again). Note whether a unit was queued.
+3. **Second player.** Same, in their turn, after the first.
+4. Play to the end of turn 2 or 3, without resyncing if nothing happens. Note any desync. Send both logs.
+
+Read in the logs: `A scenario sim_click_event event=RecruitmentItemIssuedByPlayer` must appear in both logs for the hand recruitment (the control) and for the simulated one (the line after `sim_click_recruit clicked_by=`), with the same data. The hashes must stay equal. `methods=` lists what the event's context offers. A `skipped` note names why no click was made.
+
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).

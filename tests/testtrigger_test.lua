@@ -389,3 +389,108 @@ test("turn 8 issues no dilemma without a click", function()
 	play(m, 8)
 	eq_log(state_calls(m), {})
 end)
+
+-- Turns 1-7, sim_click_recruit (Blocker 1): with the recruitment list open, an objectives-button click simulates a
+-- click on the first unit card. The clicks alternate SimulateClick and SimulateLClick. The result is whether the engine sends
+-- it as a native command: the listeners below note the native events on every PC.
+local function sim_ui(m, env, cards, opts)
+	opts = opts or {}
+	local clicks = {}
+	local function card(id)
+		return { id = id, Id = function(self) return self.id end,
+			CurrentState = function(self) return (opts.inactive or {})[self.id] and "inactive" or "active" end,
+			SimulateClick = function(self) table.insert(clicks, { "SimulateClick", self.id }) end,
+			SimulateLClick = function(self) table.insert(clicks, { "SimulateLClick", self.id }) end }
+	end
+	local items = {}
+	for i, id in ipairs(cards) do items[i - 1] = card(id) end
+	local box = { ChildCount = function() return #cards end, Find = function(_, i) return items[i] end }
+	local list = { Visible = function() return opts.visible ~= false end, Find = function() return box end }
+	local root = { Find = function() if opts.closed then return nil end return list end }
+	env.UIComponent = function(address) return address end
+	m.cm.ui_root = function() return root end
+	return clicks
+end
+
+test("turns 1-7: an objectives click simulates clicking the first recruitable card, alternating the two click calls", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local clicks = sim_ui(m, env, { "header", "unit_a_recruitable", "unit_b_recruitable" })
+	click(m, "button_end_turn")
+	click(m, "button_missions")
+	click(m, "button_missions")
+	eq(clicks, { { "SimulateClick", "unit_a_recruitable" }, { "SimulateLClick", "unit_a_recruitable" } })
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "sim_click_recruit", "clicked_by=mk_fact_hungary", "call=SimulateClick", "card=unit_a_recruitable", "state=active"), "no click note")
+end)
+
+test("sim_click_recruit skips an inactive card, which would queue nothing", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local clicks = sim_ui(m, env, { "unit_a_recruitable", "unit_b_recruitable" }, { inactive = { unit_a_recruitable = true } })
+	click(m, "button_missions")
+	eq(clicks, { { "SimulateClick", "unit_b_recruitable" } })
+end)
+
+test("sim_click_recruit also runs in SP, as a dry run", function()
+	local m, env = machine(2, { multiplayer = false, local_faction = "mk_fact_france" })
+	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
+	click(m, "button_missions")
+	eq(#clicks, 1)
+end)
+
+test("with the recruitment list closed, or no card, the click only notes why, and the next click still uses SimulateClick", function()
+	for _, case in ipairs({ { {}, { closed = true } }, { { "unit_a_recruitable" }, { visible = false } }, { { "header" }, {} } }) do
+		local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+		local clicks = sim_ui(m, env, case[1], case[2])
+		click(m, "button_missions")
+		eq(clicks, {})
+		ok(has_note(m, "sim_click_recruit", "skipped"), "no skip note")
+		sim_ui(m, env, { "unit_a_recruitable" })
+		local after = sim_ui(m, env, { "unit_a_recruitable" })
+		click(m, "button_missions")
+		eq(after, { { "SimulateClick", "unit_a_recruitable" } })
+	end
+end)
+
+test("sim_click_recruit does not run at another player's turn, on turn 8, or without the pack from turn 1", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
+	turn_start(m, "mk_fact_france")
+	click(m, "button_missions")
+	eq(clicks, {})
+	ok(has_note(m, "sim_click_recruit", "skipped", "not_your_turn=mk_fact_france"), "no skip note")
+
+	local m8, env8 = machine(8, { local_faction = "mk_fact_hungary" })
+	local clicks8 = sim_ui(m8, env8, { "unit_a_recruitable" })
+	click(m8, "button_missions")
+	eq(clicks8, {})
+
+	local m0, env0 = machine(1, { active = false, local_faction = "mk_fact_hungary" })
+	local clicks0 = sim_ui(m0, env0, { "unit_a_recruitable" })
+	click(m0, "button_missions")
+	eq(clicks0, {})
+end)
+
+test("native player-action events are noted with their data and accessor names, the same on every machine", function()
+	local function run(local_faction)
+		local m = machine(1, { local_faction = local_faction })
+		local france = m.cm:model():world():faction_by_key("mk_fact_france")
+		local context = setmetatable({ string = "unit_a", faction = function() return france end },
+			{ __index = { unit_key = function() return "unit_a" end } })
+		m.fire("RecruitmentItemIssuedByPlayer", context)
+		m.fire("BuildingConstructionIssuedByPlayer", { faction = function() return france end })
+		m.fire("ResearchStarted", {})
+		m.fire("GovernorshipTaxRateChanged", {})
+		return m
+	end
+	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
+	eq_log(a.log, b.log)
+	eq_log(state_calls(a), {})
+	ok(has_note(a, "sim_click_event", "event=RecruitmentItemIssuedByPlayer", "faction=mk_fact_france;string=unit_a", "methods=faction+string+unit_key"), "no event note")
+	ok(has_note(a, "sim_click_event", "event=GovernorshipTaxRateChanged"), "tax event not listened to")
+end)
+
+test("native player-action events note nothing in a campaign without the pack from turn 1", function()
+	local m = machine(3, { active = false })
+	m.fire("RecruitmentItemIssuedByPlayer", {})
+	eq_log(m.log, {})
+end)
