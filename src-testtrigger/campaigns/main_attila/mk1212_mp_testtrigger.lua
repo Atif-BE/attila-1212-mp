@@ -31,8 +31,8 @@
 --     but not on the host.
 --   Turn 5, pope_changeover (SP only): 1212's own Pope succession runs now (Pope_Changeover_Automatic, as its
 --     scheduled-Pope branch does). Expect the new Pope's spawn, the old Pope's kill, cha_trait_pope and
---     hide_character on the new Pope, and the "new Pope" message. Skipped in MP: the succession is off in MP
---     (POPE-6; in the 2026-10-30 session the old Pope's kill reached the client only and the game desynced).
+--     hide_character on the new Pope, and the "new Pope" message. Skipped in MP: there 1212's own date, turn 10,
+--     tests the succession (POPE-6).
 --   Turn 6, kpol2_regions: if Lesser Poland is human, the four Polish regions it lacks are given to it
 --     (Transfer_Region_To_Faction; a region held by the other human is taken from it too). The "Form the
 --     Kingdom of Poland" dilemma appears at its turn-6 start: answer "Not yet." once, then "Proclaim the Kingdom!" on turn 7.
@@ -40,26 +40,16 @@
 --     both tracer logs show the vassal events at the same turn boundary (VAS-1).
 --   Turn 8, Mongol invasion: the pack moves 1212's Mongol precursor turn to 7 and invasion turn to 8 (from 10
 --     and 15), so the Golden Horde armies spawn on turn 8 (MONG-1: same tiles in both logs).
---   Turns 9-11, Q11 probes (MP only; POPE-6): where does a script kill reach every PC? Unqueued kills are answered
---     at a client's turn start (2026-10-29/30: the client only) and at an AI turn start (2026-10-30: the host only,
---     3 runs out of 3), so neither is repeated. An AI-turn probe also comes after the save a reload starts from, so
---     a desync there replays on every reload; these probes run at human turn starts. Save at the end of turn 8 and
---     after each probe turn that passes: a probe may desync (resync then) or crash the host, and a reload replays
---     every probe after that save. Compare CharacterBecomesFactionLeader, the leader_after_kill=... note and the
---     trait lines between the two logs. Which PC goes first varies (the client on 2026-10-29/30, the host on the
---     evening of 2026-10-30), so the two probes run at different humans' turns; turn_of= in the logs says whose.
---     Both must pass: 1212's unqueued kill failed at the client's turn, and has not been tried at the host's.
---     Turn 9, q11_pope_queued: TDD's way of replacing a leader (notes/external/tdd/README.md), at the first human
---       turn start. The new Pope is spawned as heir, the old one killed through the command queue (kill_character's
---       third argument true; 1212 passes false), and the trait and hide go to the character of the Papal States'
---       CharacterBecomesFactionLeader event, not to a re-read leader. It passes when both logs show the event,
---       cha_trait_pope and hide_character on the same new cqi. A campaign saved past that moment (a test campaign
---       from before this probe moved) runs it at the next human turn start, which can be turn 10.
---     Turn 10: nothing else runs, so a queued kill that lands late still shows before the next probe.
+--   Turns 10-11, Q11 (MP only; POPE-6): 1212's own Pope succession now runs at turn 10's first human turn start,
+--     with a queued kill and the trait from the leader event, so turn 9 is quiet and the pack replaces no Pope. Save at
+--     the end of turn 9 and after each of these turns that passes. Compare CharacterBecomesFactionLeader, the trait
+--     lines and the leader_after_kill=... note between the two logs. Which PC goes first varies, so the two kills run
+--     at different humans' turns; turn_of= in the logs says whose.
+--     Turn 10, q11_first_human: notes the human whose turn start ran the succession. A later turn's first human if a
+--       save starts past that moment.
 --     Turn 11, q11_kill_second_human_turn: an AI leader (Portugal, else Aragon) is killed through the command queue
---       at the turn start of the human who did NOT run q11_pope_queued (q11_first_human notes who did). It passes
---       when both logs show the faction's CharacterBecomesFactionLeader on the same cqi. With only one human it
---       never runs.
+--       at the turn start of the human who did NOT run the succession. It passes when both logs show the faction's
+--       CharacterBecomesFactionLeader on the same cqi. With only one human it never runs.
 --   Turn 13, u1_click_dilemma (MP only; Blocker 1): TDD's Nenya pattern. Each player clicks the objectives
 --     button (top bar) once, during their own turn: the clicking PC alone issues the turn-2 test dilemma to its
 --     own faction. Pick the SECOND option. The logs show whether the dilemma shows only on the clicker's screen and
@@ -73,6 +63,19 @@
 --     annexation.", P2 "Not for 15 turns.". Both logs must show P1's mk_bundle_annex_vassal_regions_* bundle and,
 --     regions x 3 turns later, the same grant_faction_handover; P2 is not asked again before turn 29. A
 --     "skipped no_tracked_vassal=..." note means 1212's tracking did not see the forced vassal (a VAS-1 lead).
+--   Turns 15-17, MP only (STOP-1, Q11): the stopgap as it ships, then the moments it gave up in MP, because a queued
+--     kill is proven only at human turn starts. Both of those passing lets its checks come back at those moments. Save
+--     at the end of turn 14 and after each turn that passes: a reload replays every probe after that save. Compare
+--     CharacterBecomesFactionLeader on the same cqi in both logs, as on turn 11. The riskiest comes last.
+--     Turn 15, stop1_separatist_region: an AI faction's LAST region with a governor goes to the separatist Cumans at
+--       the first human turn start, so the governor goes with it (2026-10-29 session) and 1212's own stopgap has a
+--       character to kill. It uses the raw transfer: 1212's Transfer_Region_To_Faction makes the governor immortal.
+--       Both logs must show the same set_region_abandoned (tracer v10) and queued kill by the next human turn start.
+--       kept_faction_region=true in the note means no such last region existed, so probably no kill runs. The regions
+--       go before the queued kill lands, so this is also the first look at a kill landing on a dying faction.
+--     Turn 16, q11_queued_turn_end: an AI leader (Portugal, else Aragon) is killed queued at the first human's turn end.
+--     Turn 17, q11_queued_ai_turn: the same kill at that faction's own turn start. With neither alive it never runs,
+--       and leaves no note. A failure here replays on every reload from before this turn.
 -- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human
 -- Lesser Poland, and annex1_*, which give the humans vassals. Rules: do not play England; one player plays Lesser Poland.
 --
@@ -85,8 +88,7 @@ local Q6_DILEMMA = "mk_dilemma_story_england_war_with_france";
 MK1212_TESTTRIGGER_Q6_ISSUED = {}; -- faction key -> true once the Q6 dilemma was issued (saved)
 MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
 MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
-MK1212_TESTTRIGGER_Q11_HUMAN = ""; -- the human who ran q11_pope_queued (saved)
-MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = false; -- q11_pope_queued waits for the new Pope's leader event (saved)
+MK1212_TESTTRIGGER_Q11_HUMAN = ""; -- the human who ran turn 10's Pope succession (saved)
 
 local U1_CLICK_TURN = 13;
 local U1_CLICK_COMPONENT = "button_missions";
@@ -105,6 +107,7 @@ local VASSAL_CANDIDATES = { "mk_fact_bohemia", "mk_fact_aragon", "mk_fact_portug
 local ANNEX_CANDIDATES = { "mk_fact_serbia", "mk_fact_bulgaria", "mk_fact_denmark", "mk_fact_norway" };
 local Q11_KILL_CANDIDATES = { "mk_fact_portugal", "mk_fact_aragon" };
 local PAPACY_KEY_TT = "mk_fact_papacy";
+local STOPGAP_FACTION_TT = "mk_fact_separatists_cumans";
 local POLAND_KEY_TT = "mk_fact_lesserpoland";
 local POLISH_REGIONS_TT = {
 	"att_reg_gothiscandza_ascaucalis",
@@ -386,58 +389,62 @@ local function Q11_Kill_Leader(name, candidates)
 	note(name, "leader_after_kill=" .. (after:is_null_interface() and "none" or tostring(after:command_queue_index())));
 end
 
--- Q11 with TDD's technique: queued kill, trait from the leader event (see the header).
-local function Scenario_Q11_Pope_Queued()
-	if not cm:is_multiplayer() then
-		note("q11_pope_queued", "skipped", "singleplayer");
-		return;
-	end
-
-	MK1212_TESTTRIGGER_Q11_HUMAN = context_faction_name; -- turn 11 uses the other human's turn
-
-	local papacy = cm:model():world():faction_by_key(PAPACY_KEY_TT);
-
-	if papacy:is_null_interface() or papacy:is_human() or PAPAL_STATES_DEAD == true or not POPE_LIST then
-		note("q11_pope_queued", "skipped", "papacy_human_dead_or_pope_script_missing");
-		return;
-	end
-
-	local leader = papacy:faction_leader();
-
-	if leader:is_null_interface() then
-		note("q11_pope_queued", "skipped", "no_leader");
-		return;
-	end
-
-	local pope = POPE_LIST[CURRENT_POPE + 1];
-
-	if not pope then
-		note("q11_pope_queued", "skipped", "no_next_pope_in_list");
-		return;
-	end
-
-	CURRENT_POPE = CURRENT_POPE + 1;
-	LAST_POPE = cm:model():turn_number();
-
-	local cqi = leader:command_queue_index();
-	note("q11_pope_queued", "turn_of=" .. context_faction_name, "old_pope_cqi=" .. tostring(cqi), "new_pope=" .. pope.name);
-
-	-- As Pope_Changeover (mechanics_pope.lua), except for the queued kill and the trait.
-	cm:spawn_character_into_family_tree(PAPACY_KEY_TT, pope.name, "", "", "", pope.age, true, "", "", true, "mk_pap_t1_pope", true, false);
-	MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = true;
-	cm:set_character_immortality("character_cqi:" .. cqi, false);
-	cm:kill_character("character_cqi:" .. cqi, false, true);
-
-	local after = papacy:faction_leader();
-	note("q11_pope_queued", "leader_after_kill=" .. (after:is_null_interface() and "none" or tostring(after:command_queue_index())));
-end
-
+-- The human whose turn start ran 1212's Pope succession: turn 11 uses the other human's turn.
 local function Scenario_Q11_First_Human()
+	MK1212_TESTTRIGGER_Q11_HUMAN = context_faction_name;
 	note("q11_first_human", "faction=" .. MK1212_TESTTRIGGER_Q11_HUMAN);
 end
 
 local function Scenario_Q11_Kill_Second_Human_Turn()
 	Q11_Kill_Leader("q11_kill_second_human_turn", Q11_KILL_CANDIDATES);
+end
+
+local function Scenario_Q11_Queued_AI_Turn()
+	Q11_Kill_Leader("q11_queued_ai_turn", Q11_KILL_CANDIDATES);
+end
+
+local function Scenario_Q11_Queued_Turn_End()
+	Q11_Kill_Leader("q11_queued_turn_end", Q11_KILL_CANDIDATES);
+end
+
+-- An AI faction's last region, if it has a governor: he leaves with the region. Not a faction annex1_vassal may have
+-- given a human, or the turn-14 annexation would lose its vassal.
+local function pick_last_governed_region()
+	local region_list = cm:model():world():region_manager():region_list();
+	local annex_candidate = {};
+
+	for i = 1, #ANNEX_CANDIDATES do
+		annex_candidate[ANNEX_CANDIDATES[i]] = true;
+	end
+
+	for i = 0, region_list:num_items() - 1 do
+		local region = region_list:item_at(i);
+		local owner = region:owning_faction();
+
+		if not owner:is_null_interface() and not owner:is_human() and owner:region_list():num_items() == 1 and region:has_governor()
+		and not annex_candidate[owner:name()] then
+			return region;
+		end
+	end
+end
+
+local function Scenario_Stop1_Separatist_Region()
+	if not cm:is_multiplayer() then
+		note("stop1_separatist_region", "skipped", "singleplayer");
+		return;
+	end
+
+	local last_region = pick_last_governed_region();
+	local region = last_region or pick_governed_region();
+
+	if not region then
+		note("stop1_separatist_region", "skipped", "no_ai_region_with_governor");
+		return;
+	end
+
+	note("stop1_separatist_region", "region=" .. region:name(), "from=" .. region:owning_faction():name(),
+		"kept_faction_region=" .. tostring(last_region == nil));
+	cm:transfer_region_to_faction(region:name(), STOPGAP_FACTION_TT);
 end
 
 local function Is_Human_Turn(faction)
@@ -448,7 +455,13 @@ local function Is_Other_Human_Turn(faction)
 	return faction:is_human() and MK1212_TESTTRIGGER_Q11_HUMAN ~= "" and faction:name() ~= MK1212_TESTTRIGGER_Q11_HUMAN;
 end
 
+local function Is_Q11_Candidate_Turn(faction)
+	local candidate = pick_faction(Q11_KILL_CANDIDATES, {}, false);
+	return candidate and candidate:name() == faction:name();
+end
+
 -- when: whose turn start runs the scenario (the first one in that turn that matches). Default: a human's.
+-- at_end: runs at that faction's turn end instead of its turn start.
 -- or_later: also runs on a later turn if its own turn's moment has passed (a save from after it).
 local SCENARIOS = {
 	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
@@ -457,17 +470,43 @@ local SCENARIOS = {
 	{ turn = 5, name = "pope_changeover", run = Scenario_Pope_Changeover },
 	{ turn = 6, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
 	{ turn = 7, name = "vas1_vassal", run = Scenario_VAS1_Vassal },
-	{ turn = 9, name = "q11_pope_queued", run = Scenario_Q11_Pope_Queued, or_later = true },
-	{ turn = 11, name = "q11_first_human", run = Scenario_Q11_First_Human },
+	{ turn = 10, name = "q11_first_human", run = Scenario_Q11_First_Human, or_later = true },
 	{ turn = 11, name = "q11_kill_second_human_turn", run = Scenario_Q11_Kill_Second_Human_Turn, when = Is_Other_Human_Turn },
 	{ turn = 13, name = "annex1_vassal", run = Scenario_Annex1_Vassal },
 	{ turn = 14, name = "annex1_ready", run = Scenario_Annex1_Ready },
+	{ turn = 15, name = "stop1_separatist_region", run = Scenario_Stop1_Separatist_Region },
+	{ turn = 16, name = "q11_queued_turn_end", run = Scenario_Q11_Queued_Turn_End, at_end = true },
+	{ turn = 17, name = "q11_queued_ai_turn", run = Scenario_Q11_Queued_AI_Turn, when = Is_Q11_Candidate_Turn },
 };
 
 local function Move_Mongol_Invasion()
 	if MK1212_TESTTRIGGER_ACTIVE and MONGOL_INVASION_TURN then
 		MONGOL_PRECURSOR_INCIDENT_TURN = TEST_MONGOL_PRECURSOR_TURN;
 		MONGOL_INVASION_TURN = TEST_MONGOL_INVASION_TURN;
+	end
+end
+
+local function Run_Scenarios(faction, at_end)
+	context_faction_name = faction:name();
+
+	for i = 1, #SCENARIOS do
+		local scenario = SCENARIOS[i];
+		local when = scenario.when or Is_Human_Turn;
+		local turn_number = cm:model():turn_number();
+
+		if (scenario.at_end == true) == at_end and (scenario.turn == turn_number or (scenario.or_later and turn_number > scenario.turn))
+		and not MK1212_TESTTRIGGER_DONE[scenario.name] and when(faction) then
+			MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+			note(scenario.name, "begin");
+
+			local ok, err = pcall(scenario.run);
+
+			if ok then
+				note(scenario.name, "done");
+			else
+				note(scenario.name, "error", tostring(err));
+			end
+		end
 	end
 end
 
@@ -484,51 +523,19 @@ local function FactionTurnStart_TestTrigger(context)
 
 	-- Every turn start (this listener runs before 1212's, which are added later), and on load.
 	Move_Mongol_Invasion();
-	context_faction_name = faction:name();
 
 	if cm:model():turn_number() == Q6_TURN and faction:is_human() and not MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] then
 		MK1212_TESTTRIGGER_Q6_ISSUED[faction:name()] = true;
 		cm:trigger_dilemma(faction:name(), Q6_DILEMMA);
 	end
 
-	for i = 1, #SCENARIOS do
-		local scenario = SCENARIOS[i];
-		local when = scenario.when or Is_Human_Turn;
-		local turn_number = cm:model():turn_number();
-
-		if (scenario.turn == turn_number or (scenario.or_later and turn_number > scenario.turn))
-		and not MK1212_TESTTRIGGER_DONE[scenario.name] and when(faction) then
-			MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-			note(scenario.name, "begin");
-
-			local ok, err = pcall(scenario.run);
-
-			if ok then
-				note(scenario.name, "done");
-			else
-				note(scenario.name, "error", tostring(err));
-			end
-		end
-	end
+	Run_Scenarios(faction, false);
 end
 
-local function CharacterBecomesFactionLeader_TestTrigger(context)
-	if not MK1212_TESTTRIGGER_POPE_TRAIT_PENDING then
-		return;
+local function FactionTurnEnd_TestTrigger(context)
+	if MK1212_TESTTRIGGER_ACTIVE then
+		Run_Scenarios(context:faction(), true);
 	end
-
-	local character = context:character();
-
-	if character:faction():name() ~= PAPACY_KEY_TT then
-		return;
-	end
-
-	MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = false;
-
-	local lookup = "character_cqi:" .. character:command_queue_index();
-	note("q11_pope_queued", "new_leader_event_cqi=" .. tostring(character:command_queue_index()));
-	cm:force_add_trait(lookup, "cha_trait_pope", false);
-	cm:hide_character(lookup, true);
 end
 
 -- Blocker 1 probe: deliberately changes state from a click on one PC (see the header).
@@ -546,14 +553,6 @@ local function ComponentLClickUp_TestTrigger(context)
 end
 
 cm:add_listener(
-	"CharacterBecomesFactionLeader_MK1212_TestTrigger",
-	"CharacterBecomesFactionLeader",
-	true,
-	function(context) CharacterBecomesFactionLeader_TestTrigger(context) end,
-	true
-);
-
-cm:add_listener(
 	"ComponentLClickUp_MK1212_TestTrigger",
 	"ComponentLClickUp",
 	true,
@@ -566,6 +565,14 @@ cm:add_listener(
 	"FactionTurnStart",
 	true,
 	function(context) FactionTurnStart_TestTrigger(context) end,
+	true
+);
+
+cm:add_listener(
+	"FactionTurnEnd_MK1212_TestTrigger",
+	"FactionTurnEnd",
+	true,
+	function(context) FactionTurnEnd_TestTrigger(context) end,
 	true
 );
 
@@ -602,7 +609,6 @@ cm:register_saving_game_callback(
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
 		cm:save_value("MK1212_TESTTRIGGER_Q11_HUMAN", MK1212_TESTTRIGGER_Q11_HUMAN, context);
-		cm:save_value("MK1212_TESTTRIGGER_POPE_TRAIT_PENDING", MK1212_TESTTRIGGER_POPE_TRAIT_PENDING, context);
 	end
 );
 
@@ -616,7 +622,6 @@ cm:register_loading_game_callback(
 
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_Q11_HUMAN = cm:load_value("MK1212_TESTTRIGGER_Q11_HUMAN", "", context);
-		MK1212_TESTTRIGGER_POPE_TRAIT_PENDING = cm:load_value("MK1212_TESTTRIGGER_POPE_TRAIT_PENDING", false, context);
 		Move_Mongol_Invasion(); -- mongol_invasion.lua sets 10/15 when it loads; battles may read them before the next turn start
 		MK1212_TESTTRIGGER_DONE = {};
 

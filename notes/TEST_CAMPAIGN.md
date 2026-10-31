@@ -3,7 +3,7 @@
 One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue for the next in-game session"). Afterwards, delete it and start the real campaign **without** the test-trigger pack.
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs. Nobody applies the slots patch.
+- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the turn table below needs the tracer at v10 or later. Nobody applies the slots patch.
 - New co-op campaign. **Player 1: Lesser Poland. Player 2: any faction except England** (Hungary is fine, but avoid Almohads/Castile so the Las Navas battle stays out). For the crusade test, Player 2 must be Catholic and not the Ayyubids, so Hungary is the best pick.
 - Host: if Lucky Nations or Ironman are ticked in the SP menu, leave them ticked (they must stay off in MP: LUCK-1, IRON).
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
@@ -20,15 +20,19 @@ One throwaway MP campaign that checks everything queued in `STATUS.md` ("Queue f
 | 5 | Nothing in MP. In SP only: an AI faction is excommunicated and its leader killed (PFAV-3), then the Pope is replaced through 1212's own succession | Nothing. |
 | 6 | P1 (Lesser Poland) is given Gdansk, Poznan, Wroclaw and Krakow (KPOL-2); if P2 holds one, P2 loses it | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check the text reads well (blank line in the middle). Answer **"Not yet."** The panel entry is now active. |
 | 7 | An AI faction becomes another AI's vassal (VAS-1: the logs show whether the game reports it as an event). Fifth Crusade preliminary message for both humans | P1: the pop-up comes again. Answer **"Proclaim the Kingdom!"**. Both: P1's faction is renamed to the Kingdom of Poland on both screens; the panel entry is gone. |
-| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. **At the end of turn 8, the host makes a manual save** (`q11_before`): turns 9 and 11 may desync or crash on purpose. |
-| 9 | Q11, MP only: the Pope is replaced TDD's way (queued kill, trait from the leader-change event) at the first human's turn start. A save from past that moment runs it at the next human turn start, which can be turn 10 | Nothing (no "new Pope" message this time). If the game desyncs, resync as before and note it. If it passes, **the host saves again** (`q11_after_9`). |
-| 10 | Nothing, so a queued kill that lands late still shows in the logs (unless turn 9's probe moved here) | Nothing. Note any desync or crash. If it passes, the host saves again (`q11_after_10`). |
-| 11 | Q11, MP only: Portugal's leader is killed through the command queue at the start of the turn of the human who did **not** run the Pope probe, so the two probes cover a queued kill at both humans' turns (`turn_of=` in the logs says whose) | Nothing. Note whether the game desynced or crashed. If it passes, the host saves again (`q11_after_11`). |
+| 8 | The Mongol invasion starts (moved from turn 15; MONG-1) | Nothing; the Golden Horde armies appear in the east. |
+| 9 | Nothing | Nothing. **At the end of turn 9, the host makes a manual save** (`q11_before`): turns 10 and 11 may desync or crash. |
+| 10 | 1212's own Pope succession, not forced by the pack: Honorius III replaces the Pope at the first human's turn start (POPE-6: queued kill, trait from the leader-change event) | Catholic players: a "new Pope" message shows. If the game desyncs, resync as before and note it. If it passes, **the host saves again** (`q11_after_10`). |
+| 11 | Q11, MP only: Portugal's leader is killed through the command queue at the start of the turn of the human who did **not** run the succession, so the two kills cover both humans' turns (`turn_of=` in the logs says whose) | Nothing. Note whether the game desynced or crashed. If it passes, the host saves again (`q11_after_11`). |
 | 11 (also) | The Fifth Crusade starts (Cairo), a normal 1212 event | **Both: note whether the intro cutscene plays on both PCs, whether it blocks the other player, and whether the game desyncs.** Each human is asked "The Fifth Crusade" at their turn start: **P1 picks "Join the Crusade!"**, **P2 picks "Not for 5 turns."** P1 must have an army of 2+ units, ideally led by the faction leader, who should then show the crusade effect. P2 must not be asked before turn 16; if a crusade dilemma comes then, pick "Not this Crusade." |
 | 12 | Nothing | Nothing. |
 | 13 | Blocker 1, MP only: nothing by itself | **Each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other. Only on turn 13; avoid other objectives-button clicks that turn. The clicker gets the turn-2 dilemma "The Fate of the Angevin" on their own screen: pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. |
 | 13 (also) | ANNEX-1: each human is given an AI vassal (Serbia, Bulgaria, Denmark or Norway) at the first human turn start | Nothing. |
 | 14 | ANNEX-1, MP: each human's new vassal is made ready to annex. Each human is asked **"Annex Vassal: ..."** at their own turn start (four choices, readable text) | **P1 picks "Begin the annexation."**, **P2 picks "Not for 15 turns."** P1: hover the Annex button in the diplomacy panel (it shows the turns left, and clicking it does nothing). Keep playing until P1's vassal is handed over (3 turns per region of that vassal, so usually turn 17-20). P2 must not be asked again before turn 29. |
+| 14 (also) | — | **At the end of turn 14, the host saves** (`q11_before_15`): turns 15-17 may desync or crash. Play on through them while the annexation runs. |
+| 15 | STOP-1, MP only: an AI faction's last region, with its governor, goes to the separatist Cumans at the first human turn start, so 1212's stopgap kills him and abandons the region by the next human turn start. A small AI faction may die | Nothing. Note any desync or crash. If it passes, the host saves again (`q11_after_15`). |
+| 16 | Q11, MP only: Portugal's leader (else Aragon's) is killed queued at the first human's turn end (STOP-1) | Nothing. Same again (`q11_after_16`). |
+| 17 | Q11, MP only: the same kill at that faction's own AI turn start (STOP-1). The riskiest probe: a failure replays on every reload from before it | Nothing. Note any desync or crash. |
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
@@ -36,8 +40,8 @@ After a crash, reload the latest of those saves and carry on: a reload replays e
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
-## After the last turn (13, or until the turn-14 annexation is handed over)
-Both: save, quit, and send the tracer logs. Turns 9-11 answer Q11 from the logs alone: compare the `leader_after_kill` notes, `CharacterBecomesFactionLeader` and the trait lines between the two PCs. The logs show by themselves:
+## After the last turn (17, or until the turn-14 annexation is handed over)
+Both: save, quit, and send the tracer logs. Turns 10-11 and 15-17 answer Q11 and STOP-1 from the logs alone: compare the `leader_after_kill` notes, `CharacterBecomesFactionLeader`, the trait lines and `set_region_abandoned` between the two PCs. The logs show by themselves:
 - the difficulty on each PC (Q2);
 - whether the humans are allied (Q10);
 - the slots-patch state (SLOT-1);

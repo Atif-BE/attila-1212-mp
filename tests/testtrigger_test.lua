@@ -120,7 +120,7 @@ end)
 
 -- Sessions 2026-10-29 and 2026-10-30: a script kill at a human's MP turn start reached the client only
 -- (host crash, then a desync with the Pope's kill). Both turn-5 scenarios kill a leader, so in MP
--- neither runs (POPE-6 turns 1212's own succession off in MP too).
+-- neither runs (1212's own succession comes at turn 10 in MP, with a queued kill: POPE-6).
 test("turn 5 in MP: nothing is killed and the Pope is not replaced", function()
 	eq_log(scenario_turn(5, true), {})
 end)
@@ -387,155 +387,53 @@ test("Q11 probes give the same state log and draws on both machines", function()
 	eq_log(a.draws, b.draws)
 end)
 
--- Turn 9, q11_pope_queued (MP only): TDD's way (notes/external/tdd/README.md). The old Pope is killed through the
--- command queue (kill_character's third argument true) at the first human turn start, and the new Pope's trait waits
--- for CharacterBecomesFactionLeader.
-local function leader_event(m, faction_key, cqi)
-	local character = {
-		faction = function() return { name = function() return faction_key end } end,
-		command_queue_index = function() return cqi end,
-	}
-	m.fire("CharacterBecomesFactionLeader", { character = function() return character end })
-end
-
-local function pope_queued_machine(multiplayer, saved)
-	local m, env = q11_machine(9, multiplayer, saved)
-	env.CURRENT_POPE = 2
-	env.POPE_LIST = { { name = "p1", age = 50 }, { name = "p2", age = 60 }, { name = "names_name_honorius", age = 66 }, { name = "p4", age = 70 } }
-	return m, env
-end
-
-test("Q11 turn 9 in MP: the new Pope is spawned and the old one killed through the command queue", function()
-	local m, env = pope_queued_machine(true)
+-- The Pope's queued kill is no longer a probe: 1212's own succession now does it, at turn 10's first human turn start
+-- (POPE-6). The pack only notes who that was, so turn 11's kill covers the other human's turn.
+test("Q11 turns 9 and 10 in MP: the pack replaces no Pope and notes the first human of turn 10", function()
+	local m = q11_machine(9, true)
 	turn_start(m, "mk_fact_france")
-	turn_start(m, "mk_fact_hungary")
-	eq_log(state_calls(m), {
-		{ "spawn_character_into_family_tree", "mk_fact_papacy", "names_name_honorius", "", "", "", 66, true, "", "", true, "mk_pap_t1_pope", true, false },
-		{ "set_character_immortality", "character_cqi:72", false },
-		{ "kill_character", "character_cqi:72", false, true },
-	})
-	eq({ env.CURRENT_POPE, env.LAST_POPE }, { 3, 9 })
-	ok(has_note(m, "q11_pope_queued", "turn_of=mk_fact_france", "old_pope_cqi=72"), "no begin note")
-	ok(has_note(m, "q11_pope_queued", "leader_after_kill=72"), "no read-back note")
-end)
-
-test("Q11 turn 10 is quiet after turn 9's probe, so a late queued kill still shows in the logs", function()
-	local m = pope_queued_machine(true)
-	turn_start(m, "mk_fact_france")
-	local before = #state_calls(m)
+	eq(has_note(m, "q11_first_human", "faction=mk_fact_france"), false)
 	m.set_turn(10)
-	for _, key in ipairs({ "mk_fact_france", "mk_fact_hungary", "mk_fact_sweden" }) do turn_start(m, key) end
-	eq(#state_calls(m), before)
+	turn_start(m, "mk_fact_hungary")
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q11_first_human", "faction=mk_fact_hungary"), "no first-human note")
 end)
 
-test("Q11: no probe runs at an AI turn start (answered: an AI-turn probe replays after every reload)", function()
+test("Q11: no probe of turns 9-12 runs at an AI turn start", function()
 	for _, turn in ipairs({ 9, 10, 11, 12 }) do
-		local m, env = pope_queued_machine(true)
+		local m, env = q11_machine(turn, true)
 		env.MK1212_TESTTRIGGER_Q11_HUMAN = "mk_fact_france"
-		m.set_turn(turn)
 		for _, key in ipairs({ "mk_fact_papacy", "mk_fact_sweden", "mk_fact_portugal" }) do turn_start(m, key) end
 		eq_log(state_calls(m), {})
-		ok(not has_note(m, "q11_pope_queued", "begin"), "the Pope probe began at an AI turn start")
 		ok(not has_note(m, "q11_kill_second_human_turn", "begin"), "the leader kill began at an AI turn start")
 	end
 end)
 
-test("Q11: turn 11's kill goes to the human who did not run the Pope probe, even if that human went second on turn 9", function()
-	local m = pope_queued_machine(true)
-	turn_start(m, "mk_fact_hungary") -- a save from during France's turn 9: the probe runs at Hungary's turn start
-	ok(has_note(m, "q11_pope_queued", "turn_of=mk_fact_hungary", "old_pope_cqi=72"), "the Pope probe did not run at Hungary's turn")
-	local before = #state_calls(m)
+test("Q11: turn 11's kill goes to the human who did not go first on turn 10, even if that human goes first on turn 11", function()
+	local m = q11_machine(10, true)
+	turn_start(m, "mk_fact_hungary")
 	m.set_turn(11)
-	turn_start(m, "mk_fact_france") -- France still goes first
-	local calls = state_calls(m)
-	eq_log({ calls[before + 1], calls[before + 2] }, {
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {
 		{ "set_character_immortality", "character_cqi:71", false },
 		{ "kill_character", "character_cqi:71", false, true },
 	})
 	turn_start(m, "mk_fact_hungary")
-	eq(#state_calls(m), before + 2)
+	eq(#state_calls(m), 2)
 	ok(has_note(m, "q11_kill_second_human_turn", "turn_of=mk_fact_france", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
 end)
 
-test("Q11: the human who ran the Pope probe survives a save and load before turn 11", function()
-	local m = pope_queued_machine(true)
+test("Q11: the first human of turn 10 survives a save and load before turn 11", function()
+	local m = q11_machine(10, true)
 	turn_start(m, "mk_fact_hungary")
 	m.save()
-	local m2 = pope_queued_machine(true, m.saved)
-	m2.set_turn(11)
+	local m2 = q11_machine(11, true, m.saved)
 	turn_start(m2, "mk_fact_france")
 	eq_log(state_calls(m2), {
 		{ "set_character_immortality", "character_cqi:71", false },
 		{ "kill_character", "character_cqi:71", false, true },
 	})
-end)
-
-test("Q11: a campaign saved past the turn 9 human starts by the old pack runs the queued probe at the next human turn start, once", function()
-	local saved = { MK1212_TESTTRIGGER_ACTIVE = true, MK1212_TESTTRIGGER_DONE = "kpol2_regions,vas1_vassal,q11_pope_ai_turn," }
-	local m, env = pope_queued_machine(true, saved)
-	m.set_turn(10)
-	turn_start(m, "mk_fact_sweden")
-	eq_log(state_calls(m), {})
-	turn_start(m, "mk_fact_france")
-	turn_start(m, "mk_fact_hungary")
-	eq_log(state_calls(m), {
-		{ "spawn_character_into_family_tree", "mk_fact_papacy", "names_name_honorius", "", "", "", 66, true, "", "", true, "mk_pap_t1_pope", true, false },
-		{ "set_character_immortality", "character_cqi:72", false },
-		{ "kill_character", "character_cqi:72", false, true },
-	})
-	eq({ env.CURRENT_POPE, env.LAST_POPE }, { 3, 10 })
-end)
-
-test("Q11 turn 9: the Pope's trait goes to the character of the Papal States' leader event, once", function()
-	local m = pope_queued_machine(true)
-	turn_start(m, "mk_fact_france")
-	local before = #state_calls(m)
-	leader_event(m, "mk_fact_portugal", 500)
-	leader_event(m, "mk_fact_papacy", 737)
-	leader_event(m, "mk_fact_papacy", 738)
-	local calls = state_calls(m)
-	eq_log({ calls[before + 1], calls[before + 2] }, {
-		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
-		{ "hide_character", "character_cqi:737", true },
-	})
-	eq(#calls, before + 2)
-	ok(has_note(m, "q11_pope_queued", "new_leader_event_cqi=737"), "no event note")
-end)
-
-test("Q11 turn 9: the pending trait survives a save and load", function()
-	local m = pope_queued_machine(true)
-	turn_start(m, "mk_fact_france")
-	m.save()
-	local m2 = pope_queued_machine(true, m.saved)
-	leader_event(m2, "mk_fact_papacy", 737)
-	eq_log(state_calls(m2), {
-		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
-		{ "hide_character", "character_cqi:737", true },
-	})
-end)
-
-test("Q11 turn 9: no trait from a Papal States leader event when no queued change is pending", function()
-	local m = pope_queued_machine(true)
-	leader_event(m, "mk_fact_papacy", 737)
-	eq_log(state_calls(m), {})
-end)
-
-test("Q11 turn 9 in SP: nothing happens (SP keeps 1212's own succession)", function()
-	for _, turn in ipairs({ 9, 10 }) do
-		local m = pope_queued_machine(false)
-		m.set_turn(turn)
-		turn_start(m, "mk_fact_france")
-		eq_log(state_calls(m), {})
-		ok(has_note(m, "q11_pope_queued", "skipped", "singleplayer"), "no skip note")
-	end
-end)
-
-test("Q11 turn 9 in MP: a skip is noted when the Papal States are dead", function()
-	local m, env = pope_queued_machine(true)
-	env.PAPAL_STATES_DEAD = true
-	turn_start(m, "mk_fact_france")
-	eq_log(state_calls(m), {})
-	ok(has_note(m, "q11_pope_queued", "skipped", "papacy_human_dead_or_pope_script_missing"), "no skip note")
 end)
 
 -- Turn 13 only, u1_click_dilemma (MP only): Nenya's pattern. Clicking the objectives button (button_missions) issues
@@ -633,4 +531,127 @@ test("turn 14 (ANNEX-1): a tracked vassal of a human is made ready to annex; an 
 	ok(has_note(m, "annex1_ready", "master=mk_fact_france", "vassal=mk_fact_serbia"), "no ready note")
 	ok(has_note(m, "annex1_ready", "skipped", "no_tracked_vassal=mk_fact_hungary"), "no note for the untracked vassal")
 	eq(state_calls(m), {})
+end)
+
+-- Q11 follow-up: a queued kill at the moments STOP-1 gave up in MP (an AI faction's own turn start, a human's turn end),
+-- and the real stopgap path. Their result decides whether those checks can come back in MP.
+local function turn_end(m, key)
+	local f = m.cm:model():world():faction_by_key(key)
+	m.fire("FactionTurnEnd", { faction = function() return f end })
+end
+
+local QUEUED_PORTUGAL = {
+	{ "set_character_immortality", "character_cqi:71", false },
+	{ "kill_character", "character_cqi:71", false, true },
+}
+
+test("Q11 turn 17 in MP: Portugal's leader is killed queued at Portugal's own turn start, once", function()
+	local m = q11_machine(17, true)
+	for _, key in ipairs({ "mk_fact_france", "mk_fact_sweden", "mk_fact_hungary" }) do turn_start(m, key) end
+	eq_log(state_calls(m), {})
+	turn_start(m, "mk_fact_portugal")
+	turn_start(m, "mk_fact_portugal")
+	eq_log(state_calls(m), QUEUED_PORTUGAL)
+	ok(has_note(m, "q11_queued_ai_turn", "turn_of=mk_fact_portugal", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
+end)
+
+test("Q11 turn 16 in MP: the queued kill comes at the first human's turn end, once", function()
+	local m = q11_machine(16, true)
+	turn_start(m, "mk_fact_france")
+	turn_end(m, "mk_fact_sweden")
+	eq_log(state_calls(m), {})
+	turn_end(m, "mk_fact_france")
+	turn_end(m, "mk_fact_hungary")
+	eq_log(state_calls(m), QUEUED_PORTUGAL)
+	ok(has_note(m, "q11_queued_turn_end", "turn_of=mk_fact_france", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
+end)
+
+test("Q11 turns 16 and 17 in SP: nothing is killed", function()
+	for _, turn in ipairs({ 16, 17 }) do
+		local m = q11_machine(turn, false)
+		turn_start(m, "mk_fact_portugal")
+		turn_start(m, "mk_fact_france")
+		turn_end(m, "mk_fact_france")
+		eq_log(state_calls(m), {})
+	end
+end)
+
+local STOP1_LONDON = "att_reg_britannia_superior_londinium"
+local STOP1_WORLD = {
+	{ name = "mk_fact_france", human = true, regions = { "r_paris" }, governors = { r_paris = 54 } },
+	{ name = "mk_fact_hungary", human = true },
+	{ name = "mk_fact_serbia", regions = { "r_serbia" }, governors = { r_serbia = 53 } }, -- may be a human's annex1_vassal
+	{ name = "mk_fact_england", regions = { STOP1_LONDON, "r_york" }, governors = { [STOP1_LONDON] = 55 } },
+	{ name = "mk_fact_wales", regions = { "r_wales" }, governors = { r_wales = 56 } },
+	{ name = "mk_fact_gwent", regions = { "r_gwent" } },
+	{ name = "mk_fact_separatists_cumans" },
+}
+
+local function stop1_machine(multiplayer, local_faction, world)
+	local m = Mock.new({ multiplayer = multiplayer, local_faction = local_faction, turn = 15, factions = world or STOP1_WORLD })
+	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
+	return m
+end
+
+test("turn 15 in MP (STOP-1): an AI faction's last governed region goes to the separatist Cumans at the first human turn start, once", function()
+	local m = stop1_machine(true)
+	turn_start(m, "mk_fact_england")
+	eq_log(state_calls(m), {})
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_hungary")
+	eq_log(state_calls(m), { { "transfer_region_to_faction", "r_wales", "mk_fact_separatists_cumans" } })
+	ok(has_note(m, "stop1_separatist_region", "region=r_wales", "from=mk_fact_wales", "kept_faction_region=false"), "no note")
+end)
+
+test("turn 15 in MP (STOP-1): with no such last region it uses a region whose owner keeps another, and says so", function()
+	local world = { STOP1_WORLD[1], STOP1_WORLD[2], STOP1_WORLD[4], STOP1_WORLD[6], STOP1_WORLD[7] }
+	local m = stop1_machine(true, nil, world)
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), { { "transfer_region_to_faction", STOP1_LONDON, "mk_fact_separatists_cumans" } })
+	ok(has_note(m, "stop1_separatist_region", "region=" .. STOP1_LONDON, "from=mk_fact_england", "kept_faction_region=true"), "no note")
+end)
+
+test("turn 15 in SP (STOP-1): nothing is transferred", function()
+	local m = stop1_machine(false)
+	turn_start(m, "mk_fact_france")
+	eq_log(state_calls(m), {})
+end)
+
+test("turn 15 (STOP-1) gives the same calls on both machines", function()
+	local function run(local_faction)
+		local m = stop1_machine(true, local_faction)
+		turn_start(m, "mk_fact_hungary")
+		turn_start(m, "mk_fact_france")
+		return m
+	end
+	eq_log(run("mk_fact_france").log, run("mk_fact_hungary").log)
+end)
+
+test("the probes of turns 16 and 17 give the same calls on both machines", function()
+	local function run(local_faction)
+		local m = Mock.new({ multiplayer = true, local_faction = local_faction, turn = 16, factions = Q11_WORLD })
+		local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
+		env.MK1212_TESTTRIGGER_ACTIVE = true
+		turn_start(m, "mk_fact_france")
+		turn_end(m, "mk_fact_france")
+		m.set_turn(17)
+		turn_start(m, "mk_fact_france")
+		turn_start(m, "mk_fact_portugal")
+		return m
+	end
+	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
+	eq(#state_calls(a), 4)
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+end)
+
+test("turn 17's probe keeps its done flag across a save and load", function()
+	local m = q11_machine(17, true)
+	turn_start(m, "mk_fact_portugal")
+	m.save()
+	local m2 = q11_machine(17, true, m.saved)
+	turn_start(m2, "mk_fact_portugal")
+	eq_log(state_calls(m2), {})
 end)

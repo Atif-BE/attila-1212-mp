@@ -44,7 +44,7 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - **Local file I/O and clocks.** `io.*`, `os.time`, `os.clock` feeding into logic.
 - **Save/load differences.** Values kept in Lua globals but not saved with `cm:save_value`/`cm:load_value`, so a reloaded or rejoining client differs.
 - **Listener registration that differs per machine** (e.g. registered only for the local faction).
-- **Script kills and leader changes** (PLAYBOOK K1). A `cm:kill_character` made by a script at the client's turn start took effect at once on the client but not yet on the host (POPE-6). Until Q11 settles it, prefer no script kill in MP. Never re-read `faction_leader()` after a kill in the same handler: act on the `CharacterBecomesFactionLeader` event's character (that alone does not fix a kill that lands on one PC only), and on spawned armies in the `create_force` callback. Whether a queued kill (third argument `true`, as in The Dawnless Days) is safe is Q11.
+- **Script kills and leader changes** (PLAYBOOK K1). An unqueued `cm:kill_character` reached one PC only, at a client's turn start (POPE-6) and at an AI turn start. In MP a script kill must be queued (third argument `true`, as in The Dawnless Days) and made at a human turn start, the one moment proven (Q11); a queued kill at an AI turn or at turn end is unproven. Never re-read `faction_leader()` after a kill in the same handler: act on the `CharacterBecomesFactionLeader` event's character, and on spawned armies in the `create_force` callback.
 - **Events not yet known to be synced.** `DillemaOrIncidentStarted` is local (confirmed); `IncidentOccuredEvent` and `DilemmaIssuedEvent` are unverified (Q12). Never let them drive state.
 
 ## Repo layout

@@ -38,7 +38,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "9";
+local TRACER_VERSION = "10";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -366,6 +366,7 @@ local STATE_COMMANDS = {
 	"force_add_ancillary", "set_character_immortality", "spawn_character_into_family_tree", "create_force",
 	"set_faction_name_override", "end_turn", "disable_saving_game", "trigger_event", "attack",
 	"add_time_trigger", "save_value", "show_message_event", "hide_character", "force_make_vassal",
+	"set_region_abandoned",
 };
 
 local wrapped = {};
