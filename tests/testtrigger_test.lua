@@ -489,6 +489,41 @@ test("native player-action events are noted with their data and accessor names, 
 	ok(has_note(a, "sim_click_event", "event=GovernorshipTaxRateChanged"), "tax event not listened to")
 end)
 
+test("a native player-action event's type is noted", function()
+	local m = machine(1)
+	m.fire("RecruitmentItemIssuedByPlayer", { string = "", type = function() return "some_type" end })
+	ok(has_note(m, "sim_click_event", "event=RecruitmentItemIssuedByPlayer", "type=some_type;string="), "no type in the note")
+end)
+
+test("a building event's settlement is noted", function()
+	local m = machine(1)
+	local region = { name = function() return "r_sco" end }
+	local residence = { region = function() return region end }
+	m.fire("BuildingConstructionIssuedByPlayer", { string = "", garrison_residence = function() return residence end })
+	ok(has_note(m, "sim_click_event", "event=BuildingConstructionIssuedByPlayer", "residence_region=r_sco;string="), "no settlement in the note")
+end)
+
+test("a click on a building card notes its path in the UI, for the scripted build; other clicks do not", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local root = { Id = function() return "root" end }
+	local parent = { Id = function() return "building_browser" end, Parent = function() return root end }
+	local card = { Id = function() return "mk_bld_castle_2" end, Parent = function() return parent end, CurrentState = function() return "active" end }
+	env.UIComponent = function(address) return address end
+	m.fire("ComponentLClickUp", { string = "mk_bld_castle_2", component = card })
+	m.fire("ComponentLClickUp", { string = "button_end_turn", component = card })
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "building_click", "path=root > building_browser > mk_bld_castle_2", "state=active"), "no path note")
+	local notes = 0
+	for _, e in ipairs(m.log) do if e[3] == "building_click" then notes = notes + 1 end end
+	eq(notes, 1)
+end)
+
+test("a click on a building card notes nothing in a campaign without the pack from turn 1", function()
+	local m = machine(3, { active = false })
+	m.fire("ComponentLClickUp", { string = "mk_bld_castle_2" })
+	eq_log(m.log, {})
+end)
+
 test("native player-action events note nothing in a campaign without the pack from turn 1", function()
 	local m = machine(3, { active = false })
 	m.fire("RecruitmentItemIssuedByPlayer", {})

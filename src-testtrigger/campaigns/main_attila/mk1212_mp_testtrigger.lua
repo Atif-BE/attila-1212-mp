@@ -479,6 +479,8 @@ local function Sim_Click_Event(event, context)
 	add("region", context_read(context, "region", function(region) return region:name(); end));
 	add("unit", context_read(context, "unit", function(unit) return unit:unit_key(); end));
 	add("building", context_read(context, "building", function(building) return building:name(); end));
+	add("residence_region", context_read(context, "garrison_residence", function(residence) return residence:region():name(); end));
+	add("type", context_read(context, "type", function(value) return value; end));
 
 	local ok, text = pcall(function() return context.string; end);
 
@@ -490,7 +492,31 @@ local function Sim_Click_Event(event, context)
 	note("sim_click_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
 end
 
+-- Where a building card sits in the UI, so a script can find it: read only.
+local function Note_Building_Click(context)
+	local uic = UIComponent(context.component);
+	local path = uic:Id();
+	local state = uic:CurrentState();
+
+	while uic:Id() ~= "root" do
+		uic = UIComponent(uic:Parent());
+		path = uic:Id() .. " > " .. path;
+	end
+
+	note("building_click", "path=" .. path, "state=" .. tostring(state));
+end
+
 local function ComponentLClickUp_TestTrigger(context)
+	if MK1212_TESTTRIGGER_ACTIVE and string.find(context.string, "_bld_") then
+		local ok, err = pcall(Note_Building_Click, context);
+
+		if not ok then
+			note("building_click", "error", tostring(err));
+		end
+
+		return;
+	end
+
 	if MK1212_TESTTRIGGER_ACTIVE and context.string == U1_CLICK_COMPONENT and cm:model():turn_number() < U1_CLICK_TURN then
 		local ok, err = pcall(Sim_Click_Recruit);
 
