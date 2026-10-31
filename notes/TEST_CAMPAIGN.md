@@ -37,6 +37,14 @@ Runs on turns 1-7, needs a new campaign with the test pack. It answers whether a
 
 Read in the logs: `A scenario sim_click_event event=RecruitmentItemIssuedByPlayer` must appear in both logs for the hand recruitment (the control) and for the simulated one (the line after `sim_click_recruit clicked_by=`), with the same data. The hashes must stay equal. `methods=` lists what the event's context offers. A `skipped` note names why no click was made.
 
+## Scripted build and cancel (`sim_click_build`, Blocker 1)
+
+Runs on turns 1-7. It answers whether a script alone can raise the building event, which names a region on every PC, and take it back at no cost.
+
+1. **SP dry run.** Note the treasury. Click a settlement that can build something, close any recruitment list, and click the objectives button. Keep the mouse away from the building slots, because a real hover can hide the scripted one, and wait 2 seconds. A popup may flash up. The treasury must end unchanged, and the queue empty.
+2. **Result in the log:** `sim_click_build built_by=` (a card was clicked), `sim_click_event ... BuildingConstructionIssuedByPlayer residence_region=` (the game acted), `sim_click_build cancel slot=` (the cancel click). `skipped no_card` means no hover opened a usable popup, unless the Objectives panel hid the settlement panel, so note whether it did. `cancel skipped card_not_in_a_slot=` or an `error` note means the building may still be queued: cancel it by hand. `skipped already_running` means a second click came too soon and did nothing.
+3. **MP, if the dry run passes.** Each player does the same in their own turn, in different settlements, then play to turn 3. Compare `residence_region` and hashes in both logs.
+
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).

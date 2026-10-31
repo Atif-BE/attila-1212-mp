@@ -45,6 +45,10 @@
 --     native synced command. If so, RecruitmentItemIssuedByPlayer shows in both logs ("sim_click_event" notes, also written
 --     for a hand-made recruitment, the control) and the game stays in sync, and that event can carry a click to every PC.
 --     Each note names the event's data and accessors, which show what such a channel could carry. It is not saved.
+--   Turns 1-7, sim_click_build (Blocker 1), also in SP: as above, but with a settlement's panel open and no unit card to
+--     click, so a closed or empty recruitment list falls through to this. That PC hovers each visible building slot until the popup offers a usable building, clicks it, and 1.5 seconds
+--     later clicks the same card in the slot, which cancels it. BuildingConstructionIssuedByPlayer must show in both logs
+--     with the same residence_region, and the treasury must end unchanged. "sim_click_build" notes name each step.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
 --     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
 --     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
@@ -69,6 +73,12 @@ local u1_clicked = false; -- per PC on purpose: the probe tests a click on one m
 
 local SIM_CLICK_CALLS = { "SimulateClick", "SimulateLClick" };
 local sim_clicks = 0; -- per PC on purpose, like u1_clicked
+local sim_build; -- the scripted build in progress on this PC: { slot, slot_id, card_id }
+local SIM_BUILD_MAX_DEPTH = 8;
+local SIM_BUILD_PICK_TRIGGER = "MK1212_TT_Sim_Build_Pick";
+local SIM_BUILD_CANCEL_TRIGGER = "MK1212_TT_Sim_Build_Cancel";
+local SIM_BUILD_HOVER_SECONDS = 0.3; -- for the popup to appear
+local SIM_BUILD_CANCEL_SECONDS = 1.5; -- for the card to reach the slot
 -- Native player actions, from empire.retail.dll: is each sent to every PC, and what data does it carry?
 local SIM_CLICK_EVENTS = {
 	"RecruitmentItemIssuedByPlayer", "BuildingConstructionIssuedByPlayer", "ResearchStarted", "GovernorshipTaxRateChanged"
@@ -399,6 +409,139 @@ local function find_recruit_card()
 	return nil, "no_unit_card";
 end
 
+-- The visible building slots under a component, in UI order.
+local function add_visible_slots(uic, slots, depth)
+	for i = 0, uic:ChildCount() - 1 do
+		local child_uic = UIComponent(uic:Find(i));
+
+		if child_uic:Visible() then
+			if string.find(child_uic:Id(), "^building_slot_") then
+				table.insert(slots, child_uic);
+			elseif depth < SIM_BUILD_MAX_DEPTH then
+				add_visible_slots(child_uic, slots, depth + 1);
+			end
+		end
+	end
+end
+
+local function visible_slots()
+	local slots = {};
+	local panel_address = cm:ui_root():Find("settlement_panel");
+
+	if panel_address and UIComponent(panel_address):Visible() then
+		add_visible_slots(UIComponent(panel_address), slots, 1);
+	end
+
+	return slots;
+end
+
+-- The popup is shown by hovering a slot, not by a click (log of 2026-10-31).
+local function Sim_Build_Hover()
+	local slot_uic = visible_slots()[sim_build.slot];
+
+	if not slot_uic then
+		sim_build = nil;
+		note("sim_click_build", "skipped", "no_card");
+		return;
+	end
+
+	sim_build.slot_id = slot_uic:Id();
+	slot_uic:SimulateMouseOn();
+	cm:add_time_trigger(SIM_BUILD_PICK_TRIGGER, SIM_BUILD_HOVER_SECONDS);
+end
+
+local function find_upgrade_card()
+	local popup_address = cm:ui_root():Find("popup_upgrades");
+
+	if not popup_address or not UIComponent(popup_address):Visible() then
+		return nil;
+	end
+
+	local popup_uic = UIComponent(popup_address);
+
+	for i = 0, popup_uic:ChildCount() - 1 do
+		local card_uic = UIComponent(popup_uic:Find(i));
+
+		if string.find(card_uic:Id(), "_bld_") and card_uic:CurrentState() ~= "inactive" then
+			return card_uic;
+		end
+	end
+end
+
+local function Sim_Build_Pick()
+	local card_uic = find_upgrade_card();
+
+	if not card_uic then
+		local slot_uic = visible_slots()[sim_build.slot];
+
+		if slot_uic then
+			slot_uic:SimulateMouseOff();
+		end
+
+		sim_build.slot = sim_build.slot + 1;
+		Sim_Build_Hover();
+		return;
+	end
+
+	sim_build.card_id = card_uic:Id();
+	note("sim_click_build", "built_by=" .. cm:get_local_faction(), "slot=" .. sim_build.slot_id, "card=" .. sim_build.card_id, "state=" .. tostring(card_uic:CurrentState()));
+	card_uic:SimulateClick();
+	cm:add_time_trigger(SIM_BUILD_CANCEL_TRIGGER, SIM_BUILD_CANCEL_SECONDS);
+end
+
+local function Sim_Build_Cancel()
+	local slots = visible_slots();
+	local card_id = sim_build.card_id;
+	local slot_id = sim_build.slot_id;
+	sim_build = nil;
+
+	for i = 1, #slots do
+		if slots[i]:Id() == slot_id then
+			for j = 0, slots[i]:ChildCount() - 1 do
+				local card_uic = UIComponent(slots[i]:Find(j));
+
+				if card_uic:Id() == card_id then
+					note("sim_click_build", "cancel", "slot=" .. slot_id, "card=" .. card_id);
+					card_uic:SimulateClick();
+					return;
+				end
+			end
+		end
+	end
+
+	note("sim_click_build", "cancel", "skipped", "card_not_in_a_slot=" .. card_id);
+end
+
+local function TimeTrigger_TestTrigger(context)
+	local steps = { [SIM_BUILD_PICK_TRIGGER] = Sim_Build_Pick, [SIM_BUILD_CANCEL_TRIGGER] = Sim_Build_Cancel };
+	local step = steps[context.string];
+
+	if step and sim_build then
+		local ok, err = pcall(step);
+
+		if not ok then
+			sim_build = nil;
+			note("sim_click_build", "error", tostring(err));
+		end
+	end
+end
+
+-- True if a settlement panel is open, so the build probe runs.
+local function Sim_Build_Start()
+	if sim_build then
+		note("sim_click_build", "skipped", "already_running");
+		return true;
+	end
+
+	if #visible_slots() == 0 then
+		return false;
+	end
+
+	sim_build = { slot = 1 };
+	Sim_Build_Hover();
+	return true;
+end
+
 -- Blocker 1 probe: a simulated click on a native button, on one PC (see the header).
 local function Sim_Click_Recruit()
 	local faction_name = cm:get_local_faction();
@@ -411,7 +554,10 @@ local function Sim_Click_Recruit()
 	local card_uic, reason = find_recruit_card();
 
 	if not card_uic then
-		note("sim_click_recruit", "skipped", reason);
+		if not Sim_Build_Start() then
+			note("sim_click_recruit", "skipped", reason);
+		end
+
 		return;
 	end
 
@@ -545,6 +691,14 @@ cm:add_listener(
 	"ComponentLClickUp",
 	true,
 	function(context) ComponentLClickUp_TestTrigger(context) end,
+	true
+);
+
+cm:add_listener(
+	"TimeTrigger_MK1212_TestTrigger",
+	"TimeTrigger",
+	true,
+	function(context) TimeTrigger_TestTrigger(context) end,
 	true
 );
 

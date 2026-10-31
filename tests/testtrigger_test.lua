@@ -406,7 +406,7 @@ local function sim_ui(m, env, cards, opts)
 	for i, id in ipairs(cards) do items[i - 1] = card(id) end
 	local box = { ChildCount = function() return #cards end, Find = function(_, i) return items[i] end }
 	local list = { Visible = function() return opts.visible ~= false end, Find = function() return box end }
-	local root = { Find = function() if opts.closed then return nil end return list end }
+	local root = { Find = function(_, name) if opts.closed or name ~= "recuitment_list" then return nil end return list end }
 	env.UIComponent = function(address) return address end
 	m.cm.ui_root = function() return root end
 	return clicks
@@ -522,6 +522,127 @@ test("a click on a building card notes nothing in a campaign without the pack fr
 	local m = machine(3, { active = false })
 	m.fire("ComponentLClickUp", { string = "mk_bld_castle_2" })
 	eq_log(m.log, {})
+end)
+
+-- sim_click_build (Blocker 1): with a settlement panel open, an objectives click hovers each visible building slot in
+-- turn, clicks the first usable card in the popup, then clicks the same card in the slot to cancel it. All of it is on the
+-- clicking PC; the logs show whether the build event and the refund reach the other.
+local function build_ui(m, env, opts)
+	opts = opts or {}
+	local calls = {}
+	local function uic(id, children, extra)
+		local c = { id = id, children = children or {}, state = "active", shown = true }
+		for k, v in pairs(extra or {}) do c[k] = v end
+		function c:Id() return self.id end
+		function c:Visible() return self.shown end
+		function c:CurrentState() return self.state end
+		function c:ChildCount() return #self.children end
+		function c:Find(i) return self.children[i + 1] end
+		function c:SimulateMouseOn() table.insert(calls, { "SimulateMouseOn", self.id }) if self.on_hover then self.on_hover() end end
+		function c:SimulateMouseOff() table.insert(calls, { "SimulateMouseOff", self.id }) end
+		function c:SimulateClick() table.insert(calls, { "SimulateClick", self.id }) if self.on_click then self.on_click() end end
+		return c
+	end
+	local popup = uic("popup_upgrades", {}, { shown = false })
+	local twin = uic("mk_bld_market_1", {}, { on_click = function() table.insert(calls, { "twin_clicked" }) end })
+	local slot_1 = uic("building_slot_1", opts.twin and { twin } or {}, { on_hover = function() popup.shown = true popup.children = {} end })
+	local card = uic("mk_bld_market_1", {}, { state = opts.card_state or "active" })
+	local queued = uic("mk_bld_market_1")
+	local slot_2 = uic("building_slot_2", {}, { on_hover = function() popup.shown = true popup.children = { uic("header"), card } end })
+	if opts.queue ~= false then card.on_click = function() table.insert(slot_2.children, queued) end end
+	local hidden = uic("building_slot_3", {}, { shown = false })
+	local panel = uic("settlement_panel", { uic("main_settlement_panel", { uic("settlement_capital", { slot_1, hidden, slot_2 }) }) })
+	local root = { Find = function(_, name)
+		if name == "settlement_panel" then if opts.closed then return nil end return panel end
+		if name == "popup_upgrades" then return popup end
+	end }
+	env.UIComponent = function(address) return address end
+	m.cm.ui_root = function() return root end
+	return calls
+end
+
+local function timer(m, name)
+	m.fire("TimeTrigger", { string = name })
+end
+
+test("sim_click_build: hovers each slot in turn, clicks the first card found, then cancels it in the slot", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m, env)
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Cancel")
+	eq(calls, {
+		{ "SimulateMouseOn", "building_slot_1" },
+		{ "SimulateMouseOff", "building_slot_1" },
+		{ "SimulateMouseOn", "building_slot_2" },
+		{ "SimulateClick", "mk_bld_market_1" },
+		{ "SimulateClick", "mk_bld_market_1" },
+	})
+	ok(has_note(m, "sim_click_build", "built_by=mk_fact_hungary", "slot=building_slot_2", "card=mk_bld_market_1", "state=active"), "no build note")
+	ok(has_note(m, "sim_click_build", "cancel", "slot=building_slot_2", "card=mk_bld_market_1"), "no cancel note")
+	for _, e in ipairs(state_calls(m)) do eq(e[1], "add_time_trigger") end
+end)
+
+test("sim_click_build: a second objectives click while one runs changes nothing, so the card is still cancelled", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m, env)
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Cancel")
+	eq(#calls, 5)
+	eq(calls[5], { "SimulateClick", "mk_bld_market_1" })
+	ok(has_note(m, "sim_click_build", "skipped", "already_running"), "no skip note")
+	ok(has_note(m, "sim_click_build", "cancel", "slot=building_slot_2", "card=mk_bld_market_1"), "no cancel note")
+end)
+
+test("sim_click_build: the cancel clicks the card in the slot it built in, not the same building elsewhere", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m, env, { twin = true })
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Cancel")
+	for _, e in ipairs(calls) do ok(e[1] ~= "twin_clicked", "cancelled the other slot's card") end
+end)
+
+test("sim_click_build: no usable card in any slot only notes it", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m, env, { card_state = "inactive" })
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	for _, e in ipairs(calls) do ok(e[1] ~= "SimulateClick", "clicked an inactive card") end
+	ok(has_note(m, "sim_click_build", "skipped", "no_card"), "no skip note")
+end)
+
+test("sim_click_build: a card that never reached a slot only notes it", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m, env, { queue = false })
+	click(m, "button_missions")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Pick")
+	timer(m, "MK1212_TT_Sim_Build_Cancel")
+	eq(#calls, 4)
+	ok(has_note(m, "sim_click_build", "cancel", "skipped", "card_not_in_a_slot=mk_bld_market_1"), "no skip note")
+end)
+
+test("sim_click_build: an open recruitment list wins, a closed settlement panel notes why, stray timers do nothing", function()
+	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
+	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
+	click(m, "button_missions")
+	eq(clicks, { { "SimulateClick", "unit_a_recruitable" } })
+
+	local m2, env2 = machine(1, { local_faction = "mk_fact_hungary" })
+	local calls = build_ui(m2, env2, { closed = true })
+	click(m2, "button_missions")
+	timer(m2, "MK1212_TT_Sim_Build_Pick")
+	timer(m2, "MK1212_TT_Sim_Build_Cancel")
+	eq(calls, {})
+	eq_log(state_calls(m2), {})
+	ok(has_note(m2, "sim_click_recruit", "skipped", "no_recruitment_list"), "no skip note")
 end)
 
 test("native player-action events note nothing in a campaign without the pack from turn 1", function()
