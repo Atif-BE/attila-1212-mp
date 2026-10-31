@@ -41,8 +41,8 @@ Read in the logs: `A scenario sim_click_event event=RecruitmentItemIssuedByPlaye
 
 Runs on turns 1-7. It answers whether a script alone can raise the building event, which names a region on every PC, and take it back at no cost.
 
-1. **SP dry run.** Note the treasury. With no recruitment list open, click the objectives button (this arms the probe) and close the Objectives panel. Then click a settlement that can build or upgrade something. Keep the mouse away from the building slots, because a real hover can hide the scripted one, and wait 3 seconds. A popup may flash up. The treasury must end unchanged, and the queue empty.
-2. **Result in the log:** `sim_click_build built_by=` (a card was clicked), `sim_click_event ... BuildingConstructionIssuedByPlayer residence_region=` (the game acted), `sim_click_build cancel slot=` (the cancel click). `skipped no_card` means no hover opened a usable popup. `cancel skipped card_not_in_a_slot=` or an `error` note means the building may still be queued: cancel it by hand. `skipped already_running` means another settlement panel opened too soon and did nothing.
+1. **SP dry run, three times.** Note the treasury. Each time, with no recruitment list open: click the objectives button (this arms the probe), close the Objectives panel, click a settlement that can build or upgrade something, and wait 3 seconds. Use another settlement each time. **On the third click of a card, keep the mouse on a building that can be upgraded until the popup shows, and hold it there for 3 seconds:** the script clicks then. A `no_card` run does not count, so the log's `variant=` shows which way each run used. The treasury must end unchanged, and the queue empty.
+2. **Result in the log:** `sim_click_build built_by= ... variant=` (a card was clicked), `sim_click_event ... BuildingConstructionIssuedByPlayer residence_region=` (the game acted), `sim_click_build cancel slot=` (the cancel click). `skipped no_card` means the popup offered nothing affordable. `cancel skipped card_not_in_a_slot=` with a build event, or an `error` note, means the building may still be queued: cancel it by hand. `cancel skipped` with no build event means the click was ignored. `skipped already_running` means another settlement panel opened too soon and did nothing.
 3. **MP, if the dry run passes.** Each player does the same in their own turn, in different settlements, then play to turn 3. Compare `residence_region` and hashes in both logs.
 
 ## Also during these turns (optional, if easy)
@@ -59,6 +59,8 @@ Both: save, quit, and send the tracer logs. Compare between the two PCs: the lea
 If the game desyncs at any point, note the turn and what was happening, and whether a question was open: after the resync, note whether it came back. Send the logs from both PCs.
 
 ## Session log
+
+**2026-10-31 05:37, SP, `sim_click_build`, Sicily.** Log `..._mk_fact_sicily_20261031_053712.log`, Host instance. Variants 1 and 2 clicked a card with `visible=false` and were ignored. Variant 3, with the player's hover holding the popup open, built in Naples and cancelled in `building_slot_5`, with a build event, and the treasury ended on 13000 as in runs that built nothing. Details in `BLOCKER1.md`.
 
 **2026-10-31 04:32, MP co-op, 2 instances on 1 PC (host: Pisa, client: Lorraine), tracer v11, `sim_click_recruit` probe.** Logs: `C:\Sandbox\Atif\Attila1\...\Host\MK1212_mptrace\..._mk_fact_pisa_20261031_043239.log`, `Attila2\...\Player2\...\..._mk_fact_lorraine_20261031_043237.log`. Reached turn 3 with no desync.
 - SP dry run passed first (user), and both click calls queue a unit.

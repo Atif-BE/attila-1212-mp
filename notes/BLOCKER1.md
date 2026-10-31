@@ -34,6 +34,13 @@ A dilemma needs DB records in a pack: `dilemmas`, `cdir_events_dilemma_choice_de
 
 **The region is shared (2026-10-31, 2 instances, 1 PC, turn 1, by hand).** `context:garrison_residence():region():name()` gave the same value on both PCs: `att_reg_magna_graecia_rhegium` (Sicily, built and cancelled) and `att_reg_thracia_trimontium` (Latin Empire, built and kept, 9,000 gold). All model lines match into turn 2. So the event carries a target, and its owner is the sender.
 
+**A script can build and cancel, but only while a real hover holds the popup open (2026-10-31, SP only, `sim_click_build`, log `..._mk_fact_sicily_20261031_053712.log`).**
+- Worked, variant 3: the player's mouse held a slot's popup open (`visible=true`, 17 children). `SimulateClick` on a card fired `ComponentLClickUp` and `BuildingConstructionIssuedByPlayer` (`att_reg_italia_neapolis`), and `SimulateClick` on the card in `building_slot_5` 1.5 seconds later cancelled it. Sicily ended on 13000, as in the runs that built nothing.
+- Ignored: a card in the hidden `popup_upgrades` (`visible=false`, 9-10 children), with no hover, with `SimulateMouseOn` on the card, with `SetVisible(true)`, and with `SimulateLClick`. No event, no `ComponentLClickUp`, nothing in a slot.
+- `SimulateMouseOn` on a slot and on its contents did not open the popup. `SimulateMouseMove` is in the DLL and is untried.
+- Reaching the slots: a walk of the panel by `^building_slot_` found none, for a reason not understood. `main_settlement_panel:Find("building_slot_" .. n)`, as in `mk1212_slots.lua`, works.
+- Open: what a real hover sets that the script does not. Until that is known the channel needs the player's mouse on a slot, and the scripted build is unproven in MP. The hand-made build and the simulated recruitment are the MP results.
+
 Dilemma text is static: it comes from `.loc` files, so it cannot say "Annex Croatia?" at run time. Where the target varies, we generate one dilemma per possible target at build time (e.g. one per faction, named from 1212's own faction names).
 
 ## Decisions in MP: decided UX (user, 2026-10-29)

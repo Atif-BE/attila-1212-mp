@@ -46,9 +46,11 @@
 --     for a hand-made recruitment, the control) and the game stays in sync, and that event can carry a click to every PC.
 --     Each note names the event's data and accessors, which show what such a channel could carry. It is not saved.
 --   Turns 1-7, sim_click_build (Blocker 1), also in SP: with no unit card to click, the objectives click arms this, because
---     it closes the settlement panel. The next settlement panel opened then runs it, once. That PC hovers each visible building slot until the popup offers a usable building, clicks it, and 1.5 seconds
---     later clicks the same card in the slot, which cancels it. BuildingConstructionIssuedByPlayer must show in both logs
---     with the same residence_region, and the treasury must end unchanged. "sim_click_build" notes name each step.
+--     it closes the settlement panel. The next settlement panel opened then runs it, once. That PC clicks the first
+--     affordable card in the hidden popup_upgrades, which already holds the settlement's upgrades, and 1.5 seconds later
+--     clicks the same card in its slot, which cancels it. Runs take turns through SIM_BUILD_VARIANTS: on the third the
+--     player hovers a building slot for 3 seconds. BuildingConstructionIssuedByPlayer must show in both logs with the same
+--     residence_region, and the treasury must end unchanged. "sim_click_build" notes name each step.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
 --     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
 --     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
@@ -73,13 +75,23 @@ local u1_clicked = false; -- per PC on purpose: the probe tests a click on one m
 
 local SIM_CLICK_CALLS = { "SimulateClick", "SimulateLClick" };
 local sim_clicks = 0; -- per PC on purpose, like u1_clicked
-local sim_build; -- the scripted build in progress on this PC: { slot, slot_id, card_id }
+local sim_build; -- the scripted build in progress on this PC: { card_id, popup_shown }
+local sim_build_runs = 0; -- per PC on purpose, not saved
 local sim_build_armed = false; -- per PC on purpose, not saved
-local SIM_BUILD_MAX_DEPTH = 8;
+local SIM_BUILD_MAX_SLOTS = 10; -- by name, as mk1212_slots.lua: a walk of the panel found none in game
+local SIM_BUILD_TREE_DEPTH = 5;
+local SIM_BUILD_TREE_LENGTH = 3000;
 local SIM_BUILD_START_TRIGGER = "MK1212_TT_Sim_Build_Start";
-local SIM_BUILD_PICK_TRIGGER = "MK1212_TT_Sim_Build_Pick";
 local SIM_BUILD_CANCEL_TRIGGER = "MK1212_TT_Sim_Build_Cancel";
-local SIM_BUILD_HOVER_SECONDS = 0.3; -- for the popup to appear
+local SIM_BUILD_START_SECONDS = 0.3; -- for the panel to fill in
+-- A plain click on a hidden or shown card was ignored in game (2026-10-31), and a real click comes with the card hovered
+-- and a slot hovered before it. The third way leaves 3 seconds for the player to hover a slot, which shows whether the hover
+-- is what is missing.
+local SIM_BUILD_VARIANTS = {
+	{ hover = true, click = "SimulateClick" },
+	{ hover = true, show = true, click = "SimulateLClick" },
+	{ wait = 3, click = "SimulateClick" }
+};
 local SIM_BUILD_CANCEL_SECONDS = 1.5; -- for the card to reach the slot
 -- Native player actions, from empire.retail.dll: is each sent to every PC, and what data does it carry?
 local SIM_CLICK_EVENTS = {
@@ -411,51 +423,90 @@ local function find_recruit_card()
 	return nil, "no_unit_card";
 end
 
--- The visible building slots under a component, in UI order.
-local function add_visible_slots(uic, slots, depth)
-	for i = 0, uic:ChildCount() - 1 do
-		local child_uic = UIComponent(uic:Find(i));
+-- The visible slots, or all of them if none reports as visible.
+local function visible_slots()
+	local slots, shown = {}, {};
+	local panel_address = cm:ui_root():Find("main_settlement_panel");
 
-		if child_uic:Visible() then
-			if string.find(child_uic:Id(), "^building_slot_") then
-				table.insert(slots, child_uic);
-			elseif depth < SIM_BUILD_MAX_DEPTH then
-				add_visible_slots(child_uic, slots, depth + 1);
+	if panel_address then
+		local panel_uic = UIComponent(panel_address);
+
+		for i = 1, SIM_BUILD_MAX_SLOTS do
+			local slot_address = panel_uic:Find("building_slot_" .. i);
+
+			if slot_address then
+				table.insert(slots, UIComponent(slot_address));
 			end
 		end
 	end
-end
 
-local function visible_slots()
-	local slots = {};
-	local panel_address = cm:ui_root():Find("settlement_panel");
+	for i = 1, #slots do
+		if slots[i]:Visible() then
+			table.insert(shown, slots[i]);
+		end
+	end
 
-	if panel_address and UIComponent(panel_address):Visible() then
-		add_visible_slots(UIComponent(panel_address), slots, 1);
+	if #shown > 0 then
+		return shown;
 	end
 
 	return slots;
 end
 
--- The popup is shown by hovering a slot, not by a click (log of 2026-10-31).
-local function Sim_Build_Hover()
-	local slot_uic = visible_slots()[sim_build.slot];
+-- "id:visible(children)", so the log shows the panel's real layout.
+local function ui_tree(uic, depth)
+	local text = uic:Id() .. ":" .. tostring(uic:Visible());
 
-	if not slot_uic then
-		sim_build = nil;
-		note("sim_click_build", "skipped", "no_card");
+	if depth >= SIM_BUILD_TREE_DEPTH or string.find(uic:Id(), "^building_slot_") or uic:ChildCount() == 0 then
+		return text;
+	end
+
+	local children = {};
+
+	for i = 0, uic:ChildCount() - 1 do
+		table.insert(children, ui_tree(UIComponent(uic:Find(i)), depth + 1));
+	end
+
+	return text .. "(" .. table.concat(children, ",") .. ")";
+end
+
+local function Note_Settlement_Panel()
+	local panel_address = cm:ui_root():Find("settlement_panel");
+
+	if panel_address then
+		note("sim_click_build", "ui=" .. string.sub(ui_tree(UIComponent(panel_address), 1), 1, SIM_BUILD_TREE_LENGTH));
+	end
+end
+
+local function next_sim_build_variant()
+	return sim_build_runs % #SIM_BUILD_VARIANTS + 1;
+end
+
+local function Note_Popup()
+	local popup_address = cm:ui_root():Find("popup_upgrades");
+
+	if not popup_address then
+		note("sim_click_build", "popup", "visible=missing");
 		return;
 	end
 
-	sim_build.slot_id = slot_uic:Id();
-	slot_uic:SimulateMouseOn();
-	cm:add_time_trigger(SIM_BUILD_PICK_TRIGGER, SIM_BUILD_HOVER_SECONDS);
+	local popup_uic = UIComponent(popup_address);
+	local ids = {};
+
+	for i = 0, popup_uic:ChildCount() - 1 do
+		local child_uic = UIComponent(popup_uic:Find(i));
+		table.insert(ids, child_uic:Id() .. ":" .. tostring(child_uic:CurrentState()));
+	end
+
+	note("sim_click_build", "popup", "visible=" .. tostring(popup_uic:Visible()), "children=" .. #ids, table.concat(ids, "+"));
 end
 
+-- The first affordable card. The hidden popup keeps cards from an earlier hover, but a click on them is ignored, and only a
+-- player's real hover makes one work (2026-10-31, notes/BLOCKER1.md). Simulated hovers do not open it.
 local function find_upgrade_card()
 	local popup_address = cm:ui_root():Find("popup_upgrades");
 
-	if not popup_address or not UIComponent(popup_address):Visible() then
+	if not popup_address then
 		return nil;
 	end
 
@@ -463,50 +514,60 @@ local function find_upgrade_card()
 
 	for i = 0, popup_uic:ChildCount() - 1 do
 		local card_uic = UIComponent(popup_uic:Find(i));
+		local state = card_uic:CurrentState();
 
-		if string.find(card_uic:Id(), "_bld_") and card_uic:CurrentState() ~= "inactive" then
-			return card_uic;
+		if string.find(card_uic:Id(), "_bld_") and state ~= "inactive" and state ~= "greyed" then
+			return card_uic, popup_uic;
 		end
 	end
 end
 
-local function Sim_Build_Pick()
-	local card_uic = find_upgrade_card();
+local function Sim_Build_Click()
+	local card_uic, popup_uic = find_upgrade_card();
 
 	if not card_uic then
-		local slot_uic = visible_slots()[sim_build.slot];
-
-		if slot_uic then
-			slot_uic:SimulateMouseOff();
-		end
-
-		sim_build.slot = sim_build.slot + 1;
-		Sim_Build_Hover();
+		note("sim_click_build", "skipped", "no_card");
 		return;
 	end
 
-	sim_build.card_id = card_uic:Id();
-	note("sim_click_build", "built_by=" .. cm:get_local_faction(), "slot=" .. sim_build.slot_id, "card=" .. sim_build.card_id, "state=" .. tostring(card_uic:CurrentState()));
-	card_uic:SimulateClick();
+	local number = next_sim_build_variant();
+	local variant = SIM_BUILD_VARIANTS[number];
+	sim_build_runs = sim_build_runs + 1;
+	sim_build = { card_id = card_uic:Id(), popup_shown = variant.show };
+	note("sim_click_build", "built_by=" .. cm:get_local_faction(), "card=" .. sim_build.card_id, "state=" .. tostring(card_uic:CurrentState()), "variant=" .. number);
+
+	if variant.show then
+		popup_uic:SetVisible(true);
+	end
+
+	if variant.hover then
+		card_uic:SimulateMouseOn();
+	end
+
+	card_uic[variant.click](card_uic);
 	cm:add_time_trigger(SIM_BUILD_CANCEL_TRIGGER, SIM_BUILD_CANCEL_SECONDS);
 end
 
+-- The card's upgrade lands in a slot the popup does not name, so every slot is searched. The first card with that id is
+-- taken: if another slot holds the same building, the log's slot can be wrong, so check for a build event too.
 local function Sim_Build_Cancel()
 	local slots = visible_slots();
 	local card_id = sim_build.card_id;
-	local slot_id = sim_build.slot_id;
+	local popup_shown = sim_build.popup_shown;
 	sim_build = nil;
 
-	for i = 1, #slots do
-		if slots[i]:Id() == slot_id then
-			for j = 0, slots[i]:ChildCount() - 1 do
-				local card_uic = UIComponent(slots[i]:Find(j));
+	if popup_shown then
+		UIComponent(cm:ui_root():Find("popup_upgrades")):SetVisible(false);
+	end
 
-				if card_uic:Id() == card_id then
-					note("sim_click_build", "cancel", "slot=" .. slot_id, "card=" .. card_id);
-					card_uic:SimulateClick();
-					return;
-				end
+	for i = 1, #slots do
+		for j = 0, slots[i]:ChildCount() - 1 do
+			local card_uic = UIComponent(slots[i]:Find(j));
+
+			if card_uic:Id() == card_id then
+				note("sim_click_build", "cancel", "slot=" .. slots[i]:Id(), "card=" .. card_id);
+				card_uic:SimulateClick();
+				return;
 			end
 		end
 	end
@@ -517,6 +578,8 @@ end
 local function Sim_Build_Start()
 	local faction_name = cm:get_local_faction();
 
+	Note_Settlement_Panel();
+
 	if sim_build then
 		note("sim_click_build", "skipped", "already_running");
 	elseif cm:model():turn_number() >= U1_CLICK_TURN then
@@ -526,8 +589,8 @@ local function Sim_Build_Start()
 	elseif #visible_slots() == 0 then
 		note("sim_click_build", "skipped", "no_building_slot");
 	else
-		sim_build = { slot = 1 };
-		Sim_Build_Hover();
+		Note_Popup();
+		Sim_Build_Click();
 	end
 end
 
@@ -535,18 +598,17 @@ end
 local function PanelOpenedCampaign_TestTrigger(context)
 	if sim_build_armed and context.string == "settlement_panel" then
 		sim_build_armed = false;
-		cm:add_time_trigger(SIM_BUILD_START_TRIGGER, SIM_BUILD_HOVER_SECONDS);
+		cm:add_time_trigger(SIM_BUILD_START_TRIGGER, SIM_BUILD_VARIANTS[next_sim_build_variant()].wait or SIM_BUILD_START_SECONDS);
 	end
 end
 
 local function TimeTrigger_TestTrigger(context)
-	local steps = { [SIM_BUILD_PICK_TRIGGER] = Sim_Build_Pick, [SIM_BUILD_CANCEL_TRIGGER] = Sim_Build_Cancel };
-	local step = steps[context.string];
+	local step;
 
 	if context.string == SIM_BUILD_START_TRIGGER then
 		step = Sim_Build_Start;
-	elseif not sim_build then
-		step = nil;
+	elseif context.string == SIM_BUILD_CANCEL_TRIGGER and sim_build then
+		step = Sim_Build_Cancel;
 	end
 
 	if step then
