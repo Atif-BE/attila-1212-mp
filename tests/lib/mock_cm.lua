@@ -4,7 +4,9 @@
 -- script that needs more API fails loudly instead of silently passing.
 --
 -- Options: seed (model RNG), turn, multiplayer, local_faction, new_game, factions, abandoned
--- (region keys with no owner), session (false = start before NewSession; see below).
+-- (region keys with no owner), missing_factions (keys faction_by_key answers with a null interface, as the
+-- engine does for a key not in the world; any other unknown key still errors), session (false = start before
+-- NewSession; see below).
 --
 -- Diplomacy: factions[i].allies / .wars list faction keys (symmetric). m.set_allied(a, b, bool) and
 -- m.set_war(a, b, bool) change them mid-scenario.
@@ -15,6 +17,10 @@
 --
 -- Buildings: factions[i].buildings = { region_key = { { name, health }, ... } } fills that region's
 -- slot_list (one building per slot).
+--
+-- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army } }, a force's
+-- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
+-- These are read live, so a test can change them, or empty the lists, between turns.
 --
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors (null interface otherwise);
@@ -128,12 +134,30 @@ function Mock.new(opts)
 	for _, f in ipairs(opts.factions or {}) do
 		local faction
 		local faction_cqi = f.cqi or (100 + #factions + 1)
-		local own_regions, forces, characters = {}, {}, {}
+		local own_regions, characters = {}, {}
 		for _ = 1, (f.characters or 0) do table.insert(characters, strict("character", {})) end
 		for _, cqi in ipairs(f.character_cqis or {}) do
 			table.insert(characters, strict("character", { command_queue_index = function() return cqi end }))
 		end
-		for _, fc in ipairs(f.forces or {}) do
+		local function current_characters()
+			local list = {}
+			for _, c in ipairs(characters) do table.insert(list, c) end
+			for _, c in ipairs(f.character_details or {}) do
+				table.insert(list, strict("character", {
+					command_queue_index = function() return c.cqi end,
+					logical_position_x = function() return c.x end,
+					logical_position_y = function() return c.y end,
+					rank = function() return c.rank end,
+					age = function() return c.age end,
+					loyalty = function() return c.loyalty end,
+					gravitas = function() return c.gravitas end,
+					is_faction_leader = function() return c.leader == true end,
+					has_military_force = function() return c.army == true end,
+				}))
+			end
+			return list
+		end
+		local function build_force(fc)
 			local general = strict("character", {
 				logical_position_x = function() return fc.x end,
 				logical_position_y = function() return fc.y end,
@@ -141,13 +165,24 @@ function Mock.new(opts)
 			})
 			local units = {}
 			for _ = 1, (fc.units or 0) do table.insert(units, strict("unit", {})) end
-			table.insert(forces, strict("military_force", {
+			for _, u in ipairs(fc.unit_details or {}) do
+				table.insert(units, strict("unit", {
+					unit_key = function() return u.key end,
+					percentage_proportion_of_full_strength = function() return u.strength end,
+				}))
+			end
+			return strict("military_force", {
 				command_queue_index = function() return fc.cqi end,
 				upkeep = function() return fc.upkeep or 100 end, -- 0 for a garrison, as in 1212's own checks
 				has_general = function() return true end,
 				general_character = function() return general end,
 				unit_list = function() return list_of(units, "unit_list") end,
-			}))
+			})
+		end
+		local function current_forces()
+			local list = {}
+			for _, fc in ipairs(f.forces or {}) do table.insert(list, build_force(fc)) end
+			return list
 		end
 		faction = strict("faction", {
 			is_null_interface = function() return false end,
@@ -157,9 +192,10 @@ function Mock.new(opts)
 			command_queue_index = function() return faction_cqi end,
 			state_religion = function() return f.religion or "att_rel_pag_pagan" end,
 			treasury = function() return f.treasury or 0 end,
+			tax_level = function() return f.tax_level or 0 end,
 			region_list = function() return list_of(own_regions, "region_list") end,
-			military_force_list = function() return list_of(forces, "military_force_list") end,
-			character_list = function() return list_of(characters, "character_list") end,
+			military_force_list = function() return list_of(current_forces(), "military_force_list") end,
+			character_list = function() return list_of(current_characters(), "character_list") end,
 			allied_with = function(_, other) return relations.allied[f.name .. "|" .. other:name()] == true end,
 			at_war_with = function(_, other) return relations.war[f.name .. "|" .. other:name()] == true end,
 			at_war = function()
@@ -219,6 +255,7 @@ function Mock.new(opts)
 				slot_list = function() return list_of(slots, "slot_list") end,
 				has_governor = function() return governor ~= nil end,
 				governor = function() return governor or null_interface end,
+				public_order = function() return (f.public_order or {})[key] or 0 end,
 			})
 			table.insert(own_regions, region)
 			table.insert(regions, region)
@@ -242,7 +279,13 @@ function Mock.new(opts)
 	})
 	local world = strict("world", {
 		faction_list = function() return list_of(factions, "faction_list") end,
-		faction_by_key = function(_, key) return by_key[key] or error("mock world: unknown faction " .. tostring(key), 2) end,
+		faction_by_key = function(_, key)
+			if by_key[key] then return by_key[key] end
+			for _, missing in ipairs(opts.missing_factions or {}) do
+				if missing == key then return null_interface end
+			end
+			error("mock world: unknown faction " .. tostring(key), 2)
+		end,
 		region_manager = function() return region_manager end,
 	})
 	function model:world() return world end

@@ -95,12 +95,12 @@ test("MP: 'Not yet' forms nothing and is asked again at the next turn start", fu
 	eq(env.ILKHANATE_FACTION, "NIL")
 end)
 
-test("MP: an offer left unanswered is asked again at the next turn start", function()
+test("MPC-2: an offer left unanswered is not triggered again: the engine still holds it", function()
 	local m = machine()
 	turn_start(m, "mk_fact_ilkhanate")
 	m.model.turn_number = function() return 2 end
 	turn_start(m, "mk_fact_ilkhanate")
-	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_ilkhanate", DILEMMA }, { "trigger_dilemma", "mk_fact_ilkhanate", DILEMMA } })
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_ilkhanate", DILEMMA } })
 end)
 
 test("MP: the answer re-checks that the Ilkhanate has not formed meanwhile", function()

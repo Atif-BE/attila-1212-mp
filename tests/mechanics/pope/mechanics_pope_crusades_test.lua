@@ -278,6 +278,7 @@ test("CRUS-7: the timeout fails every joined human's mission", function()
 		begin(m, env)
 		table.insert(env.CURRENT_CRUSADE_FACTIONS_JOINED, "mk_fact_france")
 		table.insert(env.CURRENT_CRUSADE_FACTIONS_JOINED, "mk_fact_hungary")
+		env.script_error = function() end -- these join offers stay unanswered, so they are reported as lost
 		m.set_turn(31)
 		turn_start(m, "mk_fact_france")
 	end)
@@ -308,6 +309,7 @@ test("CRUS-7: against a human target the timeout fails the joined humans' attack
 	local a = same(function(m, env)
 		begin(m, env)
 		env.CURRENT_CRUSADE_FACTIONS_JOINED = { "mk_fact_france" }
+		env.script_error = function() end -- these join offers stay unanswered, so they are reported as lost
 		m.set_turn(31)
 		turn_start(m, "mk_fact_france")
 	end, { target_human = true })

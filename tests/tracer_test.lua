@@ -557,14 +557,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 10", function()
+test("the header reports tracer version 11", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "10")
+	eq(version, "11")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -626,4 +626,358 @@ test("STOP-1: set_region_abandoned is logged, so the stopgap's abandon can be co
 	local cmds = lines_of(trace_text(written), "C")
 	eq(cmds[1][4], "set_region_abandoned")
 	eq(cmds[1][5], "r_x")
+end)
+
+-- TRC-1 (v11). No session ever logged a SERR, not even 1212's own script_error for a faction with no faction script, at
+-- every start. Why is not known, so each candidate is covered: _G is another table, the function is reached through
+-- _G, it is defined only after the tracer loads, or something replaces it.
+local function env_with_own_G()
+	local opts = copy(WORLD)
+	opts.session = false
+	local m = Mock.new(opts)
+	local written = {}
+	local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	local forwarded = {}
+	env.script_error = function(msg) table.insert(forwarded, msg) end
+	env._G = {} -- as when the scripts run in their own environment
+	Scenario.run(env, "mk1212_mp_tracer.lua")
+	m.new_session()
+	return m, env, written, forwarded
+end
+
+test("TRC-1: script_error is wrapped where scripts see it, even when _G is another table", function()
+	local m, env, written, forwarded = env_with_own_G()
+	env.script_error("ERROR: Tried to load faction script mk_fact_hungary")
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	eq(forwarded, { "ERROR: Tried to load faction script mk_fact_hungary" })
+	eq(lines_of(trace_text(written), "SERR")[1][4], "ERROR: Tried to load faction script mk_fact_hungary")
+end)
+
+test("TRC-1: the header says whether script_error is traced", function()
+	local m, env, written = env_with_own_G()
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	local header = {}
+	for _, f in ipairs(lines_of(trace_text(written), "H")) do header[f[4]] = f[5] end
+	eq(header.script_error_wrapped, "true")
+end)
+
+test("TRC-1: a script_error reached through _G is traced too, once", function()
+	local opts = copy(WORLD)
+	opts.session = false
+	local m = Mock.new(opts)
+	local written = {}
+	local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	local forwarded = {}
+	env.script_error = nil
+	env._G = { script_error = function(msg) table.insert(forwarded, msg) end, cm = m.cm }
+	getmetatable(env).__index = env._G -- as package.seeall: a plain read falls through to _G
+	Scenario.run(env, "mk1212_mp_tracer.lua")
+	m.new_session()
+	env._G.script_error("through _G")
+	env.script_error("through the plain global")
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	eq(forwarded, { "through _G", "through the plain global" })
+	local serr = lines_of(trace_text(written), "SERR")
+	eq({ serr[1][4], serr[2][4], #serr }, { "through _G", "through the plain global", 2 })
+end)
+
+test("TRC-1: a script_error defined after the tracer loads is traced from the UI-created moment on, and that is logged", function()
+	local opts = copy(WORLD)
+	opts.session = false
+	local m = Mock.new(opts)
+	local written = {}
+	local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	env.script_error = nil
+	Scenario.run(env, "mk1212_mp_tracer.lua")
+	m.new_session()
+	env.script_error = function() end
+	m.ui_created() -- before 1212's load_faction_script, whose callback registers after the tracer's
+	env.script_error("ERROR: Tried to load faction script mk_fact_hungary")
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	eq(lines_of(text, "SERR")[1][4], "ERROR: Tried to load faction script mk_fact_hungary")
+	local found
+	for _, f in ipairs(lines_of(text, "A")) do
+		if f[4] == "script_error_rewrapped" then found = f[5] end
+	end
+	eq(found, "ui_created")
+end)
+
+test("TRC-1: an environment with no _G at all still gets a log, a traced script_error and a header", function()
+	local opts = copy(WORLD)
+	opts.session = false
+	local m = Mock.new(opts)
+	local written = {}
+	local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+	env._G = nil
+	Scenario.run(env, "mk1212_mp_tracer.lua")
+	m.new_session()
+	env.script_error = function() end -- replaced, so a recheck has something to wrap
+	m.ui_created()
+	env.script_error("no _G here")
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	eq(lines_of(text, "SERR")[1][4], "no _G here")
+	eq(#lines_of(text, "ERR"), 0)
+	local header = {}
+	for _, f in ipairs(lines_of(text, "H")) do header[f[4]] = f[5] end
+	eq({ header.load_script_error, header.load_script_error_in_G }, { "function", "unknown" })
+end)
+
+test("TRC-1: the header records what the tracer found at load, so the next log can tell the causes apart", function()
+	local function header_of(env_setup)
+		local opts = copy(WORLD)
+		opts.session = false
+		local m = Mock.new(opts)
+		local written = {}
+		local env = Scenario.load(m, {}, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+		env_setup(env)
+		Scenario.run(env, "mk1212_mp_tracer.lua")
+		m.new_session()
+		m.first_tick()
+		fire_turn(m, "mk_fact_vassal")
+		local header = {}
+		for _, f in ipairs(lines_of(trace_text(written), "H")) do header[f[4]] = f[5] end
+		return header
+	end
+	local same = header_of(function(env) end)
+	eq({ same.load_script_error, same.load_script_error_in_G, same.cm_in_G }, { "function", "function", "true" })
+	local own_g = header_of(function(env) env._G = {} end)
+	eq({ own_g.load_script_error, own_g.load_script_error_in_G, own_g.cm_in_G }, { "function", "nil", "false" })
+	local late = header_of(function(env) env.script_error = nil end)
+	eq({ late.load_script_error, late.load_script_error_in_G }, { "nil", "nil" })
+end)
+
+test("TRC-1: a script_error replaced after the tracer loaded is wrapped again at the next round, and that is logged", function()
+	local m, env, written = env_with_own_G()
+	m.first_tick()
+	fire_turn(m, "mk_fact_vassal")
+	local seen = {}
+	env.script_error = function(msg) table.insert(seen, msg) end -- e.g. a library reloaded
+	m.set_turn(48)
+	fire_turn(m, "mk_fact_vassal")
+	env.script_error("after the replacement")
+	fire_turn(m, "mk_fact_seljuks")
+	local text = trace_text(written)
+	eq(seen, { "after the replacement" })
+	eq(lines_of(text, "SERR")[1][4], "after the replacement")
+	local rewrapped = 0
+	for _, f in ipairs(lines_of(text, "A")) do
+		if f[4] == "script_error_rewrapped" then rewrapped = rewrapped + 1 end
+	end
+	eq(rewrapped, 1)
+end)
+
+-- v11: Q11's open point. Each faction's leader per turn, and whose leader a new one is.
+local function leader_world()
+	local w = copy(WORLD)
+	w.factions[3].leader_cqi = 77
+	return w
+end
+
+test("the world snapshot logs each faction's leader, and none for a faction without one", function()
+	local m, env, written = booted_machine(leader_world())
+	fire_turn(m, "mk_fact_vassal")
+	local leaders = {}
+	for _, f in ipairs(lines_of(trace_text(written), "S")) do
+		if f[4] == "faction" then leaders[f[5]] = f[6]:match("|l=([^|]*)") end
+	end
+	eq(leaders, { mk_fact_latinempire = "none", mk_fact_seljuks = "none", mk_fact_vassal = "77" })
+end)
+
+test("a different leader changes the faction's hash, so a leader split shows in the X lines", function()
+	local function faction_hash(leader_cqi)
+		local w = leader_world()
+		w.factions[3].leader_cqi = leader_cqi
+		local m, env, written = booted_machine(w)
+		fire_turn(m, "mk_fact_vassal")
+		for _, f in ipairs(lines_of(trace_text(written), "X")) do
+			if f[4] == "start" then return f[6] end
+		end
+	end
+	ok(faction_hash(77) ~= faction_hash(78), "hash ignores the leader")
+end)
+
+test("CharacterBecomesFactionLeader logs the character's faction", function()
+	local m, env, written = machine()
+	local vassal = m.cm:model():world():faction_by_key("mk_fact_vassal")
+	m.fire("CharacterBecomesFactionLeader", { character = function()
+		return { command_queue_index = function() return 908 end, faction = function() return vassal end }
+	end })
+	fire_turn(m, "mk_fact_vassal")
+	local details
+	for _, f in ipairs(lines_of(trace_text(written), "E")) do
+		if f[4] == "CharacterBecomesFactionLeader" then details = f[5] end
+	end
+	eq(details, "character=908;character_faction=mk_fact_vassal")
+end)
+
+test("a character whose faction cannot be read still logs the rest of the line", function()
+	local m, env, written = machine()
+	m.fire("CharacterBecomesFactionLeader", { character = function()
+		return { command_queue_index = function() return 908 end, faction = function() error("no faction") end }
+	end })
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	local details
+	for _, f in ipairs(lines_of(text, "E")) do
+		if f[4] == "CharacterBecomesFactionLeader" then details = f[5] end
+	end
+	eq(details, "character=908")
+	eq(#lines_of(text, "ERR"), 0)
+end)
+
+-- v11: what differs in a desync. At each faction's turn end, one D line per entity that changed since the last one.
+local function detail_world()
+	local w = copy(WORLD)
+	w.factions[1].leader_cqi = 5
+	w.factions[1].tax_level = 2
+	w.factions[1].public_order = { att_reg_thracia_constantinopolis = 3 }
+	w.factions[1].governors = { att_reg_thracia_constantinopolis = 6 }
+	w.factions[1].wars = { "mk_fact_vassal" }
+	w.factions[1].allies = { "mk_fact_seljuks" }
+	w.factions[1].characters = 0
+	w.factions[1].character_details = {
+		{ cqi = 5, x = 10, y = 20, rank = 3, age = 40, loyalty = 7, gravitas = 8, leader = true, army = true },
+	}
+	w.factions[1].forces = { { cqi = 101, x = 10, y = 20, unit_details = { { key = "unit_a", strength = 100 }, { key = "unit_b", strength = 40 } } } }
+	return w
+end
+
+local function details_of(text)
+	local out = {}
+	for _, f in ipairs(lines_of(text, "D")) do out[f[4]] = f[5] end
+	return out
+end
+
+test("D lines: the first turn end logs every faction, character, force and region", function()
+	local m, env, written = booted_machine(detail_world())
+	fire_turn(m, "mk_fact_vassal")
+	local d = details_of(trace_text(written))
+	eq(d["faction:mk_fact_latinempire"], "t=2000|tax=2|l=5|religion=att_rel_pag_pagan|wars=mk_fact_vassal|allies=mk_fact_seljuks")
+	eq(d["char:5"], "f=mk_fact_latinempire|@10,20|rank=3|age=40|loyalty=7|gravitas=8|leader=true|army=true")
+	eq(d["force:101"], "f=mk_fact_latinempire|general=101|@10,20|units=unit_a:100,unit_b:40")
+	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3")
+	eq(#lines_of(trace_text(written), "ERR"), 0)
+end)
+
+test("D lines: only what changed is logged again, and it names the field", function()
+	local w = detail_world()
+	local m, env, written = booted_machine(w)
+	fire_turn(m, "mk_fact_vassal")
+	local before = #lines_of(trace_text(written), "D")
+	fire_turn(m, "mk_fact_seljuks")
+	eq(#lines_of(trace_text(written), "D"), before)
+	w.factions[1].forces[1].unit_details[2].strength = 25
+	fire_turn(m, "mk_fact_latinempire")
+	local lines = lines_of(trace_text(written), "D")
+	eq(#lines, before + 1)
+	eq(lines[#lines][2], "mk_fact_latinempire")
+	eq(lines[#lines][4], "force:101")
+	eq(lines[#lines][5], "f=mk_fact_latinempire|general=101|@10,20|units=unit_a:100,unit_b:25")
+end)
+
+test("D lines: an entity that is gone is logged once, in sorted order", function()
+	local w = detail_world()
+	for cqi = 11, 30 do table.insert(w.factions[1].character_details, { cqi = cqi, x = 1, y = 1 }) end
+	local m, env, written = booted_machine(w)
+	fire_turn(m, "mk_fact_vassal")
+	w.factions[1].forces = {}
+	w.factions[1].character_details = {}
+	fire_turn(m, "mk_fact_vassal")
+	fire_turn(m, "mk_fact_vassal")
+	local gone = {}
+	for _, f in ipairs(lines_of(trace_text(written), "D")) do
+		if f[5] == "gone" then table.insert(gone, f[4]) end
+	end
+	local sorted = {}
+	for i, key in ipairs(gone) do sorted[i] = key end
+	table.sort(sorted)
+	eq(#gone, 22)
+	eq(gone, sorted)
+end)
+
+test("D lines: two machines with the same world log the same lines, and the first split is what differs", function()
+	local function run(local_faction, treasury)
+		local w = detail_world()
+		w.local_faction = local_faction
+		local m, env, written = booted_machine(w)
+		fire_turn(m, "mk_fact_vassal")
+		w.factions[3].treasury = treasury
+		fire_turn(m, "mk_fact_seljuks")
+		return lines_of(trace_text(written), "D")
+	end
+	local a, b = run("mk_fact_latinempire", 900), run("mk_fact_seljuks", 900)
+	eq_log(a, b)
+	local c = run("mk_fact_seljuks", 901)
+	eq(#a, #c)
+	eq(a[#a][4], c[#c][4])
+	ok(a[#a][5] ~= c[#c][5], "the differing treasury does not show")
+end)
+
+test("D lines: an accessor the engine does not have costs that field only", function()
+	local w = detail_world()
+	local m, env, written = booted_machine(w)
+	m.cm:model():world():faction_by_key("mk_fact_latinempire").tax_level = nil
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	ok(details_of(text)["faction:mk_fact_latinempire"]:find("|tax=?|", 1, true), "field not marked")
+	eq(#lines_of(text, "ERR"), 0)
+end)
+
+test("D lines: is passive, with the same game commands and draws with or without them", function()
+	local function run(with_tracer)
+		local m = Mock.new(detail_world())
+		m.session_started = false
+		if with_tracer then
+			Scenario.load(m, { "mk1212_mp_tracer.lua" }, { files = { ["used_mods.txt"] = USED_MODS } })
+		end
+		m.new_session()
+		m.first_tick()
+		fire_turn(m, "mk_fact_vassal")
+		fire_turn(m, "mk_fact_seljuks")
+		return m
+	end
+	local plain, traced = run(false), run(true)
+	eq_log(non_io(traced.log), non_io(plain.log))
+	eq_log(traced.draws, plain.draws)
+end)
+
+test("D lines: relations are asked once per pair, and never of a faction with no regions or forces", function()
+	local w = detail_world()
+	table.insert(w.factions, { name = "mk_fact_dead" })
+	local asked = {}
+	local m, env, written = booted_machine(w)
+	local world = m.cm:model():world()
+	for _, key in ipairs({ "mk_fact_latinempire", "mk_fact_seljuks", "mk_fact_vassal", "mk_fact_dead" }) do
+		local faction = world:faction_by_key(key)
+		local at_war_with = faction.at_war_with
+		faction.at_war_with = function(self, other)
+			table.insert(asked, key .. "|" .. other:name())
+			return at_war_with(self, other)
+		end
+	end
+	fire_turn(m, "mk_fact_vassal")
+	eq(asked, { "mk_fact_latinempire|mk_fact_seljuks", "mk_fact_latinempire|mk_fact_vassal", "mk_fact_seljuks|mk_fact_vassal" })
+	local d = details_of(trace_text(written))
+	ok(d["faction:mk_fact_vassal"]:find("|wars=mk_fact_latinempire|", 1, true), d["faction:mk_fact_vassal"])
+	ok(d["faction:mk_fact_latinempire"]:find("|wars=mk_fact_vassal|", 1, true), d["faction:mk_fact_latinempire"])
+	ok(d["faction:mk_fact_dead"]:find("|wars=|allies=", 1, true), d["faction:mk_fact_dead"])
+end)
+
+test("D lines: an error on one entity costs that entity only", function()
+	local m, env, written = booted_machine(detail_world())
+	local region = m.cm:model():world():region_manager():region_by_key("att_reg_thracia_constantinopolis")
+	region.governor = function() error("no governor") end
+	fire_turn(m, "mk_fact_vassal")
+	local text = trace_text(written)
+	local d = details_of(text)
+	eq(d["region:att_reg_thracia_constantinopolis"], nil)
+	eq(d["region:att_reg_asia_ephesus"], "owner=mk_fact_vassal|governor=-|order=0")
+	eq(#lines_of(text, "ERR"), 1)
 end)

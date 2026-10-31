@@ -19,12 +19,16 @@
 -- (keys and values) must be non-empty strings without any of the characters ; | , =
 --
 -- Offers are only made during the target faction's own turn (1212's FACTION_TURN, set and saved by
--- common), normally from its FactionTurnStart; otherwise MP_Choice_Offer returns false. An offer made
--- in another faction's turn could expire before that player gets to answer it.
+-- common), normally from its FactionTurnStart; otherwise MP_Choice_Offer returns false: a dilemma
+-- triggered in another faction's turn could reach that player outside their own turn.
 -- Offers go to human factions only; AI factions keep 1212's automatic paths. A faction has at
 -- most one pending offer per dilemma: a second offer returns false and keeps the first offer's data.
--- An offer still unanswered at that faction's next turn start has expired (a human must answer
--- before ending the turn) and is dropped, so it can be offered again.
+--
+-- The engine does not always show a dilemma at once: in game it held them per faction and delivered them
+-- late, in order, and every copy it was given (MPC-2). So an offer stays pending until answered and is
+-- not triggered twice; handlers must re-check their conditions, as the answer can come turns after the
+-- offer. An offer unanswered for MP_CHOICE_LOST_TURNS turns counts as lost: it is reported and dropped, so
+-- the feature can offer it again.
 --
 -- Snoozing (MPC-1): a dilemma registered with snoozable = true has four choices: FIRST is the feature's
 -- own, SECOND/THIRD ask again in 1/15 turns, FOURTH never asks again. The library keeps that snooze (saved)
@@ -36,6 +40,7 @@ MP_CHOICE_PENDING = {}; -- array of {faction, dilemma, turn, data = {k = v}}, in
 MP_CHOICE_SNOOZED = {}; -- array of {faction, dilemma, turn}: not offered before turn, or ever if MP_CHOICE_NEVER (saved)
 MP_CHOICE_NEVER = -1;
 MP_CHOICE_SNOOZE_TURNS = {[1] = 1, [2] = 15, [3] = MP_CHOICE_NEVER}; -- choice index -> turns until asked again
+MP_CHOICE_LOST_TURNS = 10; -- the longest wait seen is 4 turns, with several copies queued (MPC-2)
 
 local mp_choice_handlers = {};
 local mp_choice_snoozable = {};
@@ -45,14 +50,17 @@ local function mp_choice_valid_key(value)
 	return type(value) == "string" and value ~= "" and not string.find(value, MP_CHOICE_RESERVED);
 end
 
--- Drop this faction's offers from earlier turns: unanswered by now, they will never be answered.
+-- Drop this faction's offers that the engine has held for too long to still be coming.
 -- Also run on each offer, so a feature listener that runs before FactionTurnStart_MP_Choice is not blocked.
 local function mp_choice_expire(faction_name)
 	local turn_number = cm:model():turn_number();
 
 	for i = #MP_CHOICE_PENDING, 1, -1 do
-		if MP_CHOICE_PENDING[i].faction == faction_name and MP_CHOICE_PENDING[i].turn < turn_number then
+		local pending = MP_CHOICE_PENDING[i];
+
+		if pending.faction == faction_name and pending.turn + MP_CHOICE_LOST_TURNS <= turn_number then
 			table.remove(MP_CHOICE_PENDING, i);
+			script_error("MP_Choice: "..pending.dilemma.." for "..pending.faction.." offered on turn "..pending.turn.." still has no answer; dropped as lost");
 		end
 	end
 end

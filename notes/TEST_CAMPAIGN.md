@@ -1,26 +1,28 @@
-# One co-op test campaign (9 turns)
+# One co-op test campaign (8 turns)
 
-One throwaway MP campaign that checks what is still unseen in game. The pack holds only those scenarios: a scenario leaves it once its result is recorded in `STATUS.md`. It moves the Fifth Crusade (from turns 7 and 11) and Honorius III (from turn 10) forward, so 1212's own code runs early. Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
+One throwaway MP campaign that checks what is still unseen in game. The pack holds only those scenarios: a scenario leaves it once its result is recorded in `STATUS.md`. It moves the Fifth Crusade forward (from turns 7 and 11), so 1212's own code runs early. Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the turn table below needs the tracer at v10 or later. Nobody applies the slots patch.
-- New co-op campaign. **Player 1: Lesser Poland. Player 2: Hungary** (Catholic, for the crusade, and not England, Almohads or Castile). **Both players keep an army of 2+ units** for turns 3 and 8, or the crusade question does not come; P1's ideally led by the faction leader.
+- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the checks below need the tracer at v11 or later. Nobody applies the slots patch.
+- New co-op campaign. **Player 1: Lesser Poland. Player 2: Hungary** (Catholic, for the crusade, and not England, Almohads or Castile). **Both players keep an army of 2+ units** for the crusade question.
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
+- **First, one SP turn with the tracer** (tracer v11 reads more of the engine than before, and a crash in the engine cannot be caught): end a turn, check that `D` lines appear, and that few fields show `?`.
 - Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order (e.g. after unticking our packs for a normal campaign, tick them again).
 
 ## What happens each turn, and what you do
 
+**Questions can come late (MPC-2).** The engine shows each player at most one per turn, in the order they were asked, so a question may come a turn or more after the table's turn. What must hold: **each question comes once**, and it comes back only after the answer says so. Note any question that comes twice in a row or after "Never".
+
 | Turn | Forced by the pack | You do |
 |---|---|---|
 | 1 | — | Nothing. |
-| 2 | P1 is given Gdansk, Poznan, Wroclaw and Krakow; if P2 holds one, P2 loses it. Fifth Crusade preliminary message for both | P1: at your turn start the pop-up "Form the Kingdom of Poland" appears. Check that all four choices show. Pick **"Not for 15 turns."** It must not come back. |
-| 3 | The Fifth Crusade starts (Cairo). An AI region with a governor changes hands (COM-6). Each human gets an AI vassal at the first human's turn start; 1212's tracking records them at the next AI turn | **Both: note whether the intro cutscene plays on both PCs, whether it blocks the other player, and whether the game desyncs.** Each human is asked "The Fifth Crusade": **P1 picks "Join the Crusade!"**, and the army's leader should show the crusade effect. **P2 picks "Not for 5 turns."** |
-| 4 | The vassals are made ready to annex | Each human is asked **"Annex Vassal: ..."** (four choices). P2's names Croatia, Hungary's starting vassal, not the new one. **P1 picks "Not yet."**, **P2 picks "Not for 15 turns."** P1: hover the Annex button in the diplomacy panel; clicking it does nothing. |
-| 5 | 1212's own Pope succession: Honorius III replaces the Pope at the first human's turn start (queued kill, trait from the leader-change event) | P1: asked again about the vassal, pick **"Never."** It must not come back. P2: must not be asked. Catholic players: a "new Pope" message shows. **At the end of turn 5 the host saves** (`after_5`): turns 6-9 may desync or crash. |
+| 2 | P1 is given Gdansk, Poznan, Wroclaw and Krakow; if P2 holds one, P2 loses it. Fifth Crusade preliminary message for both | P1: "Form the Kingdom of Poland" comes. Pick **"Not for 15 turns."** It must not come back. **Open the Decisions panel:** the tooltip shows the snooze. |
+| 3 | The Fifth Crusade starts (Cairo). An AI region with a governor changes hands (COM-6). Each human gets an AI vassal at the first human's turn start; 1212's tracking records them at the next AI turn | Each human is asked "The Fifth Crusade": **P1 picks "Not this Crusade."** It must not come back. **P2 picks "Not for 5 turns."** It must come back 5 turns later. |
+| 4 | The vassals are made ready to annex | Each human is asked **"Annex Vassal: ..."** (four choices). P2's names Croatia, Hungary's starting vassal, not the new one. **Host: while your question is on screen, save if the game lets you, reload on both PCs, and check that it comes back** (MPC-2: if it does not, note it, and whether it comes back within 10 turns). **P1 picks "Not yet."**: it must come back the next turn; then pick **"Never."**, and it must not come back. **P2 picks "Not for 15 turns."** It must not come back. |
+| 5 | — | Nothing new. **The host saves at the end of the turn** (`after_5`): turns 6-8 may desync or crash. |
 | 6 | An AI faction's last region goes to the separatist Cumans, and 1212's stopgap kills the governor and abandons the region. That AI faction may die | Nothing. Note any desync or crash. If it passes, the host saves (`after_6`). |
-| 7 | An AI leader (Portugal, else Aragon) is killed queued at the end of the first human's turn | Nothing. Same again (`after_7`). |
-| 8 | Blocker 1: nothing by itself. P2's crusade question comes back at P2's turn start | P2: pick **"Not this Crusade."** **Each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other, and avoids other clicks on it this turn. The clicker gets "The Fate of the Angevin": pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. If it passes, the host saves (`after_8`). |
-| 9 | The same AI-leader kill at that faction's own AI turn start. The riskiest probe: a failure replays on every reload from before it | Nothing. Note any desync or crash. |
+| 7 | — | Play on. The host saves at the end of the turn (`after_7`). |
+| 8 | Blocker 1: nothing by itself | P2: answer the crusade question if it is back. If it came late it returns on turn 9: play that turn too, unless the click below desynced. **Then, for a second result on DSYNC-8, each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other, and avoids other clicks on it this turn. The clicker gets "The Fate of the Angevin": pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. |
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
@@ -28,12 +30,14 @@ After a crash, reload the latest of those saves and carry on: a reload replays e
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
-## After the last turn (9)
-Both: save, quit, and send the tracer logs. Compare between the two PCs: the kill, `CharacterBecomesFactionLeader` and trait lines of turns 5, 6, 7 and 9, and `set_region_abandoned`. On turn 6, `kept_faction_region=true` means no kill was probably tested. The logs show by themselves:
+## After the last turn (8, or 9 for the crusade question)
+Both: save, quit, and send the tracer logs. Compare between the two PCs: the leader and kill lines of turn 6 and `set_region_abandoned`. On turn 6, `kept_faction_region=true` means no kill was probably tested. The logs show by themselves:
 - the slots-patch state (SLOT-1);
-- every script error (`SERR`).
+- every script error (`SERR`). Each PC must have `H script_error_wrapped true` and a `SERR` "Tried to load faction script ..." from the campaign start (TRC-1). If that `SERR` is missing, it still does not work, and a clean count still proves nothing. The header's `load_script_error*` lines and any `script_error_rewrapped` line show why (`PLAYBOOK.md`, TRC-1);
+- every faction's leader per turn (`l=` in the `S` lines), and whose new leader each `CharacterBecomesFactionLeader` is (`character_faction=`);
+- what differs after a desync: the first `D` line that differs names the faction, character, force or region, and the field.
 
-If the game desyncs at any point, note the turn and what was happening, and send the logs from both PCs.
+If the game desyncs at any point, note the turn and what was happening, and whether a question was open: after the resync, note whether it came back. Send the logs from both PCs.
 
 ## Session log
 
@@ -77,4 +81,4 @@ If the game desyncs at any point, note the turn and what was happening, and send
 - **Second reload (`..._030026.log`, from a turn 6-7 save), to see Portugal's leaders:** Afonso on turn 6, Urraca on turn 7, Maria on turn 10 (user, in game), so the turn 9 kill landed. The logs again show 908 at the Hafsids' turn end, on both, with no desync: 516 hashes identical through turn 10.
 - Stale copies again: Bulgaria on turn 8, crusade on turns 9 and 10, all with no trigger that turn. Lesser Poland's "Not for 5 turns" and "Not this Crusade" answered those, after it had joined, so they prove nothing about those choices.
 - Q9: the Teutonic Order liberated Lithuania on turn 9: `allied=false` at the event and at that turn's end, on both.
-
+- **All the "no `SERR`" lines above prove nothing:** the tracer's `SERR` line did not work up to v10 (TRC-1, `PLAYBOOK.md`).

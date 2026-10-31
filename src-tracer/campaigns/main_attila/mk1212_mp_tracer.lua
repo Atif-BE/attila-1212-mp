@@ -23,10 +23,14 @@
 --   M args result            math.random call (machine-local RNG: any M line in MP is suspect)
 --   X scope faction hash     fingerprint: "world"/"world_after_load" once per turn, a faction at its turn start/end
 --   S faction|regions ...    full world snapshot, once per turn
+--   D entity details         at each faction's turn end, one line for each faction, char, force or region that
+--                            changed since it was last logged ("gone" once it no longer exists). Two machines log
+--                            the same D lines until they split, and the first line that differs says what split.
 --   A probe details          engine probe or test note:
 --                              Q9  "liberation liberator liberated allied=bool at=event|turn_end:faction"
 --                              Q10 "humans_allied a b allied=bool" (once, at the first world snapshot)
 --                              "scenario name step ..." written by the test-trigger pack via MK1212_MP_TRACER_NOTE
+--                              "script_error_rewrapped moment": script_error came or changed after the tracer loaded
 --   SERR message             a game script called script_error (incl. errors the fixes pack's guards
 --                            report); a SERR on one machine only is a desync lead
 --   ERR where message        tracer error (the game continues)
@@ -38,7 +42,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "10";
+local TRACER_VERSION = "11";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -116,14 +120,52 @@ MK1212_MP_TRACER_HASH = hash;
 
 -- script_error is a global from CA's lib_common, called by the game's scripts (and by the fixes pack's
 -- listener/initializer guards). Log it as SERR, then forward unchanged.
-local function wrap_script_error()
-	local original = rawget(_G, "script_error");
-	if type(original) ~= "function" then return end
-	_G.script_error = function(msg, ...)
+-- Up to v10 no session logged a SERR, although scripts did call it, and why is not known (TRC-1). So it is wrapped
+-- as the plain global and in _G, again whenever something has replaced it, and the header records what load found.
+local traced_script_errors = {}; -- the wrappers, so none is wrapped twice
+
+local function traced_script_error(original)
+	local traced = function(msg, ...)
 		guard("script_error", function() emit("SERR", tostring(msg)) end);
 		return original(msg, ...);
 	end;
+	traced_script_errors[traced] = true;
+	return traced;
 end
+
+-- Returns true when it wrapped something.
+local function wrap_script_error()
+	local wrapped_any = false;
+	if type(script_error) == "function" and not traced_script_errors[script_error] then
+		script_error = traced_script_error(script_error);
+		wrapped_any = true;
+	end
+	if type(_G) == "table" then
+		local in_G = rawget(_G, "script_error");
+		if type(in_G) == "function" and not traced_script_errors[in_G] then
+			rawset(_G, "script_error", traced_script_error(in_G));
+			wrapped_any = true;
+		end
+	end
+	return wrapped_any;
+end
+
+-- Called at each later moment; a wrap there means script_error came or changed after the tracer loaded.
+local function recheck_script_error(moment)
+	guard("script_error_check", function()
+		if wrap_script_error() then emit("A", "script_error_rewrapped", moment) end
+	end);
+end
+
+-- An error here would lose the whole tracer, in the very case the header is there to show.
+local function type_at_load(read)
+	local ok, value = pcall(read);
+	if ok then return type(value) end
+	return "unknown";
+end
+
+local load_script_error_type = type_at_load(function() return script_error end);
+local load_script_error_in_G_type = type_at_load(function() return rawget(_G, "script_error") end);
 guard("wrap_script_error", wrap_script_error);
 
 -- For the optional test-trigger pack: write an A line. Read-only; never raises into the caller.
@@ -148,12 +190,29 @@ end
 -- State fingerprints (read-only)
 --------------------------------------------------------------------------------------------------
 
+-- The value of a no-argument accessor as text, or "?": a wrong guess at the engine's API costs one field only.
+local function field(object, method)
+	local ok, value = pcall(function() return object[method](object) end);
+	if ok then return tostring(value) end
+	return "?";
+end
+
+local function faction_leader_text(faction)
+	local ok, text = pcall(function()
+		if not faction:has_faction_leader() then return "none" end
+		return tostring(faction:faction_leader():command_queue_index());
+	end);
+	if ok then return text end
+	return "?";
+end
+
 local function faction_fingerprint(faction)
 	local parts = {
 		faction:name(),
 		"t=" .. tostring(faction:treasury()),
 		"r=" .. tostring(faction:region_list():num_items()),
 		"c=" .. tostring(faction:character_list():num_items()),
+		"l=" .. faction_leader_text(faction),
 	};
 	local forces = faction:military_force_list();
 	for i = 0, forces:num_items() - 1 do
@@ -198,6 +257,149 @@ local function world_snapshot()
 end
 
 --------------------------------------------------------------------------------------------------
+-- What differs in a desync (read-only)
+--------------------------------------------------------------------------------------------------
+-- The X hashes say when two machines split, not what split (DSYNC-8). This logs the state itself, but only
+-- what changed, so a turn stays a few hundred lines. Not covered: effect bundles and buildings.
+
+local detail_logged = {}; -- entity key -> the text last logged for it
+
+local function log_detail(seen, key, text)
+	seen[key] = true;
+	if detail_logged[key] ~= text then
+		detail_logged[key] = text;
+		emit("D", key, text);
+	end
+end
+
+-- Which factions each faction has the given relation with (at_war_with, allied_with). Both are symmetric, so each
+-- pair is asked once, and only among factions still alive: a faction list holds about twice as many as are alive,
+-- and this runs at every faction's turn end.
+local function relations(alive_factions, alive_names, method)
+	local related = {};
+	for i = 1, #alive_names do related[alive_names[i]] = {} end
+	for i = 1, #alive_factions do
+		local faction = alive_factions[i];
+		for j = i + 1, #alive_factions do
+			local ok, value = pcall(function() return faction[method](faction, alive_factions[j]) end);
+			if not ok then
+				table.insert(related[alive_names[i]], "?");
+				table.insert(related[alive_names[j]], "?");
+			elseif value then
+				table.insert(related[alive_names[i]], alive_names[j]);
+				table.insert(related[alive_names[j]], alive_names[i]);
+			end
+		end
+	end
+	return related;
+end
+
+local function log_character_detail(seen, faction_name, character)
+	local cqi = field(character, "command_queue_index");
+	if cqi == "?" then return end
+	log_detail(seen, "char:" .. cqi, table.concat({
+		"f=" .. faction_name,
+		"@" .. field(character, "logical_position_x") .. "," .. field(character, "logical_position_y"),
+		"rank=" .. field(character, "rank"),
+		"age=" .. field(character, "age"),
+		"loyalty=" .. field(character, "loyalty"),
+		"gravitas=" .. field(character, "gravitas"),
+		"leader=" .. field(character, "is_faction_leader"),
+		"army=" .. field(character, "has_military_force"),
+	}, "|"));
+end
+
+local function log_force_detail(seen, faction_name, force)
+	local general, position = "-", "-";
+	if force:has_general() then
+		local character = force:general_character();
+		general = field(character, "command_queue_index");
+		position = field(character, "logical_position_x") .. "," .. field(character, "logical_position_y");
+	end
+	local unit_list = force:unit_list();
+	local units = {};
+	for i = 0, unit_list:num_items() - 1 do
+		local unit = unit_list:item_at(i);
+		units[#units + 1] = field(unit, "unit_key") .. ":" .. field(unit, "percentage_proportion_of_full_strength");
+	end
+	log_detail(seen, "force:" .. tostring(force:command_queue_index()), table.concat({
+		"f=" .. faction_name, "general=" .. general, "@" .. position, "units=" .. table.concat(units, ","),
+	}, "|"));
+end
+
+local function log_faction_detail(seen, faction, wars, allies)
+	local name = faction:name();
+	log_detail(seen, "faction:" .. name, table.concat({
+		"t=" .. field(faction, "treasury"),
+		"tax=" .. field(faction, "tax_level"),
+		"l=" .. faction_leader_text(faction),
+		"religion=" .. field(faction, "state_religion"),
+		"wars=" .. table.concat(wars[name] or {}, ","),
+		"allies=" .. table.concat(allies[name] or {}, ","),
+	}, "|"));
+
+	local characters = faction:character_list();
+	for i = 0, characters:num_items() - 1 do
+		guard("details_character", log_character_detail, seen, name, characters:item_at(i));
+	end
+
+	local forces = faction:military_force_list();
+	for i = 0, forces:num_items() - 1 do
+		guard("details_force", log_force_detail, seen, name, forces:item_at(i));
+	end
+end
+
+local function log_region_detail(seen, region)
+	local owner = region:owning_faction();
+	local owner_name = "-";
+	if not owner:is_null_interface() then owner_name = owner:name() end
+	local governor = "-";
+	local ok, has_governor = pcall(function() return region:has_governor() end);
+	if not ok then
+		governor = "?";
+	elseif has_governor then
+		governor = field(region:governor(), "command_queue_index");
+	end
+	log_detail(seen, "region:" .. region:name(), table.concat({
+		"owner=" .. owner_name, "governor=" .. governor, "order=" .. field(region, "public_order"),
+	}, "|"));
+end
+
+local function log_details()
+	local world = cm:model():world();
+	local faction_list = world:faction_list();
+	local alive_factions, alive_names = {}, {};
+	for i = 0, faction_list:num_items() - 1 do
+		local faction = faction_list:item_at(i);
+		if faction:region_list():num_items() > 0 or faction:military_force_list():num_items() > 0 then
+			alive_factions[#alive_factions + 1] = faction;
+			alive_names[#alive_names + 1] = faction:name();
+		end
+	end
+	local wars = relations(alive_factions, alive_names, "at_war_with");
+	local allies = relations(alive_factions, alive_names, "allied_with");
+
+	local seen = {};
+	for i = 0, faction_list:num_items() - 1 do
+		guard("details_faction", log_faction_detail, seen, faction_list:item_at(i), wars, allies);
+	end
+	local regions = world:region_manager():region_list();
+	for i = 0, regions:num_items() - 1 do
+		guard("details_region", log_region_detail, seen, regions:item_at(i));
+	end
+
+	local gone = {};
+	for key, _ in pairs(detail_logged) do
+		if not seen[key] then gone[#gone + 1] = key end
+	end
+	table.sort(gone); -- pairs order is per machine
+	for i = 1, #gone do
+		detail_logged[gone[i]] = nil;
+		emit("D", gone[i], "gone");
+	end
+end
+
+--------------------------------------------------------------------------------------------------
 -- Event details (read-only, every accessor optional)
 --------------------------------------------------------------------------------------------------
 
@@ -222,6 +424,10 @@ local function describe(context)
 	if type(context) == "table" or type(context) == "userdata" then
 		add("faction", try_field(context, "faction", function(f) return f:name() end));
 		add("character", try_field(context, "character", function(c) return c:command_queue_index() end));
+		add("character_faction", try_field(context, "character", function(c)
+			local ok, name = pcall(function() return c:faction():name() end);
+			if ok then return name end
+		end));
 		add("region", try_field(context, "region", function(r) return r:name() end));
 		add("dilemma", try_field(context, "dilemma", function(d) return d end));
 		add("choice", try_field(context, "choice", function(c) return c end));
@@ -283,6 +489,7 @@ local function on_faction_turn(context, phase)
 		if turn ~= last_world_turn then
 			last_world_turn = turn;
 			crash_watch = false;
+			recheck_script_error("round");
 			-- LoadingGame also fires for new campaigns, and the first FactionTurnStart can come before
 			-- first tick, so decide here.
 			local scope = "world";
@@ -301,6 +508,7 @@ local function on_faction_turn(context, phase)
 	end
 	emit("X", phase, faction:name(), hash(faction_fingerprint(faction)));
 	if phase == "end" then
+		guard("details", log_details);
 		flush();
 	end
 end
@@ -467,6 +675,12 @@ local function write_header()
 	-- TDD reads it as 0 SP, 2 head-to-head, 4 co-op (unconfirmed).
 	header_field("campaign_type", function() return cm:model():campaign_type() end);
 	header_field("slots_patch", function() return svr:LoadBool("SBOOL_Hardcoded_Limits_Modified") end);
+	-- TRC-1: what the tracer found at load, and what scripts reach now.
+	header_field("load_script_error", function() return load_script_error_type end);
+	header_field("load_script_error_in_G", function() return load_script_error_in_G_type end);
+	header_field("cm_in_G", function() return rawget(_G, "cm") ~= nil end);
+	header_field("env_is_G", function() return getfenv(1) == _G end);
+	header_field("script_error_wrapped", function() return traced_script_errors[script_error] == true end);
 
 	guard("used_mods", function()
 		local mods = io.open("used_mods.txt", "r");
@@ -491,12 +705,15 @@ cm:register_session_created_callback(function()
 	session_started = true;
 	guard("wrap_engine_methods", wrap_engine_methods);
 end);
+-- Runs before 1212's load_faction_script, which is registered after the tracer loads.
+cm:register_ui_created_callback(function() recheck_script_error("ui_created") end);
 cm:register_loading_game_callback(function() loaded_from_save = true end);
 cm:register_first_tick_callback(function()
 	-- Vanilla fires LoadingGame for new campaigns too, so only a non-new game counts as loaded.
 	guard("load_marker", function()
 		if cm:is_new_game() then loaded_from_save = false end
 	end);
+	recheck_script_error("first_tick");
 	guard("write_header", write_header);
 end);
 cm:register_saving_game_callback(function() pcall(flush) end);

@@ -90,7 +90,7 @@
 
 ### CRUS-11 MEDIUM — The owned-target dilemma can fire outside its faction's turn
 - Where: `original/.../mechanics_pope_crusades.lua:802` (`End_Crusade`).
-- What: the win can be noticed at another human's turn start (`:211-213`). In SP the only human is the one whose turn it is. In MP the dilemma would reach a player outside their turn and could expire unanswered, as `mk1212_mp_choice.lua` explains.
+- What: the win can be noticed at another human's turn start (`:211-213`). In SP the only human is the one whose turn it is. In MP the dilemma would reach a player outside their turn.
 - Fix: in MP it waits for that faction's turn start (saved). Status block above.
 
 ## Safe local-only uses

@@ -96,12 +96,12 @@ test("MP: 'Not yet' forms nothing and is asked again at the next turn start", fu
 	eq(env.PERSIAN_EMPIRE_FACTION, "NIL")
 end)
 
-test("MP: an offer left unanswered is asked again at the next turn start", function()
+test("MPC-2: an offer left unanswered is not triggered again: the engine still holds it", function()
 	local m = machine()
 	turn_start(m, "mk_fact_ghurids")
 	m.model.turn_number = function() return 2 end
 	turn_start(m, "mk_fact_ghurids")
-	eq(persia_log(m), { { "trigger_dilemma", "mk_fact_ghurids", DILEMMA }, { "trigger_dilemma", "mk_fact_ghurids", DILEMMA } })
+	eq(persia_log(m), { { "trigger_dilemma", "mk_fact_ghurids", DILEMMA } })
 end)
 
 test("MP: the answer re-checks that Persia has not formed meanwhile", function()

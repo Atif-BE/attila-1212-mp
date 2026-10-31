@@ -106,7 +106,7 @@ function Crusade_Transfer_Jerusalem()
 	end
 end
 
--- MP: a dilemma issued outside its faction's turn could expire before that player can answer it.
+-- MP: a dilemma issued outside its faction's turn could reach that player outside their own turn.
 function Crusade_Issue_Owned_Target_Dilemma(faction_name)
 	if cm:is_multiplayer() == false or FACTION_TURN == faction_name then
 		cm:trigger_dilemma(faction_name, "mk_dilemma_crusades_owned_target");

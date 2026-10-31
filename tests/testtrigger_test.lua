@@ -1,4 +1,4 @@
--- Test-trigger pack (src-testtrigger): forces what is still unseen in game into a 9-turn test campaign.
+-- Test-trigger pack (src-testtrigger): forces what is still unseen in game into an 8-turn test campaign.
 -- A scenario leaves the pack once its result is recorded in notes/STATUS.md.
 
 local Mock = require("lib/mock_cm")
@@ -20,7 +20,8 @@ local WORLD = {
 local function machine(turn, opts)
 	opts = opts or {}
 	local multiplayer = opts.multiplayer ~= false
-	local m = Mock.new({ multiplayer = multiplayer, turn = turn, local_faction = opts.local_faction, factions = opts.world or WORLD })
+	local m = Mock.new({ multiplayer = multiplayer, turn = turn, local_faction = opts.local_faction, factions = opts.world or WORLD,
+		missing_factions = opts.missing_factions })
 	local env = Scenario.load(m, { "mk1212_mp_testtrigger.lua" })
 	if opts.active ~= false then env.MK1212_TESTTRIGGER_ACTIVE = true end -- a test campaign that had the pack from turn 1
 	if opts.saved then m.saved = opts.saved m.load() end
@@ -74,10 +75,9 @@ end
 test("added to an existing campaign (no turn 1 with the pack), it does nothing", function()
 	local m, env = machine(3, { active = false })
 	env.NEXT_CRUSADE_START_TURN = 11
-	env.POPE_LIST = { {}, { year = 1216.5 } }
 	play(m, 3)
 	eq_log(m.log, {})
-	eq({ env.NEXT_CRUSADE_START_TURN, env.POPE_LIST[2].year }, { 11, 1216.5 })
+	eq(env.NEXT_CRUSADE_START_TURN, 11)
 end)
 
 test("a campaign started with the pack stays active across a save and load", function()
@@ -100,15 +100,23 @@ test("the pack leaves the answered scenarios out: nothing happens on turn 1, and
 	eq({ env.MONGOL_PRECURSOR_INCIDENT_TURN, env.MONGOL_INVASION_TURN }, { 10, 15 })
 end)
 
-test("no scenario runs after turn 9, and each runs once", function()
+test("the answered Q11 kills and the Pope's moved date are gone: turns 5, 7 and 9 force nothing", function()
+	local m, env = machine(5)
+	env.POPE_LIST = { { year = 1198 }, { year = 1216.5 } }
+	for _, turn in ipairs({ 5, 7, 9 }) do play(m, turn) end
+	eq_log(state_calls(m), {})
+	eq(env.POPE_LIST[2].year, 1216.5)
+end)
+
+test("no scenario runs after turn 8, and each runs once", function()
 	local m = machine(1, { world = {
 		WORLD[1], WORLD[2], WORLD[3], WORLD[4], WORLD[5], WORLD[6],
 		{ name = "mk_fact_lesserpoland" },
 		{ name = "mk_fact_separatists_cumans" },
 	} })
-	for turn = 1, 9 do play(m, turn) end
+	for turn = 1, 8 do play(m, turn) end
 	local before = #m.log
-	for turn = 10, 12 do play(m, turn) end
+	for turn = 9, 12 do play(m, turn) end
 	eq(#m.log, before)
 end)
 
@@ -121,7 +129,7 @@ end)
 test("the scenarios give the same log and draws on both machines", function()
 	local function run(local_faction)
 		local m = machine(1, { local_faction = local_faction })
-		for turn = 1, 9 do play(m, turn) end
+		for turn = 1, 8 do play(m, turn) end
 		return m
 	end
 	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
@@ -146,17 +154,6 @@ test("the crusade schedule is not touched once the first turn has passed", funct
 	env.NEXT_CRUSADE_START_TURN = 40
 	turn_start(m, "mk_fact_france")
 	eq({ env.NEXT_CRUSADE_MESSAGE_TURN, env.NEXT_CRUSADE_START_TURN }, { -1, 40 })
-end)
-
-test("Honorius III's date moves to 1214 (turn 5), also when a test campaign is loaded", function()
-	local m, env = machine(1)
-	env.POPE_LIST = { { year = 1198 }, { year = 1216.5 } }
-	turn_start(m, "mk_fact_france")
-	eq(env.POPE_LIST[2].year, 1214)
-	env.POPE_LIST[2].year = 1216.5
-	m.saved = { MK1212_TESTTRIGGER_ACTIVE = true }
-	m.load()
-	eq(env.POPE_LIST[2].year, 1214)
 end)
 
 -- Turn 2, kpol2_regions (MPC-1: the four-choice decision dilemma)
@@ -326,6 +323,25 @@ test("turn 6 in MP: an AI faction's last governed region, not a human's vassal, 
 	ok(has_note(m, "stop1_separatist_region", "region=r_wales", "from=mk_fact_wales", "kept_faction_region=false"), "no note")
 end)
 
+-- Session 2026-10-31: 1212's vassal lists name a key that is not in the world, and is_human on its null interface
+-- errored, so the turn 6 scenario never ran.
+test("turn 6 in MP: a vassal-list key that is not in the world does not stop the scenario", function()
+	local m, env = machine(6, { world = STOP1_WORLD, missing_factions = { "mk_fact_gone" } })
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = { mk_fact_gone = { "mk_fact_wales" }, mk_fact_france = { "mk_fact_serbia" } }
+	turn_start(m, "mk_fact_france")
+	ok(not has_note(m, "stop1_separatist_region", "error"), "the scenario errored")
+	eq_log(state_calls(m), { { "transfer_region_to_faction", "r_wales", "mk_fact_separatists_cumans" } })
+end)
+
+test("turn 4 (ANNEX-1): a tracked vassal that is not in the world is passed over", function()
+	local m, env = machine(4, { world = ANNEX_WORLD, missing_factions = { "mk_fact_gone" } })
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = { mk_fact_france = { "mk_fact_gone", "mk_fact_serbia" } }
+	env.FACTIONS_VASSALIZED_DELAYS = { mk_fact_serbia = 20 }
+	turn_start(m, "mk_fact_france")
+	ok(not has_note(m, "annex1_ready", "error"), "the scenario errored")
+	eq(env.FACTIONS_VASSALIZED_DELAYS, { mk_fact_serbia = 0 })
+end)
+
 test("turn 6 in MP: with no such last region it uses one whose owner keeps another, and says so", function()
 	local m = machine(6, { world = { STOP1_WORLD[1], STOP1_WORLD[2], STOP1_WORLD[4], STOP1_WORLD[6], STOP1_WORLD[7] } })
 	turn_start(m, "mk_fact_france")
@@ -333,50 +349,10 @@ test("turn 6 in MP: with no such last region it uses one whose owner keeps anoth
 	ok(has_note(m, "stop1_separatist_region", "region=" .. LONDON, "from=mk_fact_england", "kept_faction_region=true"), "no note")
 end)
 
--- Turn 7, q11_queued_turn_end, and turn 9, q11_queued_ai_turn: the moments STOP-1 gave up in MP
-local QUEUED_PORTUGAL = {
-	{ "set_character_immortality", "character_cqi:71", false },
-	{ "kill_character", "character_cqi:71", false, true },
-}
-
-test("turn 7 in MP: an AI leader is killed queued at the first human's turn end, once", function()
-	local m = machine(7)
+test("turn 6 in SP: nothing is transferred", function()
+	local m = machine(6, { multiplayer = false, world = STOP1_WORLD })
 	turn_start(m, "mk_fact_france")
-	turn_end(m, "mk_fact_sweden")
 	eq_log(state_calls(m), {})
-	turn_end(m, "mk_fact_france")
-	turn_end(m, "mk_fact_hungary")
-	eq_log(state_calls(m), QUEUED_PORTUGAL)
-	ok(has_note(m, "q11_queued_turn_end", "turn_of=mk_fact_france", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
-	ok(has_note(m, "q11_queued_turn_end", "leader_after_kill=71"), "no read-back note")
-end)
-
-test("turn 9 in MP: an AI leader is killed queued at his faction's own turn start, once, also after a reload", function()
-	local m = machine(9)
-	for _, key in ipairs({ "mk_fact_france", "mk_fact_sweden", "mk_fact_hungary" }) do turn_start(m, key) end
-	eq_log(state_calls(m), {})
-	turn_start(m, "mk_fact_portugal")
-	turn_start(m, "mk_fact_portugal")
-	eq_log(state_calls(m), QUEUED_PORTUGAL)
-	ok(has_note(m, "q11_queued_ai_turn", "turn_of=mk_fact_portugal", "faction=mk_fact_portugal", "old_leader_cqi=71"), "no begin note")
-	m.save()
-	local m2 = machine(9, { saved = m.saved })
-	turn_start(m2, "mk_fact_portugal")
-	eq_log(state_calls(m2), {})
-end)
-
-test("turns 6, 7 and 9 in SP: nothing is transferred or killed", function()
-	for _, turn in ipairs({ 6, 7, 9 }) do
-		local m = machine(turn, { multiplayer = false, world = STOP1_WORLD })
-		turn_start(m, "mk_fact_france")
-		turn_end(m, "mk_fact_france")
-		eq_log(state_calls(m), {})
-		local m2 = machine(turn, { multiplayer = false })
-		turn_start(m2, "mk_fact_portugal")
-		turn_start(m2, "mk_fact_france")
-		turn_end(m2, "mk_fact_france")
-		eq_log(state_calls(m2), {})
-	end
 end)
 
 -- Turn 8, u1_click_dilemma (MP only, Blocker 1): clicking the objectives button issues a dilemma to the clicking

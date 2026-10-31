@@ -138,17 +138,128 @@ local function turn_start(m, key)
 	m.fire("FactionTurnStart", { faction = function() return f end })
 end
 
-test("an offer still unanswered at that faction's next turn start expires, so it can be offered again", function()
+local function triggers_of(m)
+	local out = {}
+	for _, e in ipairs(m.log) do
+		if e[1] == "trigger_dilemma" then table.insert(out, e) end
+	end
+	return out
+end
+
+-- MPC-2: the engine keeps every cm:trigger_dilemma and delivers them late (2026-10-31: up to 4 turns), so an unanswered
+-- offer is still on its way. Offering it again would queue a second copy.
+test("MPC-2: an unanswered offer stays pending across turns and is never triggered a second time", function()
 	local m, env = machine()
 	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
 	turn_start(m, "mk_fact_france")
-	ok(env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "expired on another faction's turn")
-	turn_start(m, "mk_fact_hungary") -- same turn: an offer made this turn is kept
-	ok(env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "expired within the turn it was made")
-	m.model.turn_number = function() return 2 end
+	turn_start(m, "mk_fact_hungary") -- same turn
+	for turn = 2, 5 do
+		m.set_turn(turn)
+		turn_start(m, "mk_fact_hungary")
+		ok(not offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "offered again on turn " .. turn)
+	end
+	eq_log(m.log, { { "trigger_dilemma", "mk_fact_hungary", "mpfix_test_annex" } })
+	ok(env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "offer dropped before it was shown")
+end)
+
+test("MPC-2: a late answer reaches the handler with the first offer's data, and the question can then be offered again", function()
+	local m, env = machine()
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	m.set_turn(4)
 	turn_start(m, "mk_fact_hungary")
-	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "still pending at its own next turn start")
+	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
+	eq(m.log[#m.log], { "handled", "mk_fact_hungary", 0, "a" })
+	ok(offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "could not offer again after the answer")
+end)
+
+test("MPC-2: a late answer's 'never' holds, and no stale copy is left to ask again", function()
+	local m, env = machine()
+	env.MP_Choice_Register("mpfix_test_decision", function() end, true)
+	offer(env, "mk_fact_hungary", "mpfix_test_decision", {})
+	m.set_turn(4)
+	turn_start(m, "mk_fact_hungary")
+	choose(m, "mk_fact_hungary", "mpfix_test_decision", 3)
+	m.set_turn(5)
+	ok(not offer(env, "mk_fact_hungary", "mpfix_test_decision", {}), "asked again after 'never'")
+	eq(#triggers_of(m), 1)
+end)
+
+test("MPC-2: two questions wait side by side, one copy each, as the engine delivers them", function()
+	local m, env = machine()
+	env.MP_Choice_Register("mpfix_test_other", function() end)
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	ok(offer(env, "mk_fact_hungary", "mpfix_test_other", {}), "a second question was refused")
+	for turn = 2, 4 do
+		m.set_turn(turn)
+		offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+		offer(env, "mk_fact_hungary", "mpfix_test_other", {})
+	end
+	eq(#triggers_of(m), 2)
+end)
+
+test("MPC-2: an unanswered offer survives a save and load, and is still not triggered again", function()
+	local m, env = machine()
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	m.save()
+	local m2, env2 = machine()
+	m2.saved = m.saved
+	m2.set_turn(3)
+	m2.load()
+	turn_start(m2, "mk_fact_hungary")
+	ok(not offer(env2, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "offered again after a load")
+	eq(#triggers_of(m2), 0)
+	choose(m2, "mk_fact_hungary", "mpfix_test_annex", 1)
+	eq(m2.log[#m2.log], { "handled", "mk_fact_hungary", 1, "a" })
+end)
+
+test("MPC-2: an offer unshown after MP_CHOICE_LOST_TURNS counts as lost, is reported, and can be offered again", function()
+	local m, env = machine()
+	local errors = {}
+	env.script_error = function(msg) table.insert(errors, msg) end
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	eq(env.MP_CHOICE_LOST_TURNS, 10) -- the queue holds one copy per dilemma now, and it took 4 turns with several
+	m.set_turn(env.MP_CHOICE_LOST_TURNS) -- offered on turn 1: one turn short
+	turn_start(m, "mk_fact_hungary")
+	ok(env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "dropped too early")
+	eq(#errors, 0)
+	m.set_turn(env.MP_CHOICE_LOST_TURNS + 1)
+	turn_start(m, "mk_fact_hungary")
+	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "still pending")
+	eq(#errors, 1)
+	ok(errors[1]:find("mpfix_test_annex", 1, true) and errors[1]:find("mk_fact_hungary", 1, true), errors[1])
 	ok(offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "could not offer again")
+end)
+
+test("MPC-2: a lost offer does not block a new offer, even before the turn-start listener has run", function()
+	local m, env = machine()
+	env.script_error = function() end
+	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+	m.set_turn(1 + env.MP_CHOICE_LOST_TURNS)
+	ok(offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "the lost offer blocked the new one")
+	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
+	eq(m.log[#m.log], { "handled", "mk_fact_hungary", 0, "b" })
+	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "the lost entry was kept")
+end)
+
+test("MPC-2: a late offer plays out the same on every machine", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction })
+		offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+		offer(env, "mk_fact_france", "mpfix_test_annex", { vassal = "b" })
+		for turn = 2, 6 do
+			m.set_turn(turn)
+			turn_start(m, "mk_fact_hungary")
+			offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
+			turn_start(m, "mk_fact_france")
+			offer(env, "mk_fact_france", "mpfix_test_annex", { vassal = "b" })
+			if turn == 4 then choose(m, "mk_fact_france", "mpfix_test_annex", 1) end
+		end
+		m.save()
+		return m
+	end
+	local a, b = run("mk_fact_hungary"), run("mk_fact_france")
+	eq_log(a.log, b.log)
+	eq(a.saved.MP_CHOICE_PENDING, b.saved.MP_CHOICE_PENDING)
 end)
 
 test("offers go to human factions only (AI factions keep 1212's automatic path)", function()
@@ -228,16 +339,6 @@ test("an answer to an mpfix_ dilemma with no pending offer is reported, not sile
 	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
 	choose(m, "mk_fact_hungary", "mk_dilemma_story_hungary_golden_bull_1222", 0)
 	eq(#errors, 1)
-end)
-
-test("an offer from an earlier turn does not block a new offer, even before the expiry listener has run", function()
-	local m, env = machine()
-	offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "a" })
-	m.model.turn_number = function() return 2 end
-	ok(offer(env, "mk_fact_hungary", "mpfix_test_annex", { vassal = "b" }), "stale offer blocked the new one")
-	choose(m, "mk_fact_hungary", "mpfix_test_annex", 0)
-	eq(m.log[#m.log], { "handled", "mk_fact_hungary", 0, "b" })
-	ok(not env.MP_Choice_Is_Pending("mk_fact_hungary", "mpfix_test_annex"), "stale entry kept")
 end)
 
 test("a dilemma can set its own snooze lengths", function()

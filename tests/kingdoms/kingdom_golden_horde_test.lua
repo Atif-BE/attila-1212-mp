@@ -95,12 +95,12 @@ test("MP: 'Not yet' forms nothing and is asked again at the next turn start", fu
 	eq(env.GOLDEN_HORDE_FACTION, "NIL")
 end)
 
-test("MP: an offer left unanswered is asked again at the next turn start", function()
+test("MPC-2: an offer left unanswered is not triggered again: the engine still holds it", function()
 	local m = machine()
 	turn_start(m, "mk_fact_goldenhorde")
 	m.model.turn_number = function() return 2 end
 	turn_start(m, "mk_fact_goldenhorde")
-	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA }, { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_goldenhorde", DILEMMA } })
 end)
 
 test("MP: the answer re-checks that the Golden Horde has not formed meanwhile", function()
