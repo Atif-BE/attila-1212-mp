@@ -8,22 +8,9 @@
 
 MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
-MK1212_TESTTRIGGER_ANNEX_PAIRS = "";
 
-local TEST_CRUSADE_MESSAGE_TURN = 2;
-local TEST_CRUSADE_START_TURN = 3;
-
-local LONDON_KEY = "att_reg_britannia_superior_londinium";
-local TRANSFER_TARGETS = { "mk_fact_scotland", "mk_fact_france", "mk_fact_hungary" };
-local ANNEX_CANDIDATES = { "mk_fact_serbia", "mk_fact_bulgaria", "mk_fact_denmark", "mk_fact_norway" };
-local STOPGAP_FACTION_TT = "mk_fact_separatists_cumans";
-local POLAND_KEY_TT = "mk_fact_lesserpoland";
-local POLISH_REGIONS_TT = {
-	"att_reg_gothiscandza_ascaucalis",
-	"att_reg_gothiscandza_gothiscandza",
-	"att_reg_hercynia_budorgis",
-	"att_reg_transcarpathia_belz"
-};
+local TEST_AUTHORITY = 100;
+local TEST_REFORM_BEFORE_LAST = 8;
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -31,254 +18,195 @@ local function note(...)
 	end
 end
 
-local function is_human_key(key)
+local function faction_by_key(key)
 	local faction = cm:model():world():faction_by_key(key);
-	return not faction:is_null_interface() and faction:is_human();
+
+	if faction and not faction:is_null_interface() then
+		return faction;
+	end
 end
 
-local function pick_faction(keys, exclude)
-	local by_key = {};
-	local faction_list = cm:model():world():faction_list();
+local function is_human_key(key)
+	local faction = faction_by_key(key);
+	return faction ~= nil and faction:is_human();
+end
 
-	for i = 0, faction_list:num_items() - 1 do
-		local faction = faction_list:item_at(i);
-		by_key[faction:name()] = faction;
+local function hre_ready(name)
+	if type(mkHRE) ~= "table" or mkHRE.destroyed or mkHRE.current_reform >= 9 then
+		note(name, "skipped", "no_hre");
+		return false;
 	end
+
+	return true;
+end
+
+local function sorted_keys(tab)
+	local keys = {};
+
+	for k, _ in pairs(tab) do
+		table.insert(keys, k);
+	end
+
+	table.sort(keys);
+
+	return keys;
+end
+
+local function Note_HRE_State()
+	if type(mkHRE) ~= "table" then
+		return;
+	end
+
+	local human_votes = {};
+
+	for i = 1, #mkHRE.factions do
+		if is_human_key(mkHRE.factions[i]) then
+			table.insert(human_votes, mkHRE.factions[i] .. ">" .. tostring(mkHRE.elector_votes[mkHRE.factions[i]]));
+		end
+	end
+
+	local frankfurt = mkHRE.Region_Owner_Name and mkHRE:Region_Owner_Name(mkHRE.frankfurt_region_key);
+
+	note("hre_state", "emperor=" .. tostring(mkHRE.emperor_key), "pretender=" .. tostring(mkHRE.emperor_pretender_key),
+		"reform=" .. tostring(mkHRE.current_reform), "authority=" .. tostring(mkHRE.imperial_authority),
+		"decree=" .. tostring(mkHRE.active_decree), "reform_votes=" .. tostring(#mkHRE.reforms_votes),
+		"members=" .. tostring(#mkHRE.factions), "electors=" .. tostring(#mkHRE.elector_factions),
+		"human_votes=" .. table.concat(human_votes, ";"), "frankfurt=" .. tostring(frankfurt), "destroyed=" .. tostring(mkHRE.destroyed));
+end
+
+local function Set_Authority(name)
+	note(name, "authority_from=" .. tostring(mkHRE.imperial_authority), "emperor=" .. tostring(mkHRE.emperor_key));
+	mkHRE.imperial_authority = TEST_AUTHORITY;
+end
+
+local function Make_AI_Members_Puppets(name)
+	local count = 0;
+
+	for i = 1, #mkHRE.factions do
+		local faction_name = mkHRE.factions[i];
+		local faction = faction_by_key(faction_name);
+
+		if faction_name ~= mkHRE.emperor_key and faction and not faction:is_human() and FactionIsAlive(faction_name) then
+			mkHRE:Set_Faction_State(faction_name, "puppet", true);
+			count = count + 1;
+		end
+	end
+
+	note(name, "puppets=" .. tostring(count), "members=" .. tostring(#mkHRE.factions));
+end
+
+local function Scenario_HRE_Reform_Ready()
+	if not hre_ready("hre_reform_ready") then
+		return;
+	end
+
+	Make_AI_Members_Puppets("hre_reform_ready");
+	Set_Authority("hre_reform_ready");
+end
+
+local function Scenario_HRE_Decree_Ready()
+	if not hre_ready("hre_decree_ready") then
+		return;
+	end
+
+	Set_Authority("hre_decree_ready");
+end
+
+local function Scenario_HRE_Election()
+	if not hre_ready("hre_election") then
+		return;
+	end
+
+	local winner;
+
+	for i = 1, #mkHRE.factions do
+		if not winner and mkHRE.factions[i] ~= mkHRE.emperor_key and is_human_key(mkHRE.factions[i]) then
+			winner = mkHRE.factions[i];
+		end
+	end
+
+	if not winner then
+		note("hre_election", "skipped", "no_human_member_but_the_emperor");
+		return;
+	end
+
+	mkHRE:Refresh_HRE_Elections();
+
+	local keys = sorted_keys(mkHRE.elector_votes);
 
 	for i = 1, #keys do
-		local faction = by_key[keys[i]];
-
-		if faction and not faction:is_human() and faction:region_list():num_items() > 0 and not exclude[keys[i]] then
-			return faction;
+		if not is_human_key(keys[i]) then
+			mkHRE.elector_votes[keys[i]] = winner;
 		end
 	end
+
+	note("hre_election", "old_emperor=" .. tostring(mkHRE.emperor_key), "for=" .. winner, "ai_votes=" .. tostring(#keys));
+	mkHRE:Process_Election_Result_HRE_Elections();
+	note("hre_election", "new_emperor=" .. tostring(mkHRE.emperor_key));
 end
 
-local function pick_governed_region()
-	local region_manager = cm:model():world():region_manager();
-	local london = region_manager:region_by_key(LONDON_KEY);
-
-	local function usable(region)
-		local owner = region:owning_faction();
-		return not owner:is_null_interface() and not owner:is_human() and owner:region_list():num_items() > 1
-			and region:has_governor();
-	end
-
-	if usable(london) then
-		return london;
-	end
-
-	local region_list = region_manager:region_list();
-
-	for i = 0, region_list:num_items() - 1 do
-		local region = region_list:item_at(i);
-
-		if usable(region) then
-			return region;
-		end
-	end
-end
-
-local function Scenario_COM6_Transfer()
-	local region = pick_governed_region();
-
-	if not region then
-		note("com6_transfer", "skipped", "no_ai_region_with_governor");
+local function Scenario_HRE_New_Emperor_Decree_Ready()
+	if not hre_ready("hre_new_emperor_decree_ready") then
 		return;
 	end
 
-	local owner = region:owning_faction();
-	local target = pick_faction(TRANSFER_TARGETS, { [owner:name()] = true });
+	Set_Authority("hre_new_emperor_decree_ready");
+end
 
-	if not target then
-		note("com6_transfer", "skipped", "no_target");
+local function Scenario_HRE_Pretender()
+	if not hre_ready("hre_pretender") then
 		return;
 	end
 
-	note("com6_transfer", "region=" .. region:name(), "governor_cqi=" .. tostring(region:governor():command_queue_index()),
-		"from=" .. owner:name(), "to=" .. target:name());
-	Transfer_Region_To_Faction(region:name(), target:name());
-end
-
-local context_faction_name;
-
-local function Scenario_KPOL2_Regions()
-	local poland = cm:model():world():faction_by_key(POLAND_KEY_TT);
-
-	if poland:is_null_interface() or not poland:is_human() then
-		note("kpol2_regions", "skipped", "lesser_poland_not_human");
+	if mkHRE.emperor_pretender_key ~= "nil" then
+		note("hre_pretender", "skipped", "pretender=" .. tostring(mkHRE.emperor_pretender_key));
 		return;
 	end
 
-	FACTION_TURN = context_faction_name;
-
-	for i = 1, #POLISH_REGIONS_TT do
-		local region = cm:model():world():region_manager():region_by_key(POLISH_REGIONS_TT[i]);
-		local owner = region:owning_faction();
-
-		if owner:is_null_interface() then
-			note("kpol2_regions", "region=" .. POLISH_REGIONS_TT[i], "skipped", "no_owner");
-		elseif owner:name() ~= POLAND_KEY_TT then
-			note("kpol2_regions", "region=" .. POLISH_REGIONS_TT[i], "from=" .. owner:name());
-			Transfer_Region_To_Faction(POLISH_REGIONS_TT[i], POLAND_KEY_TT);
-		end
-	end
+	note("hre_pretender", "cooldown_was=" .. tostring(mkHRE.emperor_pretender_cooldown), "mission_active_was=" .. tostring(mkHRE.emperor_mission_active));
+	mkHRE.emperor_pretender_cooldown = 0;
+	mkHRE.emperor_mission_active = false;
+	mkHRE.emperor_mission_win_turn = 0;
+	mkHRE:Assign_New_Pretender(true);
+	note("hre_pretender", "pretender=" .. tostring(mkHRE.emperor_pretender_key), "offer=" .. tostring(mkHRE.mp_pretender_offer));
 end
 
-local function Scenario_PFAV7_Favour()
-	local faction_list = cm:model():world():faction_list();
-
-	for i = 0, faction_list:num_items() - 1 do
-		local faction = faction_list:item_at(i);
-		local faction_name = faction:name();
-
-		if faction:is_human() and faction:state_religion() == "att_rel_chr_catholic" and FACTION_EXCOMMUNICATED[faction_name] ~= true then
-			note("pfav7_favour", "faction=" .. faction_name, "from=" .. tostring(FACTION_POPE_FAVOUR[faction_name]));
-			FACTION_POPE_FAVOUR[faction_name] = 8;
-			Update_Pope_Favour(faction);
-		elseif faction:is_human() then
-			note("pfav7_favour", "skipped", "faction=" .. faction_name, "not_catholic_or_excommunicated");
-		end
-	end
-end
-
-local function Scenario_Annex1_Vassal()
-	local faction_list = cm:model():world():faction_list();
-	local used = {};
-
-	for i = 0, faction_list:num_items() - 1 do
-		local master = faction_list:item_at(i);
-
-		if master:is_human() then
-			local vassal = pick_faction(ANNEX_CANDIDATES, used);
-
-			if vassal then
-				used[vassal:name()] = true;
-				note("annex1_vassal", "master=" .. master:name(), "vassal=" .. vassal:name());
-				cm:force_make_vassal(master:name(), vassal:name());
-				MK1212_TESTTRIGGER_ANNEX_PAIRS = MK1212_TESTTRIGGER_ANNEX_PAIRS .. master:name() .. ":" .. vassal:name() .. ",";
-			else
-				note("annex1_vassal", "skipped", "no_candidate_for=" .. master:name());
-			end
-		end
-	end
-end
-
-local function Scenario_Annex1_Record()
-	if not FACTIONS_TO_FACTIONS_VASSALIZED or not Faction_Vassalized then
-		note("annex1_record", "skipped", "no_vassal_tracking");
+local function Scenario_HRE_Last_Reform_Ready()
+	if not hre_ready("hre_last_reform_ready") then
 		return;
 	end
 
-	for master, vassal in string.gmatch(MK1212_TESTTRIGGER_ANNEX_PAIRS, "([^:,]+):([^,]+)") do
-		note("annex1_record", "master=" .. master, "vassal=" .. vassal);
-		Faction_Vassalized(master, vassal, true, false, false);
-	end
-end
-
-local function Scenario_Annex1_Ready()
-	local faction_list = cm:model():world():faction_list();
-
-	for i = 0, faction_list:num_items() - 1 do
-		local master = faction_list:item_at(i);
-
-		if master:is_human() then
-			local vassals = (FACTIONS_TO_FACTIONS_VASSALIZED or {})[master:name()] or {};
-			local ready;
-
-			for j = 1, #vassals do
-				if not ready and not cm:model():world():faction_by_key(vassals[j]):is_null_interface() and not is_human_key(vassals[j]) then
-					ready = vassals[j];
-				end
-			end
-
-			if ready and FACTIONS_VASSALIZED_DELAYS then
-				note("annex1_ready", "master=" .. master:name(), "vassal=" .. ready, "delay_was=" .. tostring(FACTIONS_VASSALIZED_DELAYS[ready]));
-				FACTIONS_VASSALIZED_DELAYS[ready] = 0;
-			else
-				note("annex1_ready", "skipped", "no_tracked_vassal=" .. master:name());
-			end
-		end
-	end
-end
-
-local function pick_last_governed_region()
-	local region_list = cm:model():world():region_manager():region_list();
-	local human_vassal = {};
-
-	for master, vassals in pairs(FACTIONS_TO_FACTIONS_VASSALIZED or {}) do
-		if is_human_key(master) then
-			for i = 1, #vassals do
-				human_vassal[vassals[i]] = true;
-			end
-		end
-	end
-
-	for i = 0, region_list:num_items() - 1 do
-		local region = region_list:item_at(i);
-		local owner = region:owning_faction();
-
-		if not owner:is_null_interface() and not owner:is_human() and owner:region_list():num_items() == 1 and region:has_governor()
-		and not human_vassal[owner:name()] then
-			return region;
-		end
-	end
-end
-
-local function Scenario_Stop1_Separatist_Region()
-	if not cm:is_multiplayer() then
-		note("stop1_separatist_region", "skipped", "singleplayer");
-		return;
-	end
-
-	local last_region = pick_last_governed_region();
-	local region = last_region or pick_governed_region();
-
-	if not region then
-		note("stop1_separatist_region", "skipped", "no_ai_region_with_governor");
-		return;
-	end
-
-	note("stop1_separatist_region", "region=" .. region:name(), "from=" .. region:owning_faction():name(),
-		"kept_faction_region=" .. tostring(last_region == nil));
-	cm:transfer_region_to_faction(region:name(), STOPGAP_FACTION_TT);
-end
-
-local function Is_Human_Turn(faction)
-	return faction:is_human();
-end
-
-local function Is_Annex_Record_Turn(faction)
-	return not faction:is_human() and MK1212_TESTTRIGGER_DONE["annex1_vassal"] == true;
+	note("hre_last_reform_ready", "reform_was=" .. tostring(mkHRE.current_reform));
+	mkHRE.current_reform = TEST_REFORM_BEFORE_LAST;
+	Make_AI_Members_Puppets("hre_last_reform_ready");
+	Set_Authority("hre_last_reform_ready");
 end
 
 local SCENARIOS = {
-	{ turn = 2, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
-	{ turn = 2, name = "pfav7_favour", run = Scenario_PFAV7_Favour },
-	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
-	{ turn = 3, name = "annex1_vassal", run = Scenario_Annex1_Vassal },
-	{ turn = 3, name = "annex1_record", run = Scenario_Annex1_Record, when = Is_Annex_Record_Turn, or_later = true },
-	{ turn = 4, name = "annex1_ready", run = Scenario_Annex1_Ready },
-	{ turn = 6, name = "stop1_separatist_region", run = Scenario_Stop1_Separatist_Region },
+	{ turn = 2, name = "hre_reform_ready", run = Scenario_HRE_Reform_Ready },
+	{ turn = 3, name = "hre_decree_ready", run = Scenario_HRE_Decree_Ready },
+	{ turn = 4, name = "hre_election", run = Scenario_HRE_Election },
+	{ turn = 5, name = "hre_new_emperor_decree_ready", run = Scenario_HRE_New_Emperor_Decree_Ready },
+	{ turn = 6, name = "hre_pretender", run = Scenario_HRE_Pretender },
+	{ turn = 7, name = "hre_last_reform_ready", run = Scenario_HRE_Last_Reform_Ready },
 };
 
-local function Move_Crusade()
-	if CURRENT_CRUSADE == 4 and NEXT_CRUSADE_MESSAGE_TURN and NEXT_CRUSADE_MESSAGE_TURN > TEST_CRUSADE_MESSAGE_TURN then
-		NEXT_CRUSADE_MESSAGE_TURN = TEST_CRUSADE_MESSAGE_TURN;
-		NEXT_CRUSADE_START_TURN = TEST_CRUSADE_START_TURN;
-	end
-end
-
 local function Run_Scenarios(faction)
-	context_faction_name = faction:name();
+	if faction:is_human() then
+		FACTION_TURN = faction:name();
+
+		local ok, err = pcall(Note_HRE_State);
+
+		if not ok then
+			note("hre_state", "error", tostring(err));
+		end
+	end
 
 	for i = 1, #SCENARIOS do
 		local scenario = SCENARIOS[i];
-		local when = scenario.when or Is_Human_Turn;
 		local turn_number = cm:model():turn_number();
 
-		if (scenario.turn == turn_number or (scenario.or_later and turn_number > scenario.turn))
-		and not MK1212_TESTTRIGGER_DONE[scenario.name] and when(faction) then
+		if scenario.turn == turn_number and not MK1212_TESTTRIGGER_DONE[scenario.name] and faction:is_human() then
 			MK1212_TESTTRIGGER_DONE[scenario.name] = true;
 			note(scenario.name, "begin");
 
@@ -296,14 +224,17 @@ end
 local function FactionTurnStart_TestTrigger(context)
 	if cm:model():turn_number() == 1 then
 		MK1212_TESTTRIGGER_ACTIVE = true;
-		Move_Crusade();
 	end
 
 	if not MK1212_TESTTRIGGER_ACTIVE then
 		return;
 	end
 
-	Run_Scenarios(context:faction());
+	local ok, err = pcall(Run_Scenarios, context:faction());
+
+	if not ok then
+		note("run", "error", tostring(err));
+	end
 end
 
 cm:add_listener(
@@ -317,13 +248,7 @@ cm:add_listener(
 cm:register_saving_game_callback(
 	function(context)
 		local done = "";
-		local names = {};
-
-		for name, _ in pairs(MK1212_TESTTRIGGER_DONE) do
-			table.insert(names, name);
-		end
-
-		table.sort(names);
+		local names = sorted_keys(MK1212_TESTTRIGGER_DONE);
 
 		for i = 1, #names do
 			done = done .. names[i] .. ",";
@@ -331,14 +256,12 @@ cm:register_saving_game_callback(
 
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
-		cm:save_value("MK1212_TESTTRIGGER_ANNEX_PAIRS", MK1212_TESTTRIGGER_ANNEX_PAIRS, context);
 	end
 );
 
 cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
-		MK1212_TESTTRIGGER_ANNEX_PAIRS = cm:load_value("MK1212_TESTTRIGGER_ANNEX_PAIRS", "", context);
 		MK1212_TESTTRIGGER_DONE = {};
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do

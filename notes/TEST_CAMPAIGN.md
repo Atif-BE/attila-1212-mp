@@ -1,44 +1,51 @@
-# One co-op test campaign (8 turns)
+# One co-op test campaign: the HRE (8 turns)
 
-One throwaway MP campaign that checks what is still unseen in game. The pack holds only those scenarios: a scenario leaves it once its result is recorded in `STATUS.md`. It moves the Fifth Crusade forward (from turns 7 and 11), so 1212's own code runs early. Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
+One throwaway MP campaign that checks the HRE in MP: slice D of `mechanics/hre/MP_PLAN.md`, HREU-4 (the panel through TWASE), HRER-6 (reform 9) and Q13. The test-trigger pack forces what normal play would take dozens of turns to reach (`mk1212_mp_testtrigger.md`). Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
+
+The earlier campaign's scenarios left the pack on 2026-11-03 (user). Their results are in the session log below. STOP-1 and crusader recruitment (PUI-2) never passed and need another way (`STATUS.md`).
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the checks below need the tracer at v13 or later. Nobody applies the slots patch.
-- **TWASE (our fork's build) on both PCs**, so the Decisions panel acts at once (`TWASE_PLAN.md`). After loading, `print(MP_Send_Available())` in each TWASE console must print `true`; the tracer header shows `twase` per PC. Without TWASE the panel stays view only and turn 2 is asked by dilemmas instead (MPC-1).
-- New co-op campaign. **Player 1: Lesser Poland. Player 2: Hungary** (Catholic, for the crusade, and not England, Almohads or Castile). **Both players keep an army of 2+ units** for the crusade question.
+- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs, tracer v13 or later. Nobody applies the slots patch.
+- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. The tracer header shows `twase` per PC. Without TWASE the HRE panel stays view only and this campaign tests nothing.
+- New co-op campaign. **Player 1 (host): the Holy Roman Empire. Player 2 (client): Bohemia.** Both are HRE members. The host is emperor from turn 1, and Sicily is its pretender.
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
 - **First, one SP turn with the tracer** (the tracer reads deep into the engine, and a crash in the engine cannot be caught): end a turn, check that `D` lines appear, and that few fields show `?`.
-- Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order (e.g. after unticking our packs for a normal campaign, tick them again).
+- Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
 
 ## What happens each turn, and what you do
 
-**Questions can come late (MPC-2).** The engine shows each player at most one per turn, in the order they were asked, so a question may come a turn or more after the table's turn. What must hold: **each question comes once**, and it comes back only after the answer says so. Note any question that comes twice in a row or after "Never".
+The HRE panel opens from `button_hre`. Its first tab shows factions: click a flag or a region on the map to select that faction, then use **Vote** (vote for the selected faction) or **Back candidate** (vote for whoever the selected faction votes for). The policies tab holds the six decrees and the reform button. **A button only acts on your own turn.** With TWASE it acts on both PCs at once. On the clicking PC it greys out until the panel refreshes. **Turn order:** if the host moves before the client, the host passes reform 1 first. The client's turn-2 reform vote then counts for reform 2 and stays until turn 5. That's expected: the puppets alone carry reform 1. In each `hre_state` line, compare `reform_votes=` with `members=`: a puppet at war with the emperor, or hostile to it, drops out of the reform vote (1212's `State_Check`).
 
 | Turn | Forced by the pack | You do |
 |---|---|---|
-| 1 | — | Nothing. |
-| 2 | P1 is given Gdansk, Poznan, Wroclaw and Krakow; if P2 holds one, P2 loses it. Each Catholic human's papal favour goes to 8. Fifth Crusade preliminary message for both | **No pop-up for either decision** (DEC-UI-6). P1: open the Decisions panel: "Form the Kingdom of Poland" is enabled, its accept tooltip offers to enact it. **Click accept**: Lesser Poland becomes the Kingdom of Poland at once, on both PCs (the other player sees the rename and the message). Both are Catholic, so both get "Ask the Pope for money" enabled. **P2 clicks accept** (P1 leaves it): +5000 gold for P2 and its favour 8 → 5, on both PCs (compare P2's treasury on both screens). 1212's own turn-start drift can move the favour first: at 9 it pays 7500, at 7 the decision isn't enabled (note it and skip). The entry turns inactive at once after the click. Each panel lists only its own player's decisions. |
-| 3 | The Fifth Crusade starts (Cairo). An AI region with a governor changes hands (COM-6). Each human gets an AI vassal at the first human's turn start; 1212's tracking records them at the next AI turn | **With TWASE on both PCs (PUI-5): no "Fifth Crusade" pop-up.** Each player selects an army of 2+ units: the "Join crusade" button shows, active. **P1 clicks it on one army:** P1 joins (war on the Ayyubids, the crusade mission, +2 favour) and that army gets the crusade bundle, on both PCs. **P1 then clicks it on a second army:** only that army gets the bundle. **P1 then opens the crusaders button on a joined army in a Catholic region and recruits two crusader units:** they join that army on both PCs, and the card's count drops by two on P1's screen only (the caps are per faction). **P2 doesn't join.** *(Without TWASE: the old dilemma test, PUI-1.)* |
-| 4 | The vassals are made ready to annex | **With TWASE on both PCs (ANNEX-7): no "Annex Vassal" pop-up.** Each player opens Diplomacy, selects its ready vassal (P2: Croatia, Hungary's starting vassal, not the new one; P1: Bulgaria). The annex button is active with 1212's SP tooltip. **P1 clicks it:** the annexation starts on both PCs (the annex bundle on Lesser Poland in both logs), with an "Annexation Begun!" message (ANNEX-8). **P1 clicks it again:** it is aborted, with the "annexation aborted" message, on both PCs. **P2 clicks it once** and leaves it running: Croatia should be handed over after its turns, on both PCs on the same turn. *(Without TWASE: the old four-choice dilemma test, ANNEX-1.)* |
-| 5 | — | Nothing new. **The host saves at the end of the turn** (`after_5`): turn 6 may desync or crash. |
-| 6 | An AI faction's last region goes to the separatist Cumans, and 1212's stopgap kills the governor and abandons the region. That AI faction may die | Nothing. Note any desync or crash. If it passes, the host saves (`after_6`). |
-| 7 | — | Play on. The host saves at the end of the turn (`after_7`). |
-| 8 | — | P2: answer the crusade question if it is back ("Not for 5 turns." on turn 3). If it came late it returns on turn 9: play that turn too. |
+| 1 | — | Both: the HRE button shows, and the panel opens. The host's panel names it emperor; the client's names Bohemia a member and elector. Hover Vote, Back candidate, a decree and the reform button: 1212's SP tooltips, no "needs TWASE" line. The host may get "Survive the pretender" (Sicily) and, later, HRE event dilemmas: answer them normally. |
+| 2 | The AI members become puppets, and imperial authority goes to 100 | **Client, on its turn:** select Saxony and click **Vote** (Bohemia now votes Saxony). Select a member that votes for someone else, e.g. Brandenburg, and click **Back candidate** (Bohemia takes its candidate). In the policies tab, click the reform button (**vote for the reform**). **Host, on its turn:** the reform button is active (authority 100/100, enough votes): **click it to pass reform 1**. Expect, on both PCs: the reform message, authority 0, the reform's bundle on the HRE, the prince-electors chosen. |
+| 3 | Authority goes to 100 again | **Host:** click one decree. Expect, on both PCs: the decree message, its bundle on every member, including Bohemia, and authority 85. The other decree buttons grey out. **Client:** vote again (it's an elector now), e.g. for itself: select Bohemia and click Vote. **The host saves at the end of the turn** (`after_3`). |
+| 4 | A forced election at the first human turn start: every AI vote goes to Bohemia, and 1212's own election code runs | Expect, on both PCs, all at that same turn start: the election message naming Bohemia; Bohemia as emperor; Sicily no longer pretender; **Frankfurt handed to Bohemia**. If the host moves first, that is at the host's own turn start, so note any desync there. 1212 makes peace between the *new* emperor (Bohemia) and Sicily, not the HRE, so any HRE–Sicily war goes on. Also expected, all 1212's own, the same on both PCs: a `SERR` from `random_number` (HRE event timer, `MP_PLAN.md`), so **Bohemia gets an HRE event dilemma at its next turn start**; and the host keeps its turn-3 emperor decree bundle (1212 removes the member bundle instead). The client's panel now shows the emperor's buttons; the host's shows a member's. |
+| 5 | Authority 100 for the new emperor | **Client:** click a decree (the old one ended with the old emperor). **Host:** click the reform button twice: the support for reform 2 is cast, then withdrawn. The count in the tab goes up, then back down, on both PCs. |
+| 6 | A new pretender is named (the strongest Catholic non-member AI), and the pretender mission is reset so the new emperor gets one | Expect, on both PCs: the pretender message and war on Bohemia. **The client gets "Survive the pretender"** at Bohemia's next turn start (turn 6 or 7). The host's turn-1 mission stays open: 1212 never ends it on an emperor change. **The host saves at the end of the turn** (`after_6`): reform 9 is next. |
+| 7 | The reform before the last (8), authority 100, AI members puppets again | **Client:** pass **reform 9**. Expect, on both PCs: every AI member handed to Bohemia, the HRE (host) **not** annexed and still independent, and the HRE panel button gone. The handovers can take until the next turn. |
+| 8 | — | Play the turn. The annexed AI factions are gone, and the host still plays. Note any desync or crash. |
 
-After a crash, reload the latest of those saves and carry on: a reload replays every scenario after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
+After a crash, reload the latest save (`after_3` or `after_6`) and carry on. A reload replays every scenario after that save. A desync with resync needs no reload. If you play on after a desync without a resync, say so: the later turns' logs can't be read then.
 
 ## Also during these turns (optional, if easy)
-- **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
+- **Battles (Q7, PFAV-2):** fight one battle against an AI (autoresolve is fine), then release or slaughter the captives.
 - **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
 
-## After the last turn (8, or 9 for the crusade question)
-Both: save, quit, and send the tracer logs. Compare between the two PCs: the leader and kill lines of turn 6 and `set_region_abandoned`. On turn 6, `kept_faction_region=true` means no kill was probably tested. The logs show by themselves:
-- the slots-patch state (SLOT-1);
-- every script error (`SERR`). Each PC must have `H script_error_wrapped true` and a `SERR` "Tried to load faction script ..." from the campaign start (TRC-1). If that `SERR` is missing, it still does not work, and a clean count still proves nothing. The header's `load_script_error*` lines and any `script_error_rewrapped` line show why (`PLAYBOOK.md`, TRC-1);
-- every faction's leader per turn (`l=` in the `S` lines), and whose new leader each `CharacterBecomesFactionLeader` is (`character_faction=`);
+## After the last turn
+Both: save, quit, and send the tracer logs. Compare by hand, because the usual diff drops `A` lines:
+- **`A scenario hre_state`** at each human turn start: the same on both PCs, turn by turn (emperor, authority, reform, votes, Frankfurt's owner).
+- **`A hre_stance` (Q13):** any difference blocks HRE in MP.
+- The scenario notes: `hre_election new_emperor=mk_fact_bohemia`, `hre_pretender pretender=...`, `hre_reform_ready puppets=...`.
+
+The logs also show, by themselves:
+- every script error (`SERR`), including any `MP_Send: the handler of hre_... failed`;
+- each TWASE message, in the TWASE log on both PCs;
+- the slots-patch state;
 - what differs after a desync: the first `D` line that differs names the faction, character, force or region, and the field.
 
-If the game desyncs at any point, note the turn and what was happening, and whether a question was open: after the resync, note whether it came back. Send the logs from both PCs.
+If the game desyncs at any point, note the turn and what was being clicked. Send the logs from both PCs.
 
 ## Session log
 
