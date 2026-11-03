@@ -3,10 +3,11 @@
 One throwaway MP campaign that checks what is still unseen in game. The pack holds only those scenarios: a scenario leaves it once its result is recorded in `STATUS.md`. It moves the Fifth Crusade forward (from turns 7 and 11), so 1212's own code runs early. Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the checks below need the tracer at v11 or later. Nobody applies the slots patch.
+- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs: the checks below need the tracer at v13 or later. Nobody applies the slots patch.
+- **TWASE (our fork's build) on both PCs**, so the Decisions panel acts at once (`TWASE_PLAN.md`). After loading, `print(MP_Send_Available())` in each TWASE console must print `true`; the tracer header shows `twase` per PC. Without TWASE the panel stays view only and turn 2 is asked by dilemmas instead (MPC-1).
 - New co-op campaign. **Player 1: Lesser Poland. Player 2: Hungary** (Catholic, for the crusade, and not England, Almohads or Castile). **Both players keep an army of 2+ units** for the crusade question.
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
-- **First, one SP turn with the tracer** (tracer v11 reads more of the engine than before, and a crash in the engine cannot be caught): end a turn, check that `D` lines appear, and that few fields show `?`.
+- **First, one SP turn with the tracer** (the tracer reads deep into the engine, and a crash in the engine cannot be caught): end a turn, check that `D` lines appear, and that few fields show `?`.
 - Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order (e.g. after unticking our packs for a normal campaign, tick them again).
 
 ## What happens each turn, and what you do
@@ -16,26 +17,15 @@ One throwaway MP campaign that checks what is still unseen in game. The pack hol
 | Turn | Forced by the pack | You do |
 |---|---|---|
 | 1 | — | Nothing. |
-| 2 | P1 is given Gdansk, Poznan, Wroclaw and Krakow; if P2 holds one, P2 loses it. Fifth Crusade preliminary message for both | P1: "Form the Kingdom of Poland" comes. Pick **"Not for 15 turns."** It must not come back. **Open the Decisions panel:** the tooltip shows the snooze. |
+| 2 | P1 is given Gdansk, Poznan, Wroclaw and Krakow; if P2 holds one, P2 loses it. Each Catholic human's papal favour goes to 8. Fifth Crusade preliminary message for both | **No pop-up for either decision** (DEC-UI-6). P1: open the Decisions panel: "Form the Kingdom of Poland" is enabled, its accept tooltip offers to enact it. **Click accept**: Lesser Poland becomes the Kingdom of Poland at once, on both PCs (the other player sees the rename and the message). Both are Catholic, so both get "Ask the Pope for money" enabled. **P2 clicks accept** (P1 leaves it): +5000 gold for P2 and its favour 8 → 5, on both PCs (compare P2's treasury on both screens). 1212's own turn-start drift can move the favour first: at 9 it pays 7500, at 7 the decision isn't enabled (note it and skip). The entry turns inactive at once after the click. Each panel lists only its own player's decisions. |
 | 3 | The Fifth Crusade starts (Cairo). An AI region with a governor changes hands (COM-6). Each human gets an AI vassal at the first human's turn start; 1212's tracking records them at the next AI turn | Each human is asked "The Fifth Crusade": **P1 picks "Not this Crusade."** It must not come back. **P2 picks "Not for 5 turns."** It must come back 5 turns later. |
 | 4 | The vassals are made ready to annex | Each human is asked **"Annex Vassal: ..."** (four choices). P2's names Croatia, Hungary's starting vassal, not the new one. **Host: while your question is on screen, save if the game lets you, reload on both PCs, and check that it comes back** (MPC-2: if it does not, note it, and whether it comes back within 10 turns). **P1 picks "Not yet."**: it must come back the next turn; then pick **"Never."**, and it must not come back. **P2 picks "Not for 15 turns."** It must not come back. |
-| 5 | — | Nothing new. **The host saves at the end of the turn** (`after_5`): turns 6-8 may desync or crash. |
+| 5 | — | Nothing new. **The host saves at the end of the turn** (`after_5`): turn 6 may desync or crash. |
 | 6 | An AI faction's last region goes to the separatist Cumans, and 1212's stopgap kills the governor and abandons the region. That AI faction may die | Nothing. Note any desync or crash. If it passes, the host saves (`after_6`). |
 | 7 | — | Play on. The host saves at the end of the turn (`after_7`). |
-| 8 | Blocker 1: nothing by itself | P2: answer the crusade question if it is back. If it came late it returns on turn 9: play that turn too, unless the click below desynced. **Then, for a second result on DSYNC-8, each player clicks the objectives button** (top bar) once, **during their own turn**, one after the other, and avoids other clicks on it this turn. The clicker gets "The Fate of the Angevin": pick the **second** option. Note who clicked first, whether the other player saw anything, and whether the game desynced. |
+| 8 | — | P2: answer the crusade question if it is back ("Not for 5 turns." on turn 3). If it came late it returns on turn 9: play that turn too. |
 
-After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
-
-## Request by chat, relayed by the host (`q15_relay`, Blocker 1)
-
-MP only, turns 1-7, needs a new campaign with the test pack. Q14 showed that a queued command reaches every PC only when the host sends it. This tests the two parts still missing: (A) a client's request reaching the host through the MP chat, the host's script then sending it on, and (B) the army each send leaves being removed again. Each objectives click types `#mpfix_q15 <faction> <n>` into the chat and sends it. In a campaign with no chat (the one-PC rig: `skipped no_chat`, 2026-11-03), the click sends the spawn straight away instead (`no_chat send_direct`), so only part B is tested there: the host's click should make an army that appears and goes again on both PCs, and the client's click nothing. Every PC reads the chat once a second, and for each new request sends a queued spawn of one `att_rom_cohors` army at the requester's capital. At the spawn event every PC queues that army's kill. Only the host's commands should run, so each request should make one army appear at the requester's capital and go again.
-
-1. **Test A (the host requests).** At the host's turn, the host clicks the objectives button once. The message should show in both chats. Note whether an army appears at the host's capital and goes again, on both PCs.
-2. **Test B (the client requests at its own turn).** At Player 2's turn, Player 2 clicks it once. The same at Player 2's capital.
-3. **Test C (the client requests at the host's turn).** At the host's turn, Player 2 clicks it once.
-4. Play to the end of turn 2 without resyncing. Note any desync and which test came before it. Send both logs.
-
-Read in the logs: `q15_relay chat ui=` is the chat's layout on the clicking PC, `q15_relay request text=` the request typed, and `q15_relay relay request=... by=` each PC that read it and sent the spawn. If the command ran, both logs have `q14_event event=ScriptedForceCreated string=mpfix_q15_<faction>_<n>`, then `q15_cleanup id=... general_cqi=` and the army `gone` in `D` lines. Pass: the same lines in both logs, equal hashes, and no `att_rom_cohors` army left. A request with no `relay` line on the host means the chat did not reach it, or the read found no text: the `chat ui=` layout shows where the text is. A message that never shows in the chat means the scripted send failed.
+After a crash, reload the latest of those saves and carry on: a reload replays every scenario after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
@@ -51,6 +41,8 @@ Both: save, quit, and send the tracer logs. Compare between the two PCs: the lea
 If the game desyncs at any point, note the turn and what was happening, and whether a question was open: after the resync, note whether it came back. Send the logs from both PCs.
 
 ## Session log
+
+The Blocker 1 probes (`q14_queued_click`, `q15_relay`, `u1_click_dilemma`) left the pack on 2026-11-03: the synced click is TWASE's script message (`TWASE_PLAN.md`). Their results stay below.
 
 **2026-11-03 17:18, MP co-op, 2 instances on 1 PC (host: Genoa, client: Sicily), `q15_relay`.** Logs `..._20261103_171849.log`. Both PCs logged `q15_relay request skipped no_chat` on each click: the campaign has no `multiplayer_chat` component on the rig, and the players could not open a chat either. Part A cannot be tested on this rig. All lines match. The probe now sends the spawn straight away when there is no chat, for part B.
 

@@ -5,8 +5,9 @@
 --
 --------------------------------------------------------------------------------------------------
 --------------------------------------------------------------------------------------------------
--- Forces what is still unseen in game early in a throwaway 8-turn test campaign. Unlike the tracer, this CHANGES the
--- game: every player in an MP test must have the same version installed, or none. Never give it to ordinary players.
+-- Forces what is still unseen in game early in a throwaway 8-turn test campaign (the last scenario runs on turn 6).
+-- Unlike the tracer, this CHANGES the game: every player in an MP test must have the same version installed, or none.
+-- Never give it to ordinary players.
 -- A scenario leaves the pack once its result is recorded in notes/STATUS.md (the order and what each player does:
 -- notes/TEST_CAMPAIGN.md).
 --
@@ -16,9 +17,13 @@
 -- Moved dates, in a test campaign only: the Fifth Crusade's message to turn 2 and its start to turn 3 (from 7 and 11),
 -- so 1212's own crusade code runs early.
 --
---   Turn 2, kpol2_regions (MPC-1): if Lesser Poland is human, the four Polish regions it lacks are given to it
---     (Transfer_Region_To_Faction; a region held by the other human is taken from it too), so it gets the four-choice
---     "Form the Kingdom of Poland" dilemma at its turn start.
+--   Turn 2, kpol2_regions (DEC-UI-5): if Lesser Poland is human, the four Polish regions it lacks are given to it
+--     (Transfer_Region_To_Faction; a region held by the other human is taken from it too), so "Form the Kingdom of
+--     Poland" is enabled in its Decisions panel at its turn start. With TWASE on every PC its Accept forms the kingdom on
+--     every PC at once (no dilemma, DEC-UI-6); without it the four-choice dilemma comes instead (MPC-1).
+--   Turn 2, pfav7_favour (DEC-UI-5): every human Catholic faction's papal favour is set to 8 (1212's Update_Pope_Favour
+--     applies its bundle), so "Ask the Pope for money" is enabled in its panel at its turn start. Accepting it gives 5000
+--     gold and takes 3 favour, the same on every PC. Without TWASE it is asked as a dilemma instead (PFAV-7).
 --   Turn 3, com6_transfer (COM-6): an AI-held region with a governor (London if it has one), whose owner keeps at least
 --     one other region (so the governor survives the handover), goes to an AI faction via 1212's
 --     Transfer_Region_To_Faction. Expect set_character_immortality true, the transfer, then false, and no script error.
@@ -39,28 +44,10 @@
 --     set_region_abandoned (tracer v10) and queued kill by the next human turn start. kept_faction_region=true in the
 --     note means no such last region existed, so probably no kill runs. The regions go before the queued kill lands, so
 --     this is also the first look at a kill landing on a dying faction.
---   Turns 1-7, q15_relay (Blocker 1), MP: a queued command sent by the host reaches every PC and one sent by a client
---     runs nowhere (Q14, 2026-11-03). This tests the two missing parts:
---     A. A request by chat. A player clicks the objectives button: that PC types "#mpfix_q15 <faction> <n>" into the MP
---        chat and presses send. Every PC reads the chat list once a second, and for each new request sends a queued
---        create_force for the requesting faction at its capital (unit att_rom_cohors, which no 1212 faction recruits, id
---        "mpfix_q15_<faction>_<n>"). Only the host's send should run, so no PC needs to know which one is the host.
---        With no chat in the campaign, the click sends its own spawn straight away, so B can still be tested.
---     B. Clean-up. At ScriptedForceCreated with such an id, every PC queues a kill of that faction's first army of at most
---        2 units (the general's bodyguard and the marker) with att_rom_cohors that is not already targeted, so the army
---        appears and goes again; again only the host's kill should run.
---     The chat reads are local and per session: after a reload, requests still in the chat list are sent again, and the
---     host's poll restarts at the next turn start (a click restarts the clicker's). A request's number follows the
---     highest one in the chat for that faction.
---   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
---     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
---     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
---     player per game session (not saved), so a reload during turn 8 re-arms it. It comes last: it desynced on
---     2026-10-31 (DSYNC-8), and the turns after a desync cannot be read.
---
--- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human Lesser Poland, and
--- annex1_*, which give the humans vassals. Rules: do not play England (1212's England story reacts to the turn-8
--- dilemma); one player plays Lesser Poland.
+
+-- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human Lesser Poland,
+-- pfav7_favour, which sets the human Catholics' favour, and annex1_*, which give the humans vassals. Rule: one player plays Lesser Poland. (The Blocker 1 probes q14, q15_relay and
+-- u1_click_dilemma left the pack on 2026-11-03: the synced click is TWASE's script message, notes/TWASE_PLAN.md.)
 --
 -- Safety: everything only runs in a campaign that had this pack from its first turn (saved flag set on
 -- turn 1). Added to an existing campaign by mistake, the pack does nothing.
@@ -68,26 +55,6 @@
 MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
 MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
 MK1212_TESTTRIGGER_ANNEX_PAIRS = ""; -- "master:vassal," forced by annex1_vassal, for annex1_record (saved)
-
-local U1_CLICK_TURN = 8;
-local U1_CLICK_COMPONENT = "button_missions";
-local U1_DILEMMA = "mk_dilemma_story_england_war_with_france"; -- its choices only show text or apply a dummy payload
-local u1_clicked = false; -- per PC on purpose: the probe tests a click on one machine
-
-local Q15_TAG = "#mpfix_q15";
-local Q15_PATTERN = "#mpfix_q15 (mk_fact_[%w_]+) (%d+)";
-local Q15_ID_PATTERN = "^mpfix_q15_(mk_fact_[%w_]+)_%d+$";
-local Q15_MARKER_UNIT = "att_rom_cohors"; -- in 1212's main_units, recruited by no 1212 faction
-local Q15_POLL_TRIGGER = "MK1212_TT_Q15_Poll";
-local Q15_POLL_SECONDS = 1;
-local Q15_TREE_DEPTH = 6;
-local Q15_TREE_LENGTH = 3000;
-local q15_requests = 0; -- per PC on purpose: each PC numbers its own requests
-local q15_seen = {}; -- requests this PC has relayed, per session on purpose (a read of local UI)
-local q15_killed = {}; -- general cqis already targeted; set in the synced spawn event, so the same on every PC
-local q15_read_failed = false;
-local q15_polling = false;
-local Q15_Start_Polling; -- set below, called from the turn start
 
 local TEST_CRUSADE_MESSAGE_TURN = 2;
 local TEST_CRUSADE_START_TURN = 3;
@@ -208,6 +175,25 @@ local function Scenario_KPOL2_Regions()
 		elseif owner:name() ~= POLAND_KEY_TT then
 			note("kpol2_regions", "region=" .. POLISH_REGIONS_TT[i], "from=" .. owner:name());
 			Transfer_Region_To_Faction(POLISH_REGIONS_TT[i], POLAND_KEY_TT);
+		end
+	end
+end
+
+-- DEC-UI-5: each human Catholic faction (faction-list order, the same on every machine) gets papal favour 8, so its
+-- "Ask the Pope for money" decision is enabled at its turn start (1212's own check runs after this listener).
+local function Scenario_PFAV7_Favour()
+	local faction_list = cm:model():world():faction_list();
+
+	for i = 0, faction_list:num_items() - 1 do
+		local faction = faction_list:item_at(i);
+		local faction_name = faction:name();
+
+		if faction:is_human() and faction:state_religion() == "att_rel_chr_catholic" and FACTION_EXCOMMUNICATED[faction_name] ~= true then
+			note("pfav7_favour", "faction=" .. faction_name, "from=" .. tostring(FACTION_POPE_FAVOUR[faction_name]));
+			FACTION_POPE_FAVOUR[faction_name] = 8;
+			Update_Pope_Favour(faction);
+		elseif faction:is_human() then
+			note("pfav7_favour", "skipped", "faction=" .. faction_name, "not_catholic_or_excommunicated");
 		end
 	end
 end
@@ -334,6 +320,7 @@ end
 -- or_later: also runs on a later turn if its own turn's moment did not come.
 local SCENARIOS = {
 	{ turn = 2, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
+	{ turn = 2, name = "pfav7_favour", run = Scenario_PFAV7_Favour },
 	{ turn = 3, name = "com6_transfer", run = Scenario_COM6_Transfer },
 	{ turn = 3, name = "annex1_vassal", run = Scenario_Annex1_Vassal },
 	{ turn = 3, name = "annex1_record", run = Scenario_Annex1_Record, when = Is_Annex_Record_Turn, or_later = true },
@@ -383,345 +370,9 @@ local function FactionTurnStart_TestTrigger(context)
 		return;
 	end
 
-	if cm:model():turn_number() < U1_CLICK_TURN then
-		Q15_Start_Polling();
-	end
-
 	-- This listener runs before 1212's, which are added later.
 	Run_Scenarios(context:faction());
 end
-
-local function context_read(context, method, read)
-	local ok, value = pcall(function() return read(context[method](context)); end);
-
-	if ok then
-		return value;
-	end
-end
-
--- The accessor names the event's context offers, sorted: pairs order is per machine.
-local function context_methods(context)
-	local names = {};
-
-	local function add(from)
-		if type(from) == "table" then
-			for name, _ in pairs(from) do
-				if type(name) == "string" and string.sub(name, 1, 2) ~= "__" then
-					names[name] = true;
-				end
-			end
-		end
-	end
-
-	add(context);
-	local meta = getmetatable(context);
-
-	if type(meta) == "table" then
-		add(meta);
-		add(meta.__index);
-	end
-
-	local sorted = {};
-
-	for name, _ in pairs(names) do
-		table.insert(sorted, name);
-	end
-
-	table.sort(sorted);
-	return table.concat(sorted, "+");
-end
-
--- Read only, on every PC: what the event offers, to see what a queued command can carry.
-local function Note_Q14_Event(event, context)
-	if not MK1212_TESTTRIGGER_ACTIVE then
-		return;
-	end
-
-	local parts = {};
-
-	local function add(key, value)
-		if value ~= nil then
-			table.insert(parts, key .. "=" .. tostring(value));
-		end
-	end
-
-	add("faction", context_read(context, "faction", function(faction) return faction:name(); end));
-	add("character", context_read(context, "character", function(character) return character:command_queue_index(); end));
-	add("military_force", context_read(context, "military_force", function(force) return force:command_queue_index(); end));
-	add("region", context_read(context, "region", function(region) return region:name(); end));
-
-	local ok, text = pcall(function() return context.string; end);
-
-	if ok then
-		add("string", text);
-	end
-
-	local listed, methods = pcall(context_methods, context);
-	note("q14_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
-end
-
-local function q15_find(name)
-	local address = cm:ui_root():Find(name);
-
-	if address then
-		return UIComponent(address);
-	end
-end
-
--- "id:visible:text(children)", so the log shows the chat's real layout.
-local function q15_tree(uic, depth)
-	local text = uic:Id() .. ":" .. tostring(uic:Visible()) .. ":" .. tostring(uic:GetStateText());
-
-	if depth >= Q15_TREE_DEPTH or uic:ChildCount() == 0 then
-		return text;
-	end
-
-	local children = {};
-
-	for i = 0, uic:ChildCount() - 1 do
-		table.insert(children, q15_tree(UIComponent(uic:Find(i)), depth + 1));
-	end
-
-	return text .. "(" .. table.concat(children, ",") .. ")";
-end
-
-local q15_add_texts; -- defined below
-local Q15_Relay; -- defined below
-
--- The highest request number already in the chat for a faction, so a reload does not reuse one.
-local function q15_highest_in_chat(faction_name)
-	local list_uic = q15_find("chat_listview");
-	local highest = 0;
-
-	if list_uic then
-		local texts = {};
-		q15_add_texts(list_uic, texts, 1);
-
-		for i = 1, #texts do
-			for found, number in string.gmatch(texts[i], Q15_PATTERN) do
-				if found == faction_name then
-					highest = math.max(highest, tonumber(number));
-				end
-			end
-		end
-	end
-
-	return highest;
-end
-
--- A: this PC types its request into the MP chat.
-local function Q15_Request()
-	local faction_name = cm:get_local_faction();
-	local chat_uic = q15_find("multiplayer_chat");
-
-	if not chat_uic then
-		-- No chat in this campaign (the one-PC rig, 2026-11-03): send the spawn straight away, as Q14 did, so the
-		-- clean-up (B) can still be tested. Only the host's send should run.
-		q15_requests = q15_requests + 1;
-		note("q15_relay", "request", "no_chat", "send_direct", "n=" .. q15_requests);
-		Q15_Relay(faction_name, q15_requests);
-		return;
-	end
-
-	local tree_ok, tree = pcall(q15_tree, chat_uic, 1);
-	note("q15_relay", "chat", "read_ok=" .. tostring(tree_ok), "ui=" .. string.sub(tostring(tree), 1, Q15_TREE_LENGTH));
-
-	local box_address = chat_uic:Find("chat_input_box");
-
-	if not box_address then
-		note("q15_relay", "request", "skipped", "no_input_box");
-		return;
-	end
-
-	q15_requests = math.max(q15_requests, q15_highest_in_chat(faction_name)) + 1;
-
-	local text = Q15_TAG .. " " .. faction_name .. " " .. q15_requests;
-	local box_uic = UIComponent(box_address);
-	local send_address = chat_uic:Find("button_send_chat");
-
-	note("q15_relay", "request", "text=" .. text, "send_button=" .. tostring(send_address and true or false));
-	box_uic:SimulateClick();
-	box_uic:SetStateText(text);
-
-	if send_address then
-		UIComponent(send_address):SimulateClick();
-	end
-end
-
-q15_add_texts = function(uic, texts, depth)
-	local ok, text = pcall(function() return uic:GetStateText(); end);
-
-	if ok and type(text) == "string" and text ~= "" then
-		table.insert(texts, text);
-	end
-
-	if depth < Q15_TREE_DEPTH then
-		for i = 0, uic:ChildCount() - 1 do
-			q15_add_texts(UIComponent(uic:Find(i)), texts, depth + 1);
-		end
-	end
-end
-
--- Every PC sends this; a queued command from a client runs nowhere (Q14), so only the host's send should run.
-Q15_Relay = function(faction_name, number)
-	local key = faction_name .. "_" .. number;
-
-	if q15_seen[key] then
-		return;
-	end
-
-	q15_seen[key] = true;
-
-	local faction = cm:model():world():faction_by_key(faction_name);
-
-	if faction:is_null_interface() or not faction:has_home_region() then
-		note("q15_relay", "relay", "skipped", "no_home_region=" .. key);
-		return;
-	end
-
-	local region = faction:home_region();
-	local x = region:settlement():logical_position_x();
-	local y = region:settlement():logical_position_y();
-	local id = "mpfix_q15_" .. key;
-
-	note("q15_relay", "relay", "request=" .. key, "by=" .. cm:get_local_faction(), "id=" .. id);
-	cm:create_force(faction_name, Q15_MARKER_UNIT, region:name(), x, y, id, true, nil);
-end
-
--- A: every PC reads the chat list for requests. Local on purpose: what it reads only decides what this PC sends.
-local function Q15_Read_Chat()
-	local list_uic = q15_find("chat_listview");
-
-	if not list_uic then
-		return;
-	end
-
-	local texts = {};
-	q15_add_texts(list_uic, texts, 1);
-
-	for i = 1, #texts do
-		for faction_name, number in string.gmatch(texts[i], Q15_PATTERN) do
-			Q15_Relay(faction_name, number);
-		end
-	end
-end
-
-Q15_Start_Polling = function()
-	if not q15_polling then
-		q15_polling = true;
-		cm:add_time_trigger(Q15_POLL_TRIGGER, Q15_POLL_SECONDS);
-	end
-end
-
-local function TimeTrigger_TestTrigger(context)
-	if context.string ~= Q15_POLL_TRIGGER then
-		return;
-	end
-
-	if cm:model():turn_number() >= U1_CLICK_TURN then
-		q15_polling = false;
-		return;
-	end
-
-	local ok, err = pcall(Q15_Read_Chat);
-
-	if not ok and not q15_read_failed then
-		q15_read_failed = true; -- once: the poll runs every second
-		note("q15_relay", "read", "error", tostring(err));
-	end
-
-	cm:add_time_trigger(Q15_POLL_TRIGGER, Q15_POLL_SECONDS);
-end
-
--- B: at the synced event, every PC finds the marker army the same way and queues its kill.
-local function Q15_Clean_Up(context)
-	local ok, id = pcall(function() return context.string; end);
-	local faction_name = ok and type(id) == "string" and string.match(id, Q15_ID_PATTERN);
-
-	if not faction_name then
-		return;
-	end
-
-	local forces = cm:model():world():faction_by_key(faction_name):military_force_list();
-
-	for i = 0, forces:num_items() - 1 do
-		local force = forces:item_at(i);
-		local units = force:unit_list();
-
-		for j = 0, units:num_items() - 1 do
-			if force:has_general() and units:num_items() <= 2 and units:item_at(j):unit_key() == Q15_MARKER_UNIT
-			and not q15_killed[force:general_character():command_queue_index()] then
-				local cqi = force:general_character():command_queue_index();
-				q15_killed[cqi] = true;
-				note("q15_cleanup", "id=" .. id, "general_cqi=" .. tostring(cqi));
-				cm:kill_character("character_cqi:" .. cqi, true, true);
-				return;
-			end
-		end
-	end
-
-	note("q15_cleanup", "id=" .. id, "skipped", "no_marker_army");
-end
-
-local function ComponentLClickUp_TestTrigger(context)
-	if MK1212_TESTTRIGGER_ACTIVE and context.string == U1_CLICK_COMPONENT and cm:model():turn_number() < U1_CLICK_TURN then
-		local ok, err = pcall(Q15_Request);
-
-		if not ok then
-			note("q15_relay", "request", "error", tostring(err));
-		end
-
-		Q15_Start_Polling();
-
-		return;
-	end
-
-	-- Blocker 1 probe: deliberately changes state from a click on one PC (see the header).
-	if u1_clicked or not MK1212_TESTTRIGGER_ACTIVE or not cm:is_multiplayer() or context.string ~= U1_CLICK_COMPONENT
-	or cm:model():turn_number() ~= U1_CLICK_TURN then
-		return;
-	end
-
-	u1_clicked = true;
-
-	local faction_name = cm:get_local_faction();
-	note("u1_click_dilemma", "clicked_by=" .. faction_name);
-	cm:trigger_dilemma(faction_name, U1_DILEMMA);
-end
-
-cm:add_listener(
-	"ComponentLClickUp_MK1212_TestTrigger",
-	"ComponentLClickUp",
-	true,
-	function(context) ComponentLClickUp_TestTrigger(context) end,
-	true
-);
-
-cm:add_listener(
-	"ScriptedForceCreated_MK1212_TestTrigger",
-	"ScriptedForceCreated",
-	true,
-	function(context)
-		Note_Q14_Event("ScriptedForceCreated", context);
-
-		if MK1212_TESTTRIGGER_ACTIVE then
-			local ok, err = pcall(Q15_Clean_Up, context);
-
-			if not ok then
-				note("q15_cleanup", "error", tostring(err));
-			end
-		end
-	end,
-	true
-);
-
-cm:add_listener(
-	"TimeTrigger_MK1212_TestTrigger",
-	"TimeTrigger",
-	true,
-	function(context) TimeTrigger_TestTrigger(context) end,
-	true
-);
 
 cm:add_listener(
 	"FactionTurnStart_MK1212_TestTrigger",
