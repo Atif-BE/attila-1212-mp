@@ -39,8 +39,8 @@
 -- register_session_created_callback callbacks. Tests that don't care start with the session running.
 --
 -- Known simplification: create_force runs its callback immediately. Vanilla with the command
--- queue defers it to a ScriptedForceCreated event, so tests that depend on that ordering
--- need the mock extended first.
+-- queue defers it to a ScriptedForceCreated event; tests that depend on that ordering pass
+-- opts.queue_forces and call m.create_queued_forces() where the forces would appear.
 
 local Mock = {}
 
@@ -391,7 +391,20 @@ function Mock.new(opts)
 	function cm:create_force(faction, units, region, x, y, id, exclude_from_history, callback)
 		table.insert(m.log, record_args("create_force", faction, units, region, x, y, id, exclude_from_history, callback))
 		next_cqi = next_cqi + 1
-		if type(callback) == "function" then callback(next_cqi) end
+		if type(callback) ~= "function" then return end
+		if opts.queue_forces then
+			local cqi = next_cqi
+			table.insert(m.queued_forces, function() callback(cqi) end)
+		else
+			callback(next_cqi)
+		end
+	end
+	-- opts.queue_forces: create_force callbacks wait here, as for vanilla's command queue, until the test calls this
+	m.queued_forces = {}
+	function m.create_queued_forces()
+		local queued = m.queued_forces
+		m.queued_forces = {}
+		for _, fn in ipairs(queued) do fn() end
 	end
 
 	-- Save/load: callbacks are stored; m.save() / m.load() run them against m.saved.

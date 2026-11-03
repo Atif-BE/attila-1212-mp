@@ -42,6 +42,7 @@ function Mechanic_Initializer()
 		Add_War_Weariness_Listeners();
 	else
 		Add_Annex_Vassals_Listeners();
+		Add_Buffer_States_Listeners();
 		Add_Decisions_Listeners();
 		Add_Dynamic_Faction_Names_Listeners();
 		Add_HRE_Listeners();
