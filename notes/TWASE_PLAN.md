@@ -37,3 +37,6 @@ Give campaign scripts what later Total War games call `UITriggerScriptEvent`: a 
 ## Status
 
 - 2026-11-03: plan agreed. Fork created and cloned. TWASE v1.4.0 release installed on both rig instances (`winmm.dll`, `TWASE\TWASE.dll`), not yet started. Next: phase 0 (user), Ghidra for phase 2 (the user's go-ahead asked).
+- 2026-11-03: phase 0 done (the user reports both rig instances start TWASE). Next: phase 1.
+- 2026-11-03: phase 1 build done. xmake v3.1.2 (latest stable, checksum checked) in `C:\Tools\xmake`. In the fork: `xmake f -p windows -a x86 -m release --disable_copy=y -y`, then `xmake -y` (without `-p windows` xmake picks Git's MinGW and builds nothing). Output `build\windows\x86\release\{winmm,TWASE}.dll`, both v1.4.0, built with VS 2026. Release DLLs backed up to `C:\AttilaTest\twase-release-1.4.0\`. Left: put our build on both rig instances (games closed) and check it behaves like the release.
+- 2026-11-03: the user approved Ghidra for phase 2 (run headless, reading `empire.retail.dll` only, no game changes).
