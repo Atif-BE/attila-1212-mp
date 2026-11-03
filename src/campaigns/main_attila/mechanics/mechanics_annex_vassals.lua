@@ -91,6 +91,10 @@ function Add_Annex_Vassals_Listeners()
 			MP_Choice_Register(ANNEX_MP_DILEMMAS[ANNEX_MP_VASSAL_FACTIONS[i]], Annex_Vassal_MP_Choice, true);
 		end
 
+		if MP_Send_Register then
+			MP_Send_Register("annex_vassal", Annex_Vassal_MP_Click);
+		end
+
 		if cm:is_new_game() == false and ANNEX_MP_TIMERS_SET ~= true then
 			Annex_Vassals_MP_Timers_Setup();
 		end
@@ -140,7 +144,7 @@ function FactionTurnStart_Annex_MP(context)
 	local faction_name = context:faction():name();
 	local vassals = FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] or {};
 
-	if context:faction():is_human() == false then
+	if context:faction():is_human() == false or Annex_MP_Click_Path() then
 		return;
 	end
 
@@ -162,6 +166,55 @@ end
 function Annex_Vassal_MP_Choice(faction_name, choice, data)
 	if choice == 0 and data.vassal and Annex_Vassal_MP_Ready(faction_name, data.vassal) then
 		Start_Annexing_Vassal(faction_name, data.vassal);
+	end
+end
+
+function Annex_MP_Click_Path()
+	return MP_Send_Available ~= nil and MP_Send_Available();
+end
+
+function Annex_Vassal_Is_Human(faction_name)
+	local faction = cm:model():world():faction_by_key(faction_name);
+
+	return not faction:is_null_interface() and faction:is_human();
+end
+
+function Annex_Vassal_MP_Click(sender, data)
+	Annex_Vassal_MP_Apply(sender, data.vassal);
+
+	if sender == cm:get_local_faction() then
+		cm:add_time_trigger("annex_diplo_hud_check", 0.1);
+	end
+end
+
+function Annex_Vassal_MP_Apply(sender, vassalized_faction_name)
+	if not vassalized_faction_name or FACTION_TURN ~= sender or not FACTIONS_TO_FACTIONS_VASSALIZED[sender]
+		or not HasValue(FACTIONS_TO_FACTIONS_VASSALIZED[sender], vassalized_faction_name)
+		or not FactionIsAlive(vassalized_faction_name) or Annex_Vassal_Is_Human(vassalized_faction_name) then
+		return;
+	end
+
+	if FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] ~= false then
+		if FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] ~= true or Get_Vassal_Currently_Annexing(sender) == vassalized_faction_name then
+			local faction_string = "factions_screen_name_"..vassalized_faction_name;
+
+			if FACTIONS_DFN_LEVEL[vassalized_faction_name] and FACTIONS_DFN_LEVEL[vassalized_faction_name] > 1 then
+				faction_string = "campaign_localised_strings_string_"..vassalized_faction_name.."_lvl"..tostring(FACTIONS_DFN_LEVEL[vassalized_faction_name]);
+			end
+
+			cm:show_message_event(
+				sender,
+				"message_event_text_text_mk_event_annexation_aborted_title",
+				faction_string,
+				"message_event_text_text_mk_event_annexation_aborted_secondary_manual",
+				true,
+				704
+			);
+
+			Stop_Annexing_Vassal(sender, vassalized_faction_name);
+		end
+	elseif FACTIONS_VASSALIZED_DELAYS[vassalized_faction_name] == 0 then
+		Start_Annexing_Vassal(sender, vassalized_faction_name);
 	end
 end
 
@@ -361,7 +414,7 @@ function FactionVassalized_Annex(context)
 end
 
 function OnComponentMouseOn_Annex_UI(context)
-	if context.string == "button_annex_vassal" and cm:is_multiplayer() == true then
+	if context.string == "button_annex_vassal" and cm:is_multiplayer() == true and (not Annex_MP_Click_Path() or type(DIPLOMACY_SELECTED_FACTION) ~= "string" or Annex_Vassal_Is_Human(DIPLOMACY_SELECTED_FACTION)) then
 		UIComponent(context.component):SetTooltipText(Annex_Vassal_MP_Tooltip(cm:get_local_faction(), DIPLOMACY_SELECTED_FACTION));
 	elseif context.string == "button_annex_vassal" then
 		local faction_name = cm:get_local_faction();
@@ -400,6 +453,10 @@ end
 
 function OnComponentLClickUp_Annex_UI(context)
 	if context.string == "button_annex_vassal" and cm:is_multiplayer() == true then
+		if Annex_MP_Click_Path() and type(DIPLOMACY_SELECTED_FACTION) == "string"
+			and DIPLOMACY_SELECTED_FACTION ~= "" and MP_Send("annex_vassal", {vassal = DIPLOMACY_SELECTED_FACTION}) then
+			UIComponent(context.component):SetState("inactive");
+		end
 	elseif context.string == "button_annex_vassal" then
 		local faction_name = cm:get_local_faction();
 
