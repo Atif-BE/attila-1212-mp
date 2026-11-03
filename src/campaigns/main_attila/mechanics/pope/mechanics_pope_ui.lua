@@ -173,7 +173,7 @@ function OnComponentLClickUp_Pope_UI_MP(context)
 	end
 
 	if context.string == "button_join_crusade" then
-		if UIComponent(context.component):CurrentState() == "active" and LAST_CHARACTER_SELECTED and not LAST_CHARACTER_SELECTED:is_null_interface()
+		if Crusade_Join_MP_Click_Allowed(cm:get_local_faction(), LAST_CHARACTER_SELECTED)
 			and MP_Send("crusade_join", {character = tostring(LAST_CHARACTER_SELECTED:cqi()), crusade = tostring(CURRENT_CRUSADE)}) then
 			UIComponent(context.component):SetState("inactive");
 		end

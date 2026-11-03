@@ -242,10 +242,21 @@ test("PUI-5: a click for a general who has died since is dropped on every machin
 	eq_log(join_log(cm_), join_log(hm))
 end)
 
-test("PUI-5: a click on the inactive button (an army already on crusade) sends nothing", function()
+test("PUI-5: a click sends while the button reports its hover or pressed state (as it does in game when clicked)", function()
+	for _, state in ipairs({ "hover", "down", "selected" }) do
+		local net, hm, henv, hui = session()
+		select_army(hm, henv, 12)
+		hui.current = state
+		hm.fire("ComponentLClickUp", { string = "button_join_crusade", component = "c" })
+		eq(#net.queue, 1, state)
+	end
+end)
+
+test("PUI-5: a click with an army already on crusade sends nothing, whatever the button's state", function()
 	local net, hm, henv, hui = session()
 	select_army(hm, henv, 12)
-	hui.current = "inactive"
+	table.insert(henv.CHARACTERS_ON_CRUSADE, henv.LAST_CHARACTER_SELECTED:cqi())
+	hui.current = "hover"
 	hm.fire("ComponentLClickUp", { string = "button_join_crusade", component = "c" })
 	eq(#net.queue, 0)
 end)
