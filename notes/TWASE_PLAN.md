@@ -65,6 +65,55 @@ Fork branch `script-messages`, commit `c44ea8d`:
 - Tests: `tests/script_message_format.cpp`, an `xmake` target `tests` that isn't in the default build (`xmake build tests; xmake run tests`). They cover the exact bytes, round trips (at an offset, all bytes 1-255), the 255 limit, refusals, and that nothing of the engine's (a real unit, another tag, no marker, wide units, truncated or malformed commands) decodes. All pass.
 - Review (separate agent): no bugs. Fixed from it: the 0x400 headroom (the engine's begin writer has no bounds check, so a nearly full queue could break the player's next command), more edge tests, `TWASE_THISCALL`. Still noted: the sender is self-reported (fine for co-op), and the existing `Hook::Detach` sets its flag the wrong way round (upstream code, not ours, harmless here).
 
+## Phase 4: deliver to Lua (code done 2026-11-03; rig test pending)
+
+Fork commit `55101f7` (branch `script-messages`):
+
+- `twase.set_message_handler(fn | nil)` stores `fn` in the registry field `twase_message_handler` of the state it's called in.
+- When a message runs, `Deliver` finds the campaign scripts' state by its `decoda_name` (`EpisodicScriptingEnv`, new `LuaGameEnvironment::FindState`). It looks the state up on every message, because battles and loads replace states. It then calls `fn(sender_key, text)` under `pcall`. Errors are logged (`[ScriptMessages] the message handler failed: ...`). A PC with no handler logs "no message handler set". The message is also logged as before.
+- Docs: the fork's `docs/modding/lua-api.md`, "Synced script messages".
+- Test mod `tests/rig/twase_msgtest/scripting.lua` (a loose TWASE script mod):
+  - It sets the handler on every PC.
+  - `msgtest(text)` sends a message.
+  - `msgtest_gold(n)` sends one that gives the sender `n` gold through `cm:treasury_mod` on every PC. That's a state change, so a PC that missed it would desync.
+  - Each PC logs `[msgtest] ran: turn <t>, from <key> (treasury <n>): <text>`.
+- Review (separate agent): the C++ is sound (stack balance, no `longjmp` across C++ objects, no metamethods on the registry, NUL-free strings). It fixed three doc errors itself:
+  - the example's pattern: `%w` doesn't match `_`
+  - the framing size: 8 bytes, the key not included
+  - a warning never to call `twase.send` in the handler: every PC would send its own copy
+
+  I added a line that every PC needs the same mods and `auto_load_mods`, and a null-faction guard in the test mod.
+- Open points (none blocks the rig test):
+  - one handler per campaign, so a second mod's call replaces the first (a dispatcher by prefix belongs in our pack, phase 5)
+  - re-entrancy if a script function ever ran a model tick synchronously (unverified, low)
+  - `FindState` takes the first `EpisodicScriptingEnv` if two ever exist at once
+  - script commands such as `create_force` called inside the handler are untested
+- **Deployed to the rig (2026-11-03):** our build's `winmm.dll` and `TWASE\TWASE.dll` in `C:\AttilaTest\Host` and `C:\AttilaTest\Player2` (hashes checked), and the test mod in `data\campaigns\main_attila\mods\twase_msgtest\` of both. Both have `auto_load_mods = true`. To go back to the v1.4.0 release: `C:\AttilaTest\twase-release-1.4.0\`.
+
+### Rig test (phases 1, 3 and 4 together)
+
+Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Attila2\drive\C\AttilaTest\Player2\TWASE\logs\` (the newest `twase-*.log`).
+
+1. **Phase 1:**
+   - Start both instances. In each, the console (key below Esc) opens, and `print(twase.version)` gives `1.4.0`.
+   - The log has `The script messages hook was attached`.
+   - Load a campaign. The log has `[msgtest] handler set`.
+2. **SP, one instance:**
+   - In the campaign console, `msgtest("hello")`.
+   - The log should show `[ScriptMessages] sent: ...`, then a moment later `[ScriptMessages] ran: from <your faction>, 5 bytes: hello` and `[msgtest] ran: ...`.
+   - Then `msgtest_gold(10)`: the treasury goes up by 10. No unit gets renamed.
+3. **MP co-op (host from Host, join from Player2):**
+   - a. Host, at its own turn: `msgtest("h1")`.
+   - b. Client, at its own turn: `msgtest("c1")`.
+   - c. Client, during the host's turn: `msgtest("c2")`.
+   - d. Host, during the client's turn: `msgtest("h2")`.
+   - e. Both: `msgtest_gold(10)` once each.
+   - **Pass:**
+     - Both logs show every `[msgtest] ran` line, in the same order, with the same turn and treasury.
+     - The treasuries match on both PCs.
+     - There's no desync up to two turns later.
+   - Note which sends never ran, or ran late (c and d test whether the engine sends a command outside the sender's turn).
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
@@ -84,5 +133,6 @@ Fork branch `script-messages`, commit `c44ea8d`:
 
 - 2026-11-03: plan agreed. Fork created and cloned. TWASE v1.4.0 release installed on both rig instances (`winmm.dll`, `TWASE\TWASE.dll`), not yet started. Next: phase 0 (user), Ghidra for phase 2 (the user's go-ahead asked).
 - 2026-11-03: phase 0 done (the user reports both rig instances start TWASE). Next: phase 1.
+- 2026-11-03: phases 2-4 done in code and reviewed (sections above), our build and the test mod deployed to the rig. Next: the user's rig test (above), then phase 5.
 - 2026-11-03: phase 1 build done. xmake v3.1.2 (latest stable, checksum checked) in `C:\Tools\xmake`. In the fork: `xmake f -p windows -a x86 -m release --disable_copy=y -y`, then `xmake -y` (without `-p windows` xmake picks Git's MinGW and builds nothing). Output `build\windows\x86\release\{winmm,TWASE}.dll`, both v1.4.0, built with VS 2026. Release DLLs backed up to `C:\AttilaTest\twase-release-1.4.0\`. Left: put our build on both rig instances (games closed) and check it behaves like the release.
 - 2026-11-03: the user approved Ghidra for phase 2 (run headless, reading `empire.retail.dll` only, no game changes).
