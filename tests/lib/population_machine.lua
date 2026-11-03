@@ -17,7 +17,7 @@ P.HOST_GENERAL, P.CLIENT_GENERAL = 11, 21
 -- host_units / client_units ({ { key, strength } }, the general first), sieges, techs, scripts (extra).
 function P.machine(opts)
 	opts = opts or {}
-	local general = { key = "mk_general", strength = 100 }
+	local general = { key = "mk_general", strength = 100, commander = true }
 	local host_units = opts.host_units or { general, { key = P.UNIT, strength = 50 }, { key = P.UNIT, strength = 100 } }
 	local client_units = opts.client_units or { general, { key = P.UNIT, strength = 100 } }
 	local factions = {
@@ -31,6 +31,7 @@ function P.machine(opts)
 	}
 	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction or P.HOST,
 		new_game = opts.new_game ~= false, turn = opts.turn or 2, seed = 3, factions = factions })
+	m.factions = factions
 	local scripts = { "common/mk1212_common.lua" }
 	for _, s in ipairs(opts.scripts or {}) do table.insert(scripts, s) end
 	table.insert(scripts, "mechanics/population/mechanics_population.lua")

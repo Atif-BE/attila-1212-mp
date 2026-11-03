@@ -144,3 +144,21 @@ test("MP: a stretch of turns with growth, raiding, a siege, research, a resettle
 	ok(henv.POPULATION_REGIONS_POPULATIONS[P.REGIONS[1]][3] ~= start[P.REGIONS[1]][3], "population grew")
 	ok(henv.POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(P.HOST_GENERAL)] ~= nil, "the raid was recorded")
 end)
+
+test("SP: a disband that removes a unit refunds exactly as in 1212", function()
+	local function run(original)
+		local m, env, tip = setup({ multiplayer = false, original = original })
+		click(m, "button_disband")
+		tip.text = "Accept"
+		click(m, "button_tick")
+		tip.text = ""
+		table.remove(m.factions[1].forces[1].unit_details, 3)
+		m.run_timers()
+		return m, env
+	end
+	local om, oenv = run(true)
+	local m, env = run(false)
+	eq_log(m.log, om.log)
+	eq(P.state(env), P.state(oenv))
+	ok(env.POPULATION_REGIONS_MANPOWER[P.REGIONS[1]][3] > 3375, "SP refunded")
+end)

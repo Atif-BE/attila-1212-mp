@@ -11,6 +11,7 @@ require("mechanics/population/mechanics_population_economy");
 require("mechanics/population/mechanics_population_lists");
 require("mechanics/population/mechanics_population_ui");
 require("mechanics/population/mechanics_population_unit_lists");
+require("mechanics/population/mechanics_population_mp");
 
 -- Map your class indexes (1..5) to the population keys used elsewhere in the mod.
 -- Adjust names to exactly match your project’s class keys.
@@ -192,6 +193,10 @@ function Add_Population_Listeners()
 		function(context) UnitTrained_Population(context) end,
 		true
 	);
+
+	if cm:is_multiplayer() and MP_Send_Register then
+		Population_MP_Register();
+	end
 
 	local faction_list = cm:model():world():faction_list();
 	local setup = cm:is_new_game() or (cm:is_multiplayer() and next(POPULATION_REGIONS_POPULATIONS) == nil);

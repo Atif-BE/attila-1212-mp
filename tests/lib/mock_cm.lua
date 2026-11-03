@@ -24,7 +24,9 @@
 --
 -- Population: factions[i].sieges = { region_key = true } (garrison under siege), food_shortage = true, techs = { keys }.
 -- A force's region = key puts its general in that region (has_region, region()); type = "colonel" etc. for character_type;
--- navy = true for is_navy.
+-- navy = true for is_navy. A force's force_cqi (default: its general's cqi) is the force's own cqi, so changing
+-- forces[i].cqi replaces its general; model:military_force_for_command_queue_index finds it. A unit's commander = true
+-- marks the general's own unit (has_unit_commander).
 --
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors and force generals (by forces[i].cqi; null interface
@@ -127,7 +129,7 @@ function Mock.new(opts)
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
 	local faction_by_cqi = {}
 	local characters_by_cqi = {}
-	local force_general_finders, removed_characters = {}, {}
+	local force_general_finders, force_finders, removed_characters = {}, {}, {}
 	-- relations[kind][a .. "|" .. b] = true, stored both ways.
 	local relations = { allied = {}, war = {} }
 	local function set_relation(kind, a, b, on)
@@ -184,24 +186,30 @@ function Mock.new(opts)
 				end,
 				character_type = function(_, t) return (fc.type or "general") == t end,
 			})
-			local units = {}
-			for _ = 1, (fc.units or 0) do
-				table.insert(units, strict("unit", { percentage_proportion_of_full_strength = function() return 100 end }))
-			end
-			for _, u in ipairs(fc.unit_details or {}) do
-				table.insert(units, strict("unit", {
-					unit_key = function() return u.key end,
-					percentage_proportion_of_full_strength = function() return u.strength end,
-				}))
+			-- Live, as the engine's interfaces are: a unit added to or removed from fc shows on objects made earlier.
+			local function current_units()
+				local units = {}
+				for _ = 1, (fc.units or 0) do
+					table.insert(units, strict("unit", { percentage_proportion_of_full_strength = function() return 100 end }))
+				end
+				for _, u in ipairs(fc.unit_details or {}) do
+					table.insert(units, strict("unit", {
+						has_unit_commander = function() return u.commander == true end,
+						unit_key = function() return u.key end,
+						percentage_proportion_of_full_strength = function() return u.strength end,
+					}))
+				end
+				return units
 			end
 			force = strict("military_force", {
-				command_queue_index = function() return fc.cqi end,
+				is_null_interface = function() return false end,
+				command_queue_index = function() return fc.force_cqi or fc.cqi end,
 				upkeep = function() return fc.upkeep or 100 end, -- 0 for a garrison, as in 1212's own checks
 				has_general = function() return true end,
 				general_character = function() return general end,
 				is_army = function() return fc.navy ~= true end,
 				is_navy = function() return fc.navy == true end,
-				unit_list = function() return list_of(units, "unit_list") end,
+				unit_list = function() return list_of(current_units(), "unit_list") end,
 			})
 			return force
 		end
@@ -214,6 +222,11 @@ function Mock.new(opts)
 		table.insert(force_general_finders, function(cqi)
 			for _, fc in ipairs(f.forces or {}) do
 				if fc.cqi == cqi then return build_force(fc):general_character() end
+			end
+		end)
+		table.insert(force_finders, function(cqi)
+			for _, fc in ipairs(f.forces or {}) do
+				if (fc.force_cqi or fc.cqi) == cqi then return build_force(fc) end
 			end
 		end)
 		faction = strict("faction", {
@@ -356,6 +369,13 @@ function Mock.new(opts)
 		for _, find in ipairs(force_general_finders) do
 			local general = find(cqi)
 			if general then return general end
+		end
+		return null_interface
+	end
+	function model:military_force_for_command_queue_index(cqi)
+		for _, find in ipairs(force_finders) do
+			local force = find(cqi)
+			if force then return force end
 		end
 		return null_interface
 	end
@@ -508,9 +528,12 @@ function Mock.new(opts)
 		for _, fn in ipairs(m.loading) do fn({}) end
 	end
 
-	-- Fires every queued time trigger, oldest first, as this machine's clock would.
-	function m.run_timers()
-		while #m.timers > 0 do
+	-- Fires every queued time trigger, oldest first, as this machine's clock would. limit: fire only that many
+	-- (m.run_timers_once fires those already queued, not the ones they add: one tick of a retry loop).
+	function m.run_timers(limit)
+		local fired = 0
+		while #m.timers > 0 and (limit == nil or fired < limit) do
+			fired = fired + 1
 			local name = table.remove(m.timers, 1)
 			local ok
 			if type(name) == "function" then
@@ -522,6 +545,8 @@ function Mock.new(opts)
 			if not ok then table.insert(m.log, { "timer_error", name }) end
 		end
 	end
+
+	function m.run_timers_once() m.run_timers(#m.timers) end
 
 	-- Fires an event to the listeners registered before dispatch, in registration order.
 	-- Non-persistent listeners are removed after they run once (as in vanilla).

@@ -245,7 +245,9 @@ function OnComponentLClickUp_Population_UI(context)
 		local unit_population_table = POPULATION_UNITS_TO_POPULATION[unit_name];
 		
 		if unit_population_table then
-			if UIComponent(context.component):CurrentState() == "active" and not cm:is_multiplayer() then
+			if UIComponent(context.component):CurrentState() == "active" and cm:is_multiplayer() then
+				Population_MP_Recruit_Click(unit_name);
+			elseif UIComponent(context.component):CurrentState() == "active" then
 				local unit_class = unit_population_table[2];
 
 				if not LAST_CHARACTER_SELECTED:faction():is_horde() then
@@ -266,13 +268,14 @@ function OnComponentLClickUp_Population_UI(context)
 			cm:add_time_trigger("Unit_Cards", 0.0);
 		end
 	elseif string.find(context.string, "QueuedLandUnit") then
-		if cm:is_multiplayer() then
-			return;
-		end
-
 		local queue_number = string.gsub(context.string, "QueuedLandUnit ", "");
 
 		queue_number = tonumber(queue_number) + 1;
+
+		if cm:is_multiplayer() then
+			Population_MP_Dequeue_Click(queue_number);
+			return;
+		end
 
 		local unit_name = POPULATION_UNITS_IN_RECRUITMENT[tostring(LAST_CHARACTER_SELECTED:cqi())][queue_number];
 		local unit_population_table = POPULATION_UNITS_TO_POPULATION[unit_name];
@@ -306,7 +309,11 @@ function OnComponentLClickUp_Population_UI(context)
 		end
 	elseif context.string == "button_tick" then
 		if UIComponent(context.component):GetTooltipText() == "Accept" and button_disband_pressed == true then
-			cm:add_time_trigger("Check_Disbanded_Units", 0.1);
+			if cm:is_multiplayer() then
+				Population_MP_Disband_Accepted();
+			else
+				cm:add_time_trigger("Check_Disbanded_Units", 0.1);
+			end
 			cm:trigger_event("UnitDisbanded"); -- I should probably put this in mk1212_common or something but I'm lazy.
 			button_disband_pressed = false;
 		elseif UIComponent(context.component):GetTooltipText() == "Cancel" and button_disband_pressed == true then
@@ -314,6 +321,10 @@ function OnComponentLClickUp_Population_UI(context)
 		end
 	elseif context.string == "button_replace_general" then
 		POPULATION_COMMANDER_TO_REPLACE_CQI = LAST_CHARACTER_SELECTED:cqi();
+
+		if cm:is_multiplayer() then
+			Population_MP_Replace_Clicked();
+		end
 	elseif context.string == "button_accept_general" then
 		cm:add_time_trigger("Update_Force_CQI", 0.5);
 	elseif context.string == "Summary" or context.string == "Records" then
@@ -322,6 +333,10 @@ function OnComponentLClickUp_Population_UI(context)
 
 	if context.string == "button_disband" then
 		button_disband_pressed = true;
+
+		if cm:is_multiplayer() then
+			Population_MP_Disband_Pressed();
+		end
 	end
 end
 
@@ -338,6 +353,10 @@ function ShortcutTriggered_Population_UI(context)
 		Check_Last_Character_Force();
 	elseif context.string == "current_selection_disband" then
 		button_disband_pressed = true;
+
+		if cm:is_multiplayer() then
+			Population_MP_Disband_Pressed();
+		end
 	end
 end
 
@@ -369,6 +388,7 @@ function TimeTrigger_Population_UI(context)
 		end
 	elseif context.string == "Check_Disbanded_Units" then
 		if cm:is_multiplayer() then
+			Population_MP_Check_Disbanded_Units();
 			return;
 		end
 
@@ -448,6 +468,7 @@ function TimeTrigger_Population_UI(context)
 		end
 	elseif context.string == "Update_Force_CQI" then
 		if cm:is_multiplayer() then
+			Population_MP_Update_Force_CQI();
 			return;
 		end
 
