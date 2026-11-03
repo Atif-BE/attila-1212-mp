@@ -27,9 +27,42 @@ Give campaign scripts what later Total War games call `UITriggerScriptEvent`: a 
 | 6. Use it | Decisions Accept first, then Annex, HRE, ... | Each through the usual workflow |
 | 7. Release | Two-PC Steam test, a release of our fork, install docs for players | Confirmed off the rig |
 
+## Phase 2 result: the carrier (2026-11-03)
+
+**`CCQ_SET_UNIT_CUSTOM_NAME` for unit id 0, with the message as its text.** Full engine notes: the fork's `docs/engine/commands.md`. RVAs are for the Steam build.
+
+What the code shows:
+
+- **One queue for player commands.** The UI writes every player command (recruitment `0x1522B60`, settlement rename `0x14528A0`, diplomacy) into `*(*(*g_Campaign + 0xA54) + 0x2C) + 4`, a 0x5000-byte buffer with its cursor after it. Recruitment through it is proven from a client (2026-10-31), so a command written there by a client reaches every PC. A script command (`create_force`, `0x742A80`) goes into the script interface's own queue, which fits Q14 (a client's queued script commands ran nowhere).
+- **The format is plain bytes:** `u16` length (LE), `u32` command hash (BE), a flag byte (0), then the arguments as tag + data. A unit is tag `0x88` + a 4-byte id; text is tag `0x0D` + a length byte + UTF-16LE, **at most 255 code units**. The engine's writers are byte copies with a bounds check, so TWASE writes the same bytes itself, without calling them.
+- **The handler runs on every PC in queue order**, from the tick's executor `0xB0B6A0`: `__cdecl void handler(READER*, MODEL*)`. The rename's handler (`0xAE55C0`) reads the unit and the text and renames only if the read worked and **the unit exists**. Id 0 reads as "no unit" without an error.
+- **No checks on the sender.** The handlers don't check ownership (the UI does before issuing) and a batch carries no sender, so the sender goes into the text.
+
+Why this carrier, over the four rename commands:
+
+| | Unit (chosen) | Settlement / region | Army legacy name |
+|---|---|---|---|
+| Needs an object the sender owns | no (id 0) | the UI's path needs one; a horde may own none | an army |
+| Effect without TWASE | **none on any PC** (no unit 0) | a real rename on that PC unless id 0 | same |
+| Real traffic of the same type | **none**: no UI in Attila issues it (its hash is read only by its registration) | players rename settlements | players rename armies |
+
+With id 0, a PC without TWASE does nothing at all: no rename, no change to the model. What it misses is our Lua handler, so a handler that changes state still needs every PC to run TWASE (phase 5's check). That closes the old "a marked command is a real rename" risk.
+
+**Review (2026-11-03, a separate agent on the disassembly):** the byte layout, the executor and its call (`cdecl (READER*, MODEL*)`), the id-0 read without error and the hash are all confirmed. No filter was found anywhere (the MP layer passes the bytes on unread, the executor checks only length ≥ 7 and the hash). The code that hands the UI queue to the network was not found, so the recruitment probe is still the evidence that a client's commands travel. New points, all handled or noted in the fork's `docs/engine/commands.md`: the header's flag byte is the command's version (0, unchecked); the begin writer has no bounds check, so TWASE checks `cursor + size ≤ 0x5000` itself; a malformed command drops the rest of its tick's batch on every PC, so the writer must be exact (unit tests); the queue is re-resolved on every send and written only from the game thread (Lua); a pending submission makes the session refuse a new one, so when a command leaves depends on timing.
+
+Limits: 255 UTF-16 code units per message, the marker and the sender included. Text is sent one byte per code unit (bytes 1-255 as is), so Lua gets back exactly the bytes it sent; NUL isn't allowed. Longer data would need several messages (phase 5, if needed). Untested so far: whether the engine sends a client's command at any moment, e.g. during another player's turn (phase 3 tests it).
+
+## Tooling (how to repeat it)
+
+- **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
+- **Ghidra** 12.2 (`ghidra_12.2_PUBLIC_20261016.zip`, SHA-256 from the release notes checked) in `C:\Tools\ghidra_12.2_PUBLIC`, with **Temurin JDK 25.0.5+8** (checksum checked) in `C:\Tools\jdk-25.0.5+8`; Ghidra 12 refuses JDK 21. Nothing installed system-wide.
+- **Project** `C:\Tools\ghidra_projects\attila`, made from a copy of the Host's `empire.retail.dll` (Steam build, SHA-256 `8A40CBCF...353D`, the one TWASE supports) in `C:\Tools\ghidra_projects\input\`. `C:\Tools\ghidra_projects\headless.ps1` runs `analyzeHeadless` with the JDK and an 8 GB heap. Import and analysis: `headless.ps1 C:\Tools\ghidra_projects attila -import <dll> -overwrite`.
+- **Scripts** in `C:\Tools\ghidra_projects\scripts\` (Java, compiled by Ghidra): `StringXrefs.java <out> <string>...` (references to a string, and the vtables of small getter functions), `XrefsTo.java <out> <rva>...` (references to an address), `Decompile.java <out> <rva>...` (C of functions, with their references), `Disasm.java <out> <rva>[:<count>]...` (instructions), `DumpPtrs.java <out> <rva>:<count>...` (pointer tables). `C:\Tools\ghidra_projects\run.ps1 <Script.java> <args>` runs one on the analysed program (`-process empire.retail.dll -noanalysis`), about 12 s each; outputs in `C:\Tools\ghidra_projects\out\`.
+- **The trail of phase 2**, to check it: `StringXrefs` on `CCQ_SET_UNIT_CUSTOM_NAME` → its registration `0x761D0` (hash global `0x24694A8`, handler `0xAE55C0`); `XrefsTo 703A50` (the command table) → the executor `0xB0B6A0` and a debug dump `0xB1CDB0`; `XrefsTo 24694AC` (settlement rename hash) → its UI issuer `0x14528A0`; `Decompile` on the writers `0x14324C0`, `0x325860`, `0xD464A0`, `0x1BB580` and readers `0xAB1CF0`, `0xD45A90`; `Disasm AE55C0` and `Disasm B0B7D4:12` for the calling convention.
+
 ## Risks
 
-- Every MP player must run the same TWASE build. On a PC without it a marked command is a real rename, which may desync: phase 5 needs a check, and the tracer header should log TWASE's version.
+- Every MP player must run the same TWASE build. With the phase 2 carrier a PC without it changes nothing, but it misses the Lua handler, so a handler that changes state desyncs there: phase 5 needs a check, and the tracer header should log TWASE's version.
 - Text length or encoding limits may be tight (phase 2; long messages could be split).
 - The engine's checks on a rename may reject a client's command in some cases (phase 3).
 - Addresses are per game build (Steam, GOG). Mac and Epic are out unless worked on separately.
