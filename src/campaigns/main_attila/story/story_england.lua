@@ -160,8 +160,6 @@ function FactionTurnStart_England(context)
 			end
 		end
 	elseif france:is_human() == true and context:faction():name() == FRANCE_KEY then
-		-- ENG-1/FRA-2: France's own story script decides its "survive the invasion" mission on this
-		-- turn (by who holds Rouen); England's script no longer forces it to succeed first.
 	elseif context:faction():name() == ENGLAND_REBEL_KEY then
 		if england:at_war_with(pretenders) == false and pretenders:is_null_interface() == false then
 			cm:force_declare_war(ENGLAND_KEY, ENGLAND_REBEL_KEY);
@@ -309,7 +307,7 @@ end
 
 function MissionSucceeded_England(context)
 	if context:faction():name() == ENGLAND_KEY then
-		local mission_name = context:mission():mission_record_key(); -- ENG-3: was an undefined global
+		local mission_name = context:mission():mission_record_key();
 
 		if mission_name == "mk_mission_story_england_take_normandy" then
 			SetFactionsNeutral(ENGLAND_KEY, FRANCE_KEY);

@@ -34,19 +34,17 @@ MISSION_TAKE_JERUSALEM_ACTIVE = false;
 NEXT_CRUSADE_MESSAGE_TURN = -1;
 NEXT_CRUSADE_START_TURN = -1;
 
--- MP fixes submod (CRUS-1..11): crusades run in MP, identically on every PC. notes/mechanics/pope/mechanics_pope_crusades.md
-CURRENT_CRUSADE_DEFENSE_MISSION_KEY = "nil"; -- MP: the human target owner's mission; CURRENT_CRUSADE_MISSION_KEY is always the attack one (saved)
-MISSION_TAKE_JERUSALEM_FACTION = "nil"; -- who took the "push on to Jerusalem" mission (saved)
-CRUSADE_JERUSALEM_TRANSFER_PENDING = false; -- MP: Jerusalem goes to its kingdom at the next turn start, not on a real-time timer (saved)
-CRUSADE_DEFENSIVE_PURGE_PENDING = false; -- MP: the defence armies are killed at the next human turn start (saved)
-CRUSADE_OWNED_TARGET_DILEMMA_FACTION = "nil"; -- MP: this faction gets mk_dilemma_crusades_owned_target at its own turn start (saved)
+CURRENT_CRUSADE_DEFENSE_MISSION_KEY = "nil";
+MISSION_TAKE_JERUSALEM_FACTION = "nil";
+CRUSADE_JERUSALEM_TRANSFER_PENDING = false;
+CRUSADE_DEFENSIVE_PURGE_PENDING = false;
+CRUSADE_OWNED_TARGET_DILEMMA_FACTION = "nil";
 
-CURRENT_CRUSADE_FIRST_MP = 5; -- the first crusade of a campaign: one mpfix_crusade_join_<n> dilemma each, up to MAX_NUM_OF_CRUSADES
-CRUSADE_JOIN_MP_SNOOZES = {[1] = 1, [2] = 5, [3] = MP_CHOICE_NEVER}; -- a crusade lasts 20 turns; "never" is per crusade (per dilemma)
+CURRENT_CRUSADE_FIRST_MP = 5;
+CRUSADE_JOIN_MP_SNOOZES = {[1] = 1, [2] = 5, [3] = MP_CHOICE_NEVER};
 
-local crusade_end_event_open_mp = false; -- UI only, on the PC whose player is answering: never saved or read by game logic
+local crusade_end_event_open_mp = false;
 
--- SP: the player. MP: every human, in faction-list order, so every PC makes the same calls.
 function Crusade_Human_Factions()
 	if cm:is_multiplayer() == false then
 		return {cm:get_local_faction()};
@@ -72,8 +70,6 @@ function Crusade_Show_Message(title, primary, secondary, image)
 	end
 end
 
--- SP: the mission of the faction named (the player, or an AI, where it does nothing). MP: every human who joined,
--- except the one named in except_faction.
 function Crusade_Set_Mission_Status(faction_name, succeeded, except_faction)
 	if cm:is_multiplayer() == false then
 		cm:override_mission_succeeded_status(faction_name, CURRENT_CRUSADE_MISSION_KEY, succeeded);
@@ -89,7 +85,6 @@ function Crusade_Set_Mission_Status(faction_name, succeeded, except_faction)
 	end
 end
 
--- SP saves from before this submod have no name saved: there, the player is the only one who can hold the mission.
 function Crusade_Jerusalem_Mission_Faction()
 	if MISSION_TAKE_JERUSALEM_FACTION ~= "nil" then
 		return MISSION_TAKE_JERUSALEM_FACTION;
@@ -106,7 +101,6 @@ function Crusade_Transfer_Jerusalem()
 	end
 end
 
--- MP: a dilemma issued outside its faction's turn could reach that player outside their own turn.
 function Crusade_Issue_Owned_Target_Dilemma(faction_name)
 	if cm:is_multiplayer() == false or FACTION_TURN == faction_name then
 		cm:trigger_dilemma(faction_name, "mk_dilemma_crusades_owned_target");
@@ -115,7 +109,6 @@ function Crusade_Issue_Owned_Target_Dilemma(faction_name)
 	end
 end
 
--- MP (CRUS-5, 9, 11): what the crusade put off to a turn start.
 function Crusade_MP_Pending_Turn_Start(context)
 	local faction_name = context:faction():name();
 
@@ -135,9 +128,6 @@ function Crusade_MP_Pending_Turn_Start(context)
 	end
 end
 
--- MP (PUI-1): what the SP button requires, from model state only, plus: a human target owner's co-op ally stays out.
--- As in SP, an excommunication does not stop a faction from joining (joining lifts it). Checked when offering and
--- again when the answer arrives.
 function Crusade_Join_MP_Eligible(faction_name)
 	if CRUSADE_ACTIVE ~= true or faction_name == CURRENT_CRUSADE_TARGET_OWNER or HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, faction_name) then
 		return false;
@@ -155,7 +145,7 @@ function Crusade_Join_MP_Eligible(faction_name)
 	for i = 0, force_list:num_items() - 1 do
 		local force = force_list:item_at(i);
 
-		if force:upkeep() > 0 and force:unit_list():num_items() > 1 then -- A garrison has no upkeep, and is no army.
+		if force:upkeep() > 0 and force:unit_list():num_items() > 1 then
 			return true;
 		end
 	end
@@ -171,15 +161,12 @@ function FactionTurnStart_Crusade_Join_MP(context)
 	end
 end
 
--- The answer arrives on every PC (DilemmaChoiceMadeEvent). 0 = join; the other choices are MP_Choice's snoozes.
 function Crusade_Join_MP_Choice(faction_name, choice, data)
 	if choice == 0 and data.crusade == tostring(CURRENT_CRUSADE) and Crusade_Join_MP_Eligible(faction_name) then
 		Crusade_Join_MP(faction_name);
 	end
 end
 
--- What the army button does in SP (OnComponentLClickUp_Pope_UI). The dilemma cannot pick an army, so the crusade's
--- bundle goes to the army the faction leader leads, if any (the user's decision, 2026-10-30).
 function Crusade_Join_MP(faction_name)
 	local faction = cm:model():world():faction_by_key(faction_name);
 	local leader = faction:faction_leader();
@@ -279,7 +266,6 @@ function Add_Crusade_Event_Listeners()
 			MP_Choice_Register("mpfix_crusade_join_"..tostring(i), Crusade_Join_MP_Choice, CRUSADE_JOIN_MP_SNOOZES);
 		end
 
-		-- Crusades never ran in an MP save from before this submod: it has no schedule, and -1 would start one at once.
 		if cm:is_new_game() == false and CRUSADE_ACTIVE ~= true and CURRENT_CRUSADE == 4 and NEXT_CRUSADE_START_TURN == -1 and SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE + 1)] then
 			NEXT_CRUSADE_MESSAGE_TURN = SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE + 1)][2];
 			NEXT_CRUSADE_START_TURN = math.max(SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE + 1)][3], cm:model():turn_number());
@@ -428,7 +414,7 @@ function FactionTurnStart_Pope_Crusades(context)
 			
 						End_Crusade("lost");
 			
-						if target_faction:is_human() == false or cm:is_multiplayer() == true then -- MP: a human can join against another human
+						if target_faction:is_human() == false or cm:is_multiplayer() == true then
 							Crusade_Set_Mission_Status(faction_name, false);
 						end
 					end
@@ -490,15 +476,13 @@ end
 function DillemaOrIncidentStarted_Crusades(context)
 	if context.string == "mk_dilemma_crusades_owned_target" then
 		if cm:is_multiplayer() == true then
-			crusade_end_event_open_mp = true; -- DillemaOrIncidentStarted fires on one PC only, so no saved state here
+			crusade_end_event_open_mp = true; -- DillemaOrIncidentStarted fires on one PC only
 		else
 			CRUSADE_END_EVENT_OPEN = true;
 		end
 	end
 end
 
--- MP (CRUS-8): UI only, on the answering player's PC. What the SP panel code greys out (mechanics_pope_ui.lua), which
--- does not run in MP.
 function PanelOpenedCampaign_Crusades_MP(context)
 	if context.string == "events" and crusade_end_event_open_mp == true then
 		local num_owned_regions = 0;
@@ -506,7 +490,7 @@ function PanelOpenedCampaign_Crusades_MP(context)
 		local option3_button = find_uicomponent_by_table(root, {"panel_manager", "events", "event_dilemma", "dilemma3_window", "dilemma3_template", "choice_button"});
 		local option4_button = find_uicomponent_by_table(root, {"panel_manager", "events", "event_dilemma", "dilemma4_window", "dilemma4_template", "choice_button"});
 
-		option4_button:SetState("inactive"); -- Default to inactive in case the player owns only the crusade target.
+		option4_button:SetState("inactive");
 
 		if cm:model():world():region_manager():region_by_key(JERUSALEM_REGION_KEY):owning_faction():state_religion() == "att_rel_chr_catholic" or HasValue(CURRENT_CRUSADE_TARGET_OWNED_REGIONS, JERUSALEM_REGION_KEY) ~= true then
 			option3_button:SetState("inactive");
@@ -777,8 +761,6 @@ function MissionFailed_Crusades(context)
 	if mission_name == CURRENT_CRUSADE_MISSION_KEY and CRUSADE_ACTIVE == true then
 		End_Crusade("lost");
 
-		-- MP (CRUS-7): missions run from when each human joined. The earliest one failing ends the crusade for all of them.
-		-- After End_Crusade, so these failures cannot run this listener with the crusade still active.
 		if cm:is_multiplayer() == true then
 			Crusade_Set_Mission_Status(faction_name, false, faction_name);
 		end
@@ -840,7 +822,7 @@ function Begin_Crusade(target, owner)
 	end
 
 	if cm:is_multiplayer() == false then
-		PopulateCrusaderRecruitmentPanel(); -- The Pope UI does not run in MP (crusader recruitment stays SP-only, PUI-2).
+		PopulateCrusaderRecruitmentPanel();
 	end
 
 	cm:apply_effect_bundle("mk_bundle_crusade_target", CURRENT_CRUSADE_TARGET_OWNER, 0);
@@ -930,7 +912,6 @@ function Begin_Crusade(target, owner)
 	end
 
 	if cm:is_multiplayer() == true then
-		-- CRUS-1: the same keys on every PC: the attack one for those who join, the defence one for a human target owner.
 		if SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE)]  then
 			CURRENT_CRUSADE_MISSION_KEY = SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE)][4];
 
@@ -1011,7 +992,7 @@ function End_Crusade(reason)
 
 	if cm:model():world():faction_by_key(CURRENT_CRUSADE_TARGET_OWNER):is_human() == false then
 		if cm:is_multiplayer() == true then
-			CRUSADE_DEFENSIVE_PURGE_PENDING = true; -- CRUS-9: a queued kill is only proven at a human's turn start (Q11)
+			CRUSADE_DEFENSIVE_PURGE_PENDING = true;
 		else
 			Purge_Crusade_Defensive_Armies();
 		end
@@ -1125,7 +1106,6 @@ function Remove_Crusade_Effects()
 	end
 end
 
--- CRUS-4: the keys in the order the target is picked in. SP: pairs(), as 1212. MP: sorted, so every PC walks the same order.
 local function Crusade_Target_Keys(valid_targets)
 	local keys = {};
 
@@ -1276,7 +1256,6 @@ function Crusade_Defense_Force(cqi)
 	local difficulty = cm:model():difficulty_level();
 	local xp_lvl = 1;
 
-	-- MP (CRUS-10, as WW-1): each PC reports its own player's difficulty, so MP always uses Normal.
 	if cm:is_multiplayer() then
 		difficulty = 0;
 	end
@@ -1299,7 +1278,7 @@ function Purge_Crusade_Defensive_Armies()
 	for i = 1, #CRUSADE_DEFENSIVE_FORCES do
 		if CRUSADE_DEFENSIVE_FORCES[i]  then
 			cm:set_character_immortality("character_cqi:"..CRUSADE_DEFENSIVE_FORCES[i], false);
-			cm:kill_character("character_cqi:"..CRUSADE_DEFENSIVE_FORCES[i], true, cm:is_multiplayer()); -- CRUS-9: queued in MP (PLAYBOOK K1)
+			cm:kill_character("character_cqi:"..CRUSADE_DEFENSIVE_FORCES[i], true, cm:is_multiplayer()); -- queued in MP
 			CRUSADE_DEFENSIVE_FORCES[i] = nil;
 		end
 	end

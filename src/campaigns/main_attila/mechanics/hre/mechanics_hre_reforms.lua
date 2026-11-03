@@ -92,7 +92,7 @@ function FactionTurnStart_HRE_Reforms(context)
 					mkHRE:Pass_Reform(mkHRE.current_reform + 1);
 				end
 			end
-		elseif MP_Once_Per_Round("hre_reform_votes") then -- MP fixes submod (HRER-3).
+		elseif MP_Once_Per_Round("hre_reform_votes") then
 			mkHRE:Calculate_Reform_Votes();
 		end
 	end
@@ -199,7 +199,7 @@ function mkHRE:Pass_Reform(reform_number)
     end
 
     -- Final population and economy bundles
-    if POPULATION_REGIONS_POPULATIONS and cm:is_multiplayer() == false then -- MP fixes submod (HRED-4): Population is off in MP.
+    if POPULATION_REGIONS_POPULATIONS and cm:is_multiplayer() == false then
       for i = 0, faction:region_list():num_items() - 1 do
         local region = faction:region_list():item_at(i)
         cm:apply_effect_bundle_to_region(

@@ -13,8 +13,6 @@ AVAILABLE_DECISIONS = {};
 PRIORITY_DECISIONS = {}; -- For important ones. Same as AVAILABLE_DECISIONS but these are always at the top of the list.
 REGISTRY_DECISIONS = {}; -- Stored decision data such as functions.
 
--- MP fixes submod (DEC-1): in MP every human can hold its own copy of a decision. An entry matches a key and,
--- in MP when a faction is given, that faction too. Without a faction, or in SP (one human), keys alone match.
 local function Decision_Matches(decision, decision_key, faction_name)
 	if decision[1] ~= decision_key then
 		return false;
@@ -23,7 +21,6 @@ local function Decision_Matches(decision, decision_key, faction_name)
 	return faction_name == nil or cm:is_multiplayer() == false or decision[2] == faction_name;
 end
 
--- UI only: highlight the Decisions button when the decision is the local player's.
 local function Highlight_Decision_For(decision)
 	if cm:is_multiplayer() == false or decision[2] == cm:get_local_faction() then
 		Highlight_Decisions_Button();

@@ -14,10 +14,6 @@ local proposer = nil;
 local recipient = nil;
 local vassal = nil;
 
--- MP (VAS-1): real-time timers fire at a different model point on each machine, so in MP these
--- events are queued in model order with explicit faction keys and resolved at the next
--- FactionTurnStart/FactionTurnEnd. Entries: { "liberation", liberator, vassal },
--- { "diplomacy", proposer, recipient }, { "subjugation", master, vassal }. Saved with the game.
 local pending_vassal_events = {};
 
 FACTIONS_TO_FACTIONS_VASSALIZED = {};
@@ -119,7 +115,6 @@ function FactionBecomesLiberationVassal_Vassal_Tracking(context)
 	local liberating_faction_name = context:liberating_character():faction():name();
 	local vassal_faction_name = context:faction():name();
 
-	-- Factions with no vassals are not saved, so their entry is nil after a load (VAS-2).
 	if not FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name] then
 		FACTIONS_TO_FACTIONS_VASSALIZED[liberating_faction_name] = {};
 	end
@@ -161,7 +156,6 @@ end
 function FactionLeaderDeclaresWar_Vassal_Tracking(context)
 	local faction_name = context:character():faction():name();
 
-	-- Factions with no vassals are not saved, so their entry is nil after a load (VAS-2).
 	if not FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] then
 		FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] = {};
 	end
@@ -249,11 +243,6 @@ function TimeTrigger_Vassal_Tracking(context)
 	end
 end
 
--- Same checks as TimeTrigger_Vassal_Tracking, but in model order and with explicit keys (VAS-1).
--- Liberations are checked first. Then each subjugation is matched to a positive diplomatic event
--- from the same window: the one from the subjugating faction if there is one, otherwise the
--- latest one to the subjugated faction (as the original's overwritten proposer). Each diplomatic
--- event is matched once.
 function Resolve_Pending_Vassal_Events()
 	if #pending_vassal_events == 0 then
 		return;
@@ -368,7 +357,6 @@ function Faction_Unvassalized(master_faction_name, vassalized_faction_name)
 end
 
 function Get_Vassal_Overlord(vassal_faction_name)
-	-- Sorted keys, so a vassal listed under two masters gives the same master on every machine (VAS-4).
 	local master_faction_names = {};
 
 	for k, v in pairs(FACTIONS_TO_FACTIONS_VASSALIZED) do
@@ -425,7 +413,6 @@ cm:register_loading_game_callback(
 	function(context)
 		FACTIONS_TO_FACTIONS_VASSALIZED = LoadKeyPairTables(context, "FACTIONS_TO_FACTIONS_VASSALIZED");
 
-		-- Missing in saves from before VAS-1: nothing pending.
 		local pending_string = cm:load_value("VASSAL_TRACKING_PENDING_EVENTS", "", context);
 
 		pending_vassal_events = {};

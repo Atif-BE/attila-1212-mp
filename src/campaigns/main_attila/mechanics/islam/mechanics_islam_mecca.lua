@@ -210,7 +210,7 @@ function CharacterPerformsOccupationDecision_Islam_Mecca(context, type)
 
 		if region_name == MECCA_REGION_KEY then
 			if type == "RAZE" then
-				Mecca_Destroyed(context:character():faction()); -- MECCA-1: was the undefined global `faction`
+				Mecca_Destroyed(context:character():faction());
 			elseif SackExploitCheck_Pope(region_name) == true then
 				local faction = context:character():faction();
 				local religion = faction:state_religion();

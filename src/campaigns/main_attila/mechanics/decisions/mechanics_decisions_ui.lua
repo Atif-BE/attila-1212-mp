@@ -8,10 +8,7 @@
 ------------------------------------------------------------------------------------------------------------------
 DECISION_PANEL_OPEN = false;
 
--- MP fixes submod (DEC-UI-1): a click only runs on the clicking machine, so in MP the panel is view only and a
--- decision is taken through that faction's synced turn-start dilemma (MP_Choice_Offer).
 local MP_DECISION_TOOLTIP = "You will be asked at the start of your turn.";
--- MPC-1: UI only, from the local faction's saved snooze (the same on every machine).
 local MP_DECISION_SNOOZED_TOOLTIP = "You will be asked again at the start of turn ";
 local MP_DECISION_NEVER_TOOLTIP = "You chose never to be asked about this decision.";
 
@@ -26,13 +23,9 @@ local function MP_Decision_Tooltip(decision)
 
 	return MP_DECISION_TOOLTIP;
 end
--- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). They are
--- shown with their conditions, and the accept button says they happen on their own.
 local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true};
 local MP_AUTOMATIC_DECISION_TOOLTIP = "This happens automatically once the conditions are met.";
 
--- MP fixes submod (DEC-UI-2): UI only. In MP the panel shows the local faction's registered decisions (an
--- unregistered one would break the panel); in SP all of them, as before.
 local function Panel_Decisions(decisions)
 	if cm:is_multiplayer() == false then
 		return decisions;
@@ -308,7 +301,7 @@ function CloseDecisionsPanel(hover)
 	local root = cm:ui_root();
 	local panDecisions = UIComponent(root:Find("Decisions_Panel"));
 	local btnDecisions = UIComponent(root:Find("button_decisions"));
-	local PRIORITY_DECISIONS = Panel_Decisions(PRIORITY_DECISIONS); -- MP fixes submod (DEC-UI-2)
+	local PRIORITY_DECISIONS = Panel_Decisions(PRIORITY_DECISIONS);
 	local AVAILABLE_DECISIONS = Panel_Decisions(AVAILABLE_DECISIONS);
 
 	if #PRIORITY_DECISIONS > 0 then

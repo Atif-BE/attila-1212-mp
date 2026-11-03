@@ -19,8 +19,8 @@ require("mechanics/hre/mechanics_hre_regions");
 require("mechanics/hre/mechanics_hre_ui");
 
 mkHRE.destroyed = false;
-mkHRE.mp_started = false; -- MP fixes submod (HRE-3): HRE has been set up in this MP campaign (saved).
-mkHRE.mp_setup = false; -- MP fixes submod (HRE-3): set-up is running, in a new campaign or an MP save from before HRE ran in MP.
+mkHRE.mp_started = false;
+mkHRE.mp_setup = false;
 
 function Add_HRE_Listeners()
 	mkHRE.mp_setup = cm:is_multiplayer() and mkHRE.mp_started ~= true;
@@ -44,8 +44,6 @@ function Add_HRE_Listeners()
 	mkHRE:Button_Check();
 end
 
--- MP fixes submod (HRE-3): a UI error on one machine must not stop the state changes or mechanics that follow it
--- there. It is reported, so a panel missing on one PC can be traced. SP runs it as 1212 does.
 function mkHRE:Protected_UI(method, ...)
 	if cm:is_multiplayer() == false then
 		return self[method](self, ...);
@@ -58,8 +56,6 @@ function mkHRE:Protected_UI(method, ...)
 	end
 end
 
--- 1212's set-up runs on a new game. MP fixes submod (HRE-3): cm:is_new_game() can differ between machines once a
--- game has saved, and an MP save from before HRE ran in MP has no HRE state, so MP goes by its own saved flag.
 function mkHRE:Is_First_Run()
 	if cm:is_multiplayer() then
 		return self.mp_setup;
@@ -68,7 +64,6 @@ function mkHRE:Is_First_Run()
 	return cm:is_new_game();
 end
 
--- MP fixes submod (HREG-5): the owner's key, nil for an abandoned region (the stopgap makes them).
 function mkHRE:Region_Owner_Name(region_name)
 	local owning_faction = cm:model():world():region_manager():region_by_key(region_name):owning_faction();
 
@@ -98,8 +93,6 @@ function mkHRE:Intro_Message()
 	end
 end
 
--- MP fixes submod (HRE-1): who 1212's "tell the player" messages go to. In MP, every human on every machine,
--- so each machine issues the same calls; never the local faction.
 function mkHRE:Message_Factions()
 	if cm:is_multiplayer() == false then
 		return {cm:get_local_faction()};
@@ -118,7 +111,7 @@ function mkHRE:Message_Factions()
 end
 
 function mkHRE:Button_Check()
-	self:Protected_UI("Button_Check_UI"); -- Runs inside state changes.
+	self:Protected_UI("Button_Check_UI");
 end
 
 function mkHRE:Button_Check_UI()

@@ -171,7 +171,7 @@ function DillemaOrIncidentStarted_Byzantium_Greek_Fire(context)
 			
 				if string.find(building:name(), "castle") or string.find(building:name(), "city")  then
 					local health = building:percent_health();
-					local damage_amount = cm:random_number(40, 10); -- synced model RNG (GF-1), was math.random
+					local damage_amount = cm:random_number(40, 10);
 				
 					damage_amount = health - damage_amount;
 				

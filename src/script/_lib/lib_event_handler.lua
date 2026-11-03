@@ -116,7 +116,6 @@ function event_handler:attach_to_event(eventname)
 	table.insert(self.attached_events, event_to_attach);
 end;
 
--- EH-1: reports a listener error to the script log and to 1212's dev log; reporting never raises.
 local function report_listener_error(eventname, listener_name, err)
 	local msg = "event_handler: listener [" .. tostring(listener_name) .. "] for event [" .. tostring(eventname) .. "] failed: " .. tostring(err);
 	
@@ -124,7 +123,6 @@ local function report_listener_error(eventname, listener_name, err)
 	pcall(function() dev.log("SCRIPT ERROR: " .. msg) end);
 end;
 
--- Runs fn(context) protected, keeping the failing function's own stack trace where debug exists.
 local function protected_call(fn, context)
 	local debug_lib = rawget(_G, "debug");
 	
@@ -174,8 +172,6 @@ function event_handler:event_callback(eventname, context)
 			dev.log(tostring(callbacks_to_call[i]));
 		end]]--
 
-		-- EH-1: each listener runs protected, so one listener's error (perhaps on one machine only)
-		-- is reported and the later listeners for this event still run.
 		local ok, err = protected_call(callbacks_to_call[i], context);
 		
 		if not ok then
@@ -184,7 +180,6 @@ function event_handler:event_callback(eventname, context)
 	end;
 end;
 
--- EH-1: a condition that errors counts as no match, instead of aborting the whole event.
 function event_handler:check_condition(eventname, listener, context)
 	local ok, result = protected_call(listener.condition, context);
 	

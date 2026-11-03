@@ -11,7 +11,6 @@ DISCLAIMER_ACCEPTED = false;
 
 function Add_MK1212_Slots_Listeners()
 	if cm:is_multiplayer() then
-		-- MP: the slots exe patches the game on the clicking machine only, so machines would run different rules.
 		return;
 	end
 

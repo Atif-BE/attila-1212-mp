@@ -13,11 +13,10 @@ ILDEGIZIDS_KEY = "mk_fact_ildegizids";
 SALGHURIDS_KEY = "mk_fact_salghurids";
 PERSIAN_EMPIRE_FACTION = "NIL";
 PERSIAN_EMPIRE_REGIONS_OWNED = false;
-PERSIAN_EMPIRE_CANDIDATES = {GHURIDS_KEY, HAZARASPIDS_KEY, ILDEGIZIDS_KEY, SALGHURIDS_KEY}; -- MP fixes submod (KPER-2): the factions that hold the decision
+PERSIAN_EMPIRE_CANDIDATES = {GHURIDS_KEY, HAZARASPIDS_KEY, ILDEGIZIDS_KEY, SALGHURIDS_KEY};
 
 function Add_Kingdom_Persia_Listeners()
-	-- MP fixes submod (KPER-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_empire_persia", Persian_Empire_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_form_empire_persia", Persian_Empire_MP_Choice, true);
 
 	if PERSIAN_EMPIRE_FACTION == "NIL" then
 		cm:add_listener(
@@ -36,7 +35,6 @@ function Add_Kingdom_Persia_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip and map are UI only).
 	Register_Decision(
 		"form_empire_persia", 
 		function() 	
@@ -69,9 +67,6 @@ function Add_Kingdom_Persia_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for every human Ghurid, Hazaraspid, Ildegizid or Salghurid faction from model data,
-		-- as a priority decision like SP's, so every machine holds the same list. Run on every load (Add_Decision skips
-		-- duplicates), so MP saves from before the panel get it.
 		if PERSIAN_EMPIRE_FACTION == "NIL" then
 			for i = 1, #PERSIAN_EMPIRE_CANDIDATES do
 				local candidate = cm:model():world():faction_by_key(PERSIAN_EMPIRE_CANDIDATES[i]);
@@ -111,16 +106,11 @@ function Persian_Empire_Regions_Check(context, turn_start)
 			Persian_Empire_Formed(faction_name);
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (KPER-2): as in SP, the decision is the Persian factions'. It is asked through a synced
-				-- dilemma instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and a capture only asks
-				-- when it completes the regions (as KPOL-2).
 				if HasValue(PERSIAN_EMPIRE_CANDIDATES, faction_name) then
 					Enable_Decision("form_empire_persia", faction_name);
 
-					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
-					-- overwrite it; its own turn start has just refreshed it.
 					if turn_start ~= true and had_regions ~= true then
-						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_persia"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_persia");
 					end
 
 					if turn_start == true or had_regions ~= true then
@@ -134,7 +124,6 @@ function Persian_Empire_Regions_Check(context, turn_start)
 	end
 end
 
--- MP fixes submod (KPER-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = proclaim the empire.
 function Persian_Empire_MP_Choice(faction_name, choice, data)
 	if choice == 0 and PERSIAN_EMPIRE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_PERSIA) then
 		Persian_Empire_Formed(faction_name);
@@ -153,7 +142,6 @@ function Persian_Empire_Formed(faction_name)
 			Unlock_Achievement("achievement_king_of_kings");
 		end
 	else
-		-- MP fixes submod (DEC-1): every Persian faction's, whoever formed it.
 		for i = 1, #PERSIAN_EMPIRE_CANDIDATES do
 			Remove_Decision("form_empire_persia", PERSIAN_EMPIRE_CANDIDATES[i]);
 		end

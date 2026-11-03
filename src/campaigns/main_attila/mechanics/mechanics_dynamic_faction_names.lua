@@ -41,8 +41,6 @@ function Add_Dynamic_Faction_Names_Listeners()
 		true
 	);
 
-	-- MP fixes submod (DEC-UI-4, DFN-5): registered in MP too, so the view-only panel shows the conditions (tooltips are UI
-	-- only). In MP the rank-ups stay automatic (user, 2026-10-30); the panel says so.
 	Register_Decision(
 		"found_a_kingdom", 
 		function() 	
@@ -140,10 +138,6 @@ function Add_Dynamic_Faction_Names_Listeners()
 	Global_DFN_Check();
 end
 
--- MP fixes submod (DFN-5): in MP every human faction's panel shows the rank-up it can still reach, from model and saved
--- state, so every machine holds the same list (1212's SP conditions: "Found a kingdom" at rank 1 unless a scripted
--- kingdom event covers it, "Found an empire" at rank 1-2 unless a scripted empire event covers it, or at rank 4). The
--- rank-up itself stays automatic, so the entries are never enabled; they go once the rank is reached.
 function DFN_MP_Panel_Sync()
 	for i = 1, #DYNAMIC_FACTION_NAMES_FACTIONS do
 		local faction_name = DYNAMIC_FACTION_NAMES_FACTIONS[i];
@@ -158,7 +152,6 @@ function DFN_MP_Panel_Sync()
 				Remove_Decision("found_a_kingdom", faction_name);
 			end
 
-			-- At rank 4 only with a rank-5 name: 1212 has none for the Persian factions, and the tooltip would fail on hover.
 			if ((level == 1 or level == 2) and not HasValue(FACTIONS_DFN_EMPIRES_EVENTS, faction_name))
 			or (level == 4 and DFN_NAMES_LOCALISATION[faction_name.."_lvl5"] ~= nil) then
 				Add_Decision("found_an_empire", faction_name, false, false);
@@ -234,7 +227,7 @@ function Global_DFN_Check()
 	end
 
 	if cm:is_multiplayer() == true then
-		DFN_MP_Panel_Sync(); -- MP fixes submod (DFN-5)
+		DFN_MP_Panel_Sync();
 	end
 end
 

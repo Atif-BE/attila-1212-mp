@@ -5,39 +5,6 @@
 --
 --------------------------------------------------------------------------------------------------
 --------------------------------------------------------------------------------------------------
--- Writes a per-machine log of what the campaign scripts see and do, so the logs of two MP machines
--- can be diffed after a session. Strictly passive: it only reads the game model and appends to its
--- own file. It never issues game commands and never draws from the model RNG. Every tracer step is
--- protected, so a tracer failure can never break a game listener.
---
--- Must be required right after `cm` is created in scripting.lua (before any other campaign script),
--- so its wrappers are in place before other scripts run and its listeners are registered first.
---
--- Line format (tab-separated): turn, acting faction, kind, then kind-specific fields.
---   H key value              header (machine environment)
---   MOD line                 one line of used_mods.txt (pack list and order; may contain local paths)
---   E event details          model event (fires on every machine; IncidentOccuredEvent/DilemmaIssuedEvent unverified, Q12)
---   L event details          local-only event (UI, timers): expected to differ between machines
---   C method args            state-changing cm call made by a script (forwarded unchanged)
---   R max,min result         cm:random_number call (synced model RNG)
---   M args result            math.random call (machine-local RNG: any M line in MP is suspect)
---   X scope faction hash     fingerprint: "world"/"world_after_load" once per turn, a faction at its turn start/end
---   S faction|regions ...    full world snapshot, once per turn
---   D entity details         at each faction's turn end, one line for each faction, char, force or region that
---                            changed since it was last logged ("gone" once it no longer exists). Two machines log
---                            the same D lines until they split, and the first line that differs says what split.
---   A probe details          engine probe or test note:
---                              Q9  "liberation liberator liberated allied=bool at=event|turn_end:faction"
---                              Q10 "humans_allied a b allied=bool" (once, at the first world snapshot)
---                              Q13 "hre_stance member emperor stance=n" (each member, at the emperor's turn start)
---                              "scenario name step ..." written by the test-trigger pack via MK1212_MP_TRACER_NOTE
---                              "script_error_rewrapped moment": script_error came or changed after the tracer loaded
---   SERR message             a game script called script_error (incl. errors the fixes pack's guards
---                            report); a SERR on one machine only is a desync lead
---   ERR where message        tracer error (the game continues)
---
--- Not traced: model RNG draws made directly through cm:model():random_percent (cannot be wrapped
--- passively). They show up indirectly when later R/C/X lines diverge.
 
 if MK1212_MP_TRACER_DISABLED then
 	return;
@@ -47,7 +14,7 @@ local TRACER_VERSION = "13";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
-local MAX_ARG_TEXT = 256; -- longer arguments (e.g. serialized save tables) are cut, plus a hash of the full value
+local MAX_ARG_TEXT = 256;
 
 local buffer = {};
 local dropped = 0;
@@ -56,8 +23,8 @@ local acting_faction = "-";
 local last_world_turn = nil;
 local session_started = false;
 local loaded_from_save = false;
-local pending_liberations = {}; -- Q9: { liberator, liberated } awaiting their turn-end probe
-local crash_watch = false; -- v7: true from a test-pack note until the next round's first turn start (write every line)
+local pending_liberations = {};
+local crash_watch = false;
 
 local function now_turn()
 	if not session_started then return "boot" end
@@ -103,10 +70,6 @@ local function guard(where, fn, ...)
 	end
 end
 
--- Deterministic string hash. Attila's Lua appears to use single-precision numbers (the first real
--- log showed djb2 hashes collapsing to values like f4400000), so every intermediate stays below
--- 2^24: two small polynomial checksums modulo primes under 2^16, combined into 8 hex digits.
--- `observe` (tests only) receives each intermediate value.
 local function hash(s, observe)
 	local h1, h2 = 1, 0;
 	for i = 1, #s do
@@ -119,11 +82,7 @@ local function hash(s, observe)
 end
 MK1212_MP_TRACER_HASH = hash;
 
--- script_error is a global from CA's lib_common, called by the game's scripts (and by the fixes pack's
--- listener/initializer guards). Log it as SERR, then forward unchanged.
--- Up to v10 no session logged a SERR, although scripts did call it, and why is not known (TRC-1). So it is wrapped
--- as the plain global and in _G, again whenever something has replaced it, and the header records what load found.
-local traced_script_errors = {}; -- the wrappers, so none is wrapped twice
+local traced_script_errors = {};
 
 local function traced_script_error(original)
 	local traced = function(msg, ...)
@@ -134,7 +93,6 @@ local function traced_script_error(original)
 	return traced;
 end
 
--- Returns true when it wrapped something.
 local function wrap_script_error()
 	local wrapped_any = false;
 	if type(script_error) == "function" and not traced_script_errors[script_error] then
@@ -151,14 +109,12 @@ local function wrap_script_error()
 	return wrapped_any;
 end
 
--- Called at each later moment; a wrap there means script_error came or changed after the tracer loaded.
 local function recheck_script_error(moment)
 	guard("script_error_check", function()
 		if wrap_script_error() then emit("A", "script_error_rewrapped", moment) end
 	end);
 end
 
--- An error here would lose the whole tracer, in the very case the header is there to show.
 local function type_at_load(read)
 	local ok, value = pcall(read);
 	if ok then return type(value) end
@@ -169,9 +125,6 @@ local load_script_error_type = type_at_load(function() return script_error end);
 local load_script_error_in_G_type = type_at_load(function() return rawget(_G, "script_error") end);
 guard("wrap_script_error", wrap_script_error);
 
--- For the optional test-trigger pack: write an A line. Read-only; never raises into the caller.
--- Also starts a crash watch: what a forced scenario sets off is written line by line for the rest of the
--- round (an engine reaction may come at a later AI turn), so a crash cannot take it with the buffer.
 function MK1212_MP_TRACER_NOTE(...)
 	local args = { ... };
 	local n = select("#", ...);
@@ -187,11 +140,6 @@ function MK1212_MP_TRACER_NOTE(...)
 	end);
 end
 
---------------------------------------------------------------------------------------------------
--- State fingerprints (read-only)
---------------------------------------------------------------------------------------------------
-
--- The value of a no-argument accessor as text, or "?": a wrong guess at the engine's API costs one field only.
 local function field(object, method)
 	local ok, value = pcall(function() return object[method](object) end);
 	if ok then return tostring(value) end
@@ -241,7 +189,6 @@ local function region_owners()
 	return table.concat(parts, ";");
 end
 
--- Full world state, once per turn: every faction plus every region's owner.
 local function world_snapshot()
 	local factions = cm:model():world():faction_list();
 	local parts = {};
@@ -257,13 +204,7 @@ local function world_snapshot()
 	return hash(table.concat(parts, "\n"));
 end
 
---------------------------------------------------------------------------------------------------
--- What differs in a desync (read-only)
---------------------------------------------------------------------------------------------------
--- The X hashes say when two machines split, not what split (DSYNC-8). This logs the state itself, but only
--- what changed, so a turn stays a few hundred lines. Not covered: effect bundles and buildings.
-
-local detail_logged = {}; -- entity key -> the text last logged for it
+local detail_logged = {};
 
 local function log_detail(seen, key, text)
 	seen[key] = true;
@@ -273,9 +214,6 @@ local function log_detail(seen, key, text)
 	end
 end
 
--- Which factions each faction has the given relation with (at_war_with, allied_with). Both are symmetric, so each
--- pair is asked once, and only among factions still alive: a faction list holds about twice as many as are alive,
--- and this runs at every faction's turn end.
 local function relations(alive_factions, alive_names, method)
 	local related = {};
 	for i = 1, #alive_names do related[alive_names[i]] = {} end
@@ -400,14 +338,9 @@ local function log_details()
 	end
 end
 
---------------------------------------------------------------------------------------------------
--- Event details (read-only, every accessor optional)
---------------------------------------------------------------------------------------------------
-
 local function try_field(context, method, read)
 	local ok, fn = pcall(function() return context[method] end);
 	if not ok or type(fn) ~= "function" then return nil end
-	-- Script-triggered events (cm:trigger_event) can return nil from an accessor: skip that field only.
 	local ok2, value = pcall(function()
 		local object = fn(context);
 		if object == nil then return nil end
@@ -438,10 +371,6 @@ local function describe(context)
 	return table.concat(parts, ";");
 end
 
---------------------------------------------------------------------------------------------------
--- Listeners
---------------------------------------------------------------------------------------------------
-
 local MODEL_EVENTS = {
 	"FactionTurnStart", "FactionTurnEnd", "FactionAboutToEndTurn", "PendingBattle", "BattleCompleted",
 	"CharacterCompletedBattle", "CharacterEntersGarrison", "SettlementOccupied", "GarrisonOccupiedEvent",
@@ -454,18 +383,14 @@ local MODEL_EVENTS = {
 	"RegionResettled", "CharacterBecomesFactionLeader", "FactionReligionConverted", "FactionEncountersOtherFaction",
 	"UnitTrained", "CharacterParticipatedAsSecondaryGeneralInBattle", "CharacterPostBattleRelease",
 	"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave",
-	-- Not yet known to reach every PC (Q12); TDD drives state from them. A diff of two MP logs shows it.
 	"IncidentOccuredEvent", "DilemmaIssuedEvent",
 };
 
--- DillemaOrIncidentStarted fires only on the machine that shows the dilemma (session 2026-10-29: each log
--- had its own player's dilemmas only), so it is local, unlike DilemmaChoiceMadeEvent.
 local LOCAL_EVENTS = {
 	"DillemaOrIncidentStarted", "ComponentLClickUp", "PanelOpenedCampaign", "PanelClosedCampaign", "CharacterSelected",
 	"SettlementSelected", "ShortcutTriggered", "TimeTrigger",
 };
 
--- Q10: are the human factions (co-op partners in MP) allied_with each other? Logged once per session.
 local humans_allied_logged = false;
 
 local function log_humans_allied()
@@ -482,7 +407,6 @@ local function log_humans_allied()
 	end
 end
 
--- Q13: HRE member states come from this value, so every machine must read the same one.
 local function log_hre_stances()
 	local emperor_key = mkHRE.emperor_key;
 	for i = 1, #mkHRE.factions do
@@ -506,8 +430,6 @@ local function on_faction_turn(context, phase)
 			last_world_turn = turn;
 			crash_watch = false;
 			recheck_script_error("round");
-			-- LoadingGame also fires for new campaigns, and the first FactionTurnStart can come before
-			-- first tick, so decide here.
 			local scope = "world";
 			local new_game = false;
 			pcall(function() new_game = cm:is_new_game() end);
@@ -529,7 +451,6 @@ local function on_faction_turn(context, phase)
 	end
 end
 
--- Q9: when FactionBecomesLiberationVassal fires, is the alliance (liberation, not vassal) already set?
 local function allied_text(liberator, liberated)
 	local world = cm:model():world();
 	return "allied=" .. tostring(world:faction_by_key(liberator):allied_with(world:faction_by_key(liberated)));
@@ -576,10 +497,6 @@ local function add_tracer_listeners()
 	end
 end
 
---------------------------------------------------------------------------------------------------
--- Command wrappers: log, then forward unchanged
---------------------------------------------------------------------------------------------------
-
 local STATE_COMMANDS = {
 	"add_unit_to_force", "apply_effect_bundle", "apply_effect_bundle_to_characters_force",
 	"apply_effect_bundle_to_force", "apply_effect_bundle_to_region", "remove_effect_bundle",
@@ -621,8 +538,6 @@ local function wrap(name, original)
 	end
 end
 
--- Lua-library methods live on the campaign_manager class and exist from the start. Look them up
--- with rawget so the lookup never reaches the engine forwarder before the session exists.
 local function wrap_library_methods()
 	local class = getmetatable(cm);
 	for _, name in ipairs(STATE_COMMANDS) do
@@ -640,7 +555,6 @@ local function wrap_library_methods()
 	end
 end
 
--- Engine methods are only reachable once the game interface exists (NewSession).
 local function wrap_engine_methods()
 	for _, name in ipairs(STATE_COMMANDS) do
 		if not wrapped[name] then
@@ -650,7 +564,6 @@ local function wrap_engine_methods()
 	end
 end
 
--- math.random is machine-local: log every call made by campaign scripts, forwarding unchanged.
 local function wrap_math_random()
 	local original = math.random;
 	math.random = function(...)
@@ -661,10 +574,6 @@ local function wrap_math_random()
 	end
 end
 
---------------------------------------------------------------------------------------------------
--- Start: header once the local faction is known
---------------------------------------------------------------------------------------------------
-
 local function header_field(key, read)
 	local ok, value = pcall(read);
 	if ok then emit("H", key, tostring(value)) else emit("H", key, "unknown") end
@@ -673,8 +582,6 @@ end
 local function write_header()
 	local local_faction = "unknown";
 	pcall(function() local_faction = cm:get_local_faction() end);
-	-- Prefer the MK1212_mptrace subfolder of the game folder (created once by the player; Lua cannot
-	-- create folders without a console window). Fall back to the game folder itself.
 	local file_name = "MK1212_mptrace_" .. tostring(local_faction) .. "_" .. os.date("%Y%m%d_%H%M%S") .. ".log";
 	file_path = file_name;
 	local probe = io.open(LOG_FOLDER .. "/" .. file_name, "a");
@@ -688,13 +595,10 @@ local function write_header()
 	header_field("multiplayer", function() return cm:is_multiplayer() end);
 	header_field("new_game", function() return cm:is_new_game() end);
 	header_field("difficulty", function() return cm:model():difficulty_level() end);
-	-- TDD reads it as 0 SP, 2 head-to-head, 4 co-op (unconfirmed).
 	header_field("campaign_type", function() return cm:model():campaign_type() end);
 	header_field("slots_patch", function() return svr:LoadBool("SBOOL_Hardcoded_Limits_Modified") end);
-	-- TWASE_PLAN phase 5: every MP player must run the same TWASE build (twase.send: our fork's script messages).
 	header_field("twase", function() return type(twase) == "table" and tostring(twase.version) or "none" end);
 	header_field("twase_send", function() return type(twase) == "table" and type(twase.send) == "function" end);
-	-- TRC-1: what the tracer found at load, and what scripts reach now.
 	header_field("load_script_error", function() return load_script_error_type end);
 	header_field("load_script_error_in_G", function() return load_script_error_in_G_type end);
 	header_field("cm_in_G", function() return rawget(_G, "cm") ~= nil end);
@@ -724,11 +628,9 @@ cm:register_session_created_callback(function()
 	session_started = true;
 	guard("wrap_engine_methods", wrap_engine_methods);
 end);
--- Runs before 1212's load_faction_script, which is registered after the tracer loads.
 cm:register_ui_created_callback(function() recheck_script_error("ui_created") end);
 cm:register_loading_game_callback(function() loaded_from_save = true end);
 cm:register_first_tick_callback(function()
-	-- Vanilla fires LoadingGame for new campaigns too, so only a non-new game counts as loaded.
 	guard("load_marker", function()
 		if cm:is_new_game() then loaded_from_save = false end
 	end);

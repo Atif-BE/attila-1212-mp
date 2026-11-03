@@ -5,42 +5,12 @@
 --
 -----------------------------------------------------------------------------------------------------------------------
 -----------------------------------------------------------------------------------------------------------------------
--- A synced path from a player's choice to game state (blocker 1, notes/BLOCKER1.md).
--- A button click only runs on the clicking machine, so in MP a choice must instead be:
---   1. offered as a dilemma from a model event (e.g. that faction's FactionTurnStart), never a click;
---   2. remembered with explicit keys (faction/region keys, never UI selections), saved with the game;
---   3. applied when DilemmaChoiceMadeEvent arrives, which the engine delivers on every machine (Q6).
---
--- Usage, in a feature script:
---   MP_Choice_Register("mpfix_dilemma_key", function(faction_name, choice, data) ... end); -- at load
---   MP_Choice_Offer(faction_name, "mpfix_dilemma_key", {vassal = "mk_fact_croatia"});     -- in a model event
--- choice is the engine's 0-based index (0 = FIRST). Dilemma keys must start with mpfix_ (our own DB
--- records), so 1212's and vanilla's dilemmas are never taken over. Faction keys, dilemma keys and data
--- (keys and values) must be non-empty strings without any of the characters ; | , =
---
--- Offers are only made during the target faction's own turn (1212's FACTION_TURN, set and saved by
--- common), normally from its FactionTurnStart; otherwise MP_Choice_Offer returns false: a dilemma
--- triggered in another faction's turn could reach that player outside their own turn.
--- Offers go to human factions only; AI factions keep 1212's automatic paths. A faction has at
--- most one pending offer per dilemma: a second offer returns false and keeps the first offer's data.
---
--- The engine does not always show a dilemma at once: in game it held them per faction and delivered them
--- late, in order, and every copy it was given (MPC-2). So an offer stays pending until answered and is
--- not triggered twice; handlers must re-check their conditions, as the answer can come turns after the
--- offer. An offer unanswered for MP_CHOICE_LOST_TURNS turns counts as lost: it is reported and dropped, so
--- the feature can offer it again.
---
--- Snoozing (MPC-1): a dilemma registered with snoozable = true has four choices: FIRST is the feature's
--- own, SECOND/THIRD ask again in 1/15 turns, FOURTH never asks again. The library keeps that snooze (saved)
--- and refuses offers until then; MP_Choice_Clear_Snooze lifts a timed snooze early (e.g. the requirements
--- were met again), never a "never". The handler still gets every answer. A feature can pass its own
--- {[choice index] = turns or MP_CHOICE_NEVER} as snoozable instead of true.
 
-MP_CHOICE_PENDING = {}; -- array of {faction, dilemma, turn, data = {k = v}}, in offer order (saved)
-MP_CHOICE_SNOOZED = {}; -- array of {faction, dilemma, turn}: not offered before turn, or ever if MP_CHOICE_NEVER (saved)
+MP_CHOICE_PENDING = {};
+MP_CHOICE_SNOOZED = {};
 MP_CHOICE_NEVER = -1;
-MP_CHOICE_SNOOZE_TURNS = {[1] = 1, [2] = 15, [3] = MP_CHOICE_NEVER}; -- choice index -> turns until asked again
-MP_CHOICE_LOST_TURNS = 10; -- the longest wait seen is 4 turns, with several copies queued (MPC-2)
+MP_CHOICE_SNOOZE_TURNS = {[1] = 1, [2] = 15, [3] = MP_CHOICE_NEVER};
+MP_CHOICE_LOST_TURNS = 10;
 
 local mp_choice_handlers = {};
 local mp_choice_snoozable = {};
@@ -50,8 +20,6 @@ local function mp_choice_valid_key(value)
 	return type(value) == "string" and value ~= "" and not string.find(value, MP_CHOICE_RESERVED);
 end
 
--- Drop this faction's offers that the engine has held for too long to still be coming.
--- Also run on each offer, so a feature listener that runs before FactionTurnStart_MP_Choice is not blocked.
 local function mp_choice_expire(faction_name)
 	local turn_number = cm:model():turn_number();
 
@@ -82,7 +50,6 @@ local function mp_choice_snooze_index(faction_name, dilemma_key)
 	end
 end
 
--- The turn before which this dilemma is not offered to this faction, MP_CHOICE_NEVER, or nil.
 function MP_Choice_Snoozed_Until(faction_name, dilemma_key)
 	local i = mp_choice_snooze_index(faction_name, dilemma_key);
 
@@ -91,7 +58,6 @@ function MP_Choice_Snoozed_Until(faction_name, dilemma_key)
 	end
 end
 
--- Lifts a timed snooze; "never" stays.
 function MP_Choice_Clear_Snooze(faction_name, dilemma_key)
 	local i = mp_choice_snooze_index(faction_name, dilemma_key);
 
@@ -110,7 +76,6 @@ function MP_Choice_Is_Pending(faction_name, dilemma_key)
 	return false;
 end
 
--- Returns false (and shows nothing) if this faction already has this dilemma pending, or it is snoozed.
 function MP_Choice_Offer(faction_name, dilemma_key, data)
 	local copy = {};
 
@@ -179,7 +144,6 @@ function DilemmaChoiceMadeEvent_MP_Choice(context)
 		local pending = MP_CHOICE_PENDING[i];
 
 		if pending.faction == faction_name and pending.dilemma == dilemma_key then
-			-- Removed before the handler runs, so a failing handler cannot leave it pending forever.
 			table.remove(MP_CHOICE_PENDING, i);
 
 			local snooze_turns = mp_choice_snoozable[dilemma_key] and mp_choice_snoozable[dilemma_key][context:choice()];
@@ -209,12 +173,6 @@ function DilemmaChoiceMadeEvent_MP_Choice(context)
 		script_error("MP_Choice: answer to " .. dilemma_key .. " from " .. faction_name .. " with no pending offer; dropped");
 	end
 end
-
-------------------------------------------------
----------------- Saving/Loading ----------------
-------------------------------------------------
--- Format: faction|dilemma|turn|k=v,k=v;   (data keys sorted, so every machine writes the same string)
--- Snoozes (MPC-1): faction|dilemma|turn;   in the order they were made, turn -1 = never. Older saves have none.
 
 cm:register_saving_game_callback(
 	function(context)

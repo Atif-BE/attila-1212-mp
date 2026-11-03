@@ -14,8 +14,8 @@ require("common/mk1212_campaign_cutscenes");
 require("common/mk1212_localisation_lists");
 require("common/mk1212_update_region_loc");
 require("common/mk1212_vassal_tracking");
-require("common/mk1212_mp_choice"); -- MP fixes submod: synced player choices (blocker 1)
-require("common/mk1212_mp_send"); -- MP fixes submod: synced clicks through TWASE (blocker 1)
+require("common/mk1212_mp_choice");
+require("common/mk1212_mp_send");
 
 require("common/ui/mk1212_global_ui");
 require("common/ui/mk1212_unit_information");

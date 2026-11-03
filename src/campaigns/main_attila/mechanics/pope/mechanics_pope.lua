@@ -30,7 +30,7 @@ LAST_POPE = 0;
 PAPAL_STATES_DEAD = false;
 POPE_CONTROLLING_FACTION = "mk_fact_papacy";
 POPE_DEAD = false;
-POPE_TRAIT_PENDING = false; -- POPE-6: in MP the new Pope's trait waits for his leader event (saved)
+POPE_TRAIT_PENDING = false;
 
 function Add_Pope_Listeners()
 	cm:add_listener(
@@ -58,7 +58,7 @@ function Add_Pope_Listeners()
 	Add_Pope_Favour_Listeners();
 	--Add_Pope_Mission_Listeners();
 
-	Add_Crusade_Event_Listeners(); -- MP fixes submod (CRUS-1..11): on in MP too
+	Add_Crusade_Event_Listeners();
 
 	if cm:is_multiplayer() == false then
 		--Add_Pope_College_Listeners();
@@ -150,7 +150,6 @@ function CharacterBecomesFactionLeader_Pope(context)
 	end
 end
 
--- POPE-6: a queued kill changes the leader later in the turn, so the new Pope is read from the event (PLAYBOOK K1).
 function CharacterBecomesFactionLeader_Pope_Trait(context)
 	local character = context:character();
 
@@ -253,7 +252,7 @@ function Pope_Changeover(name, age)
 
 		POPE_TRAIT_PENDING = cm:is_multiplayer();
 		cm:set_character_immortality("character_cqi:"..current_pope:command_queue_index(), false);
-		cm:kill_character("character_cqi:"..current_pope:command_queue_index(), false, cm:is_multiplayer()); -- POPE-6: queued in MP (PLAYBOOK K1)
+		cm:kill_character("character_cqi:"..current_pope:command_queue_index(), false, cm:is_multiplayer()); -- queued in MP
 	end
 	
 	-- Give the new Pope his trait and hide him

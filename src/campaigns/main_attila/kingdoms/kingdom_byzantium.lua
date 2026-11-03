@@ -11,11 +11,10 @@ EPIRUS_KEY = "mk_fact_epirus";
 NICAEA_KEY = "mk_fact_nicaea";
 TREBIZOND_KEY = "mk_fact_trebizond";
 BYZANTINE_EMPIRE_FACTION = "NIL";
-BYZANTINE_EMPIRE_CANDIDATES = {EPIRUS_KEY, NICAEA_KEY, TREBIZOND_KEY}; -- MP fixes submod (KBYZ-2): the factions that hold the decision
+BYZANTINE_EMPIRE_CANDIDATES = {EPIRUS_KEY, NICAEA_KEY, TREBIZOND_KEY};
 
 function Add_Kingdom_Byzantium_Listeners()
-	-- MP fixes submod (KBYZ-2): registered even once restored, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_restore_byzantine_empire", Byzantine_Empire_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_restore_byzantine_empire", Byzantine_Empire_MP_Choice, true);
 
 	if BYZANTINE_EMPIRE_FACTION == "NIL" then
 		cm:add_listener(
@@ -41,7 +40,6 @@ function Add_Kingdom_Byzantium_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip only reads; UI only).
 	Register_Decision(
 		"restore_byzantine_empire", 
 		function() 	
@@ -70,9 +68,6 @@ function Add_Kingdom_Byzantium_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for every human Epirus, Nicaea or Trebizond from model data, as a priority decision
-		-- like SP's, so every machine holds the same list. Run on every load (Add_Decision skips duplicates), so MP saves
-		-- from before the panel get it.
 		if BYZANTINE_EMPIRE_FACTION == "NIL" then
 			for i = 1, #BYZANTINE_EMPIRE_CANDIDATES do
 				local candidate = cm:model():world():faction_by_key(BYZANTINE_EMPIRE_CANDIDATES[i]);
@@ -110,8 +105,8 @@ function Constantinople_Check(faction_name, turn_start)
 		if cm:is_multiplayer() == false and cm:model():world():faction_by_key(faction_name):is_human() == true then
 			Disable_Decision("restore_byzantine_empire");
 		elseif cm:is_multiplayer() == true and cm:model():world():faction_by_key(faction_name):is_human() == true then
-			Disable_Decision("restore_byzantine_empire", faction_name); -- MP fixes submod (DEC-1): as in SP, per faction
-			MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_byzantine_empire"); -- MPC-1: taking it back asks even if snoozed ("Never" stays)
+			Disable_Decision("restore_byzantine_empire", faction_name);
+			MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_byzantine_empire");
 		end
 	end
 end
@@ -135,9 +130,6 @@ function Constantinople_Taken(faction_name, turn_start)
 		Byzantine_Empire_Restored(faction_name);
 	elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 		if cm:is_multiplayer() == true then
-			-- MP fixes submod (KBYZ-2): as in SP, the decision is the Byzantine successors'. It is asked through a synced
-			-- dilemma at the successor's turn start instead of a panel click; taking the city mid-turn only enables the
-			-- panel entry, and "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1).
 			Enable_Decision("restore_byzantine_empire", faction_name);
 
 			if turn_start == true then
@@ -149,7 +141,6 @@ function Constantinople_Taken(faction_name, turn_start)
 	end
 end
 
--- MP fixes submod (KBYZ-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = restore the empire.
 function Byzantine_Empire_MP_Choice(faction_name, choice, data)
 	local region = cm:model():world():region_manager():region_by_key("att_reg_thracia_constantinopolis");
 
@@ -172,7 +163,6 @@ function Byzantine_Empire_Restored(faction_name)
 			Add_Decision("restore_roman_empire", faction_name, false, true);
 		end
 	else
-		-- MP fixes submod (DEC-1): every successor's, whoever restored it.
 		for i = 1, #BYZANTINE_EMPIRE_CANDIDATES do
 			Remove_Decision("restore_byzantine_empire", BYZANTINE_EMPIRE_CANDIDATES[i]);
 		end

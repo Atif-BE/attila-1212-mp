@@ -27,10 +27,10 @@ mkHRE.frankfurt_region_key = "att_reg_germania_uburzis";
 mkHRE.frankfurt_status = "capital";
 
 mkHRE.liberated_faction = nil;
-mkHRE.liberated_factions_pending = {}; -- MP fixes submod (HREF-2): "faction|liberator", waiting for the next turn boundary, in event order (saved).
-mkHRE.frankfurt_transfer_pending = false; -- MP fixes submod (HREF-2): same, saved.
-mkHRE.mp_pretender_offer = "nil"; -- MP fixes submod (HREF-9): the human waiting to be offered the pretendership, or asked already (saved).
-mkHRE.mp_pretender_offer_turn = 0; -- MP fixes submod (HREF-9): the turn it was asked, 0 if not yet (saved).
+mkHRE.liberated_factions_pending = {};
+mkHRE.frankfurt_transfer_pending = false;
+mkHRE.mp_pretender_offer = "nil";
+mkHRE.mp_pretender_offer_turn = 0;
 mkHRE.liberation_disabled = true;
 mkHRE.factions = {};
 mkHRE.factions_to_states = {};
@@ -215,7 +215,7 @@ function FactionTurnStart_HRE_Factions(context)
 	end
 
 	if context:faction():is_human() then
-		local world_checks = MP_Once_Per_Round("hre_factions"); -- MP fixes submod (HREF-4): once per round, not once per human.
+		local world_checks = MP_Once_Per_Round("hre_factions");
 
 		if world_checks then
 			mkHRE:Check_Factions_In_Empire(); -- Check every turn to see which factions are still in the HRE or which should be removed (such as if they were destroyed).
@@ -279,7 +279,6 @@ end
 function DilemmaChoiceMadeEvent_HRE_Pretender(context)
 	if context:dilemma() == "mk_dilemma_hre_pretender_nomination" then
 		if cm:is_multiplayer() then
-			-- MP fixes submod (HREF-9): a late answer to an offer already counted as lost changes nothing.
 			if mkHRE.mp_pretender_offer ~= context:faction():name() or mkHRE.mp_pretender_offer_turn == 0 then
 				return;
 			end
@@ -335,7 +334,7 @@ function FactionBecomesLiberationVassal_HRE_Factions(context)
 	if context:liberating_character():faction():name() == mkHRE.emperor_key then
 		if HasValue(mkHRE.factions_start, context:faction():name()) then
 			if cm:is_multiplayer() then
-				table.insert(mkHRE.liberated_factions_pending, context:faction():name().."|"..mkHRE.emperor_key); -- MP fixes submod (HREF-2).
+				table.insert(mkHRE.liberated_factions_pending, context:faction():name().."|"..mkHRE.emperor_key);
 			else
 				mkHRE.liberated_faction = context:faction():name();
 
@@ -485,7 +484,6 @@ function mkHRE:Resolve_Frankfurt_Transfer()
 	end
 end
 
--- MP fixes submod (HREF-2): what SP does 0.5 s after an event runs here, at the next faction turn start or end.
 function mkHRE:Resolve_Pending()
 	local liberated_factions = self.liberated_factions_pending;
 
@@ -877,7 +875,7 @@ function mkHRE:Replace_Emperor(faction_name)
 
         -- Schedule Frankfurt transfer
         if cm:is_multiplayer() then
-            self.frankfurt_transfer_pending = true -- MP fixes submod (HREF-2).
+            self.frankfurt_transfer_pending = true
         else
             cm:add_time_trigger("hre_frankfurt_transfer_delay", 0.5)
         end
@@ -898,9 +896,6 @@ function mkHRE:Replace_Emperor(faction_name)
     end
 end
 
--- MP fixes submod (HREF-9): 1212 asks in the emperor's turn, and asks again each turn until answered, but the engine
--- keeps every copy and a dilemma belongs in the player's own turn (MPC-2). So in MP one offer waits for that player's
--- turn start, and no other is made until it is answered or lost.
 function mkHRE:Pretender_Offer_Check(faction_name)
 	if self.mp_pretender_offer == faction_name then
 		local turn_number = cm:model():turn_number();
@@ -919,7 +914,6 @@ function mkHRE:Pretender_Offer_Check(faction_name)
 	end
 end
 
--- The offer can wait for turns, and the world moves on: the emperor may have changed, or the empire ended.
 function mkHRE:Pretender_Offer_Valid(faction_name)
 	local faction = cm:model():world():faction_by_key(faction_name);
 

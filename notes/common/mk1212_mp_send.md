@@ -7,6 +7,13 @@
 - `MP_Send(action, data)` runs from the click, on the clicking PC only. It sends `action` and `data` through TWASE (`twase.send`, a synced script message: `TWASE_PLAN.md`), and returns true if it was sent.
 - The message runs on every PC at the same point of the model: `handler(sender_faction, data)` there.
 
+## Usage
+
+```lua
+MP_Send_Register("accept_decision", function(sender_faction, data) ... end); -- at load
+if not MP_Send("accept_decision", {decision = key}) then ... end;          -- in the click handler
+```
+
 ## Design rules
 
 - **Every PC must agree whether the path is on.** `MP_Send_Available()` is true only when every human faction in the world's faction list has announced itself with the same protocol and TWASE version. There's no "living" check: Attila's interface has no `is_dead`. A dead human whose PC has left would keep the path off, the same on every PC. Announcements are messages, so they run on every PC in the same order (a handshake, MPS-1):

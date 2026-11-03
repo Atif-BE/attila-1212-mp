@@ -12,8 +12,7 @@ ILKHANATE_FACTION = "NIL";
 ILKHANATE_REGIONS_OWNED = false;
 
 function Add_Kingdom_Ilkhanate_Listeners()
-	-- MP fixes submod (KILK-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_empire_ilkhanate", Ilkhanate_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_form_empire_ilkhanate", Ilkhanate_MP_Choice, true);
 
 	if ILKHANATE_FACTION == "NIL" then
 		cm:add_listener(
@@ -32,7 +31,6 @@ function Add_Kingdom_Ilkhanate_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip and map are UI only).
 	Register_Decision(
 		"form_empire_ilkhanate", 
 		function() 	
@@ -65,8 +63,6 @@ function Add_Kingdom_Ilkhanate_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for a human Ulus of Tolui from model data, as a priority decision like SP's, so every
-		-- machine holds the same list. Run on every load (Add_Decision skips duplicates), so MP saves from before the panel get it.
 		local candidate = cm:model():world():faction_by_key(TOLUI_KEY);
 
 		if ILKHANATE_FACTION == "NIL" and not candidate:is_null_interface() and candidate:is_human() then
@@ -102,16 +98,11 @@ function Ilkhanate_Regions_Check(context, turn_start)
 			Ilkhanate_Formed(faction_name);
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (KILK-2): as in SP, the decision is Ulus of Tolui's. It is asked through a synced dilemma
-				-- instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and a capture only asks when
-				-- it completes the regions (as KPOL-2).
 				if faction_name == TOLUI_KEY then
 					Enable_Decision("form_empire_ilkhanate", faction_name);
 
-					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
-					-- overwrite it; its own turn start has just refreshed it.
 					if turn_start ~= true and had_regions ~= true then
-						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_ilkhanate"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_ilkhanate");
 					end
 
 					if turn_start == true or had_regions ~= true then
@@ -125,7 +116,6 @@ function Ilkhanate_Regions_Check(context, turn_start)
 	end
 end
 
--- MP fixes submod (KILK-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = proclaim the empire.
 function Ilkhanate_MP_Choice(faction_name, choice, data)
 	if choice == 0 and ILKHANATE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ILKHANATE) then
 		Ilkhanate_Formed(faction_name);
@@ -140,7 +130,7 @@ function Ilkhanate_Formed(faction_name)
 	if cm:is_multiplayer() == false then
 		Remove_Decision("form_empire_ilkhanate");
 	else
-		Remove_Decision("form_empire_ilkhanate", TOLUI_KEY); -- MP fixes submod (DEC-1): Ulus of Tolui's, whoever formed it
+		Remove_Decision("form_empire_ilkhanate", TOLUI_KEY);
 	end
 
 	cm:show_message_event(

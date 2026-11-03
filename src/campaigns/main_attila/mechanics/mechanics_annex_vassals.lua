@@ -13,11 +13,8 @@ ANNEX_TURNS_PER_REGION = 3; -- Once annexation process has started, how many tur
 FACTIONS_VASSALIZED_ANNEXING = {};
 FACTIONS_VASSALIZED_ANNEXATION_TIME = {};
 FACTIONS_VASSALIZED_DELAYS = {};
-ANNEX_MP_TIMERS_SET = false; -- MP fixes submod (ANNEX-4): this campaign's vassals have annexation timers in MP (saved)
+ANNEX_MP_TIMERS_SET = false;
 
--- MP fixes submod (ANNEX-1): in MP a human master is asked through a synced dilemma (MP_Choice, with the MPC-1
--- snooze choices) when a vassal can be annexed, since a button click only runs on the clicking machine. One
--- dilemma per vassal faction: mpfix_annex_<faction without mk_fact_> (tools/gen_annex_dilemmas.py).
 require("mechanics/mechanics_annex_vassals_mp_list");
 
 local ANNEX_MP_DILEMMAS = {};
@@ -82,8 +79,6 @@ function Add_Annex_Vassals_Listeners()
 	end
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (ANNEX-1): the human masters' choice. Its own listener, so it still runs on a turn where
-		-- FactionTurnStart_Annex stops at an error (ANNEX-5).
 		cm:add_listener(
 			"FactionTurnStart_Annex_MP",
 			"FactionTurnStart",
@@ -104,8 +99,6 @@ function Add_Annex_Vassals_Listeners()
 	end
 end
 
--- MP fixes submod (ANNEX-4): Annex never ran in MP before, so an MP save's vassals have no timers. Each gets
--- a fresh 20-turn delay, as a new vassal does (user, 2026-10-30). Runs once per campaign (saved flag).
 function Annex_Vassals_MP_Timers_Setup()
 	local faction_list = cm:model():world():faction_list();
 
@@ -132,8 +125,6 @@ function Annex_Vassals_MP_Timers_Setup()
 	end
 end
 
--- MP fixes submod (ANNEX-1): what the SP button requires, from model state only, plus: an AI vassal (annexing a
--- player would remove them) with a dilemma. Checked when offering and again when the answer arrives.
 function Annex_Vassal_MP_Ready(master_faction_name, vassalized_faction_name)
 	return ANNEX_MP_DILEMMAS[vassalized_faction_name] ~= nil
 		and FACTIONS_TO_FACTIONS_VASSALIZED[master_faction_name] ~= nil
@@ -145,8 +136,6 @@ function Annex_Vassal_MP_Ready(master_faction_name, vassalized_faction_name)
 		and cm:model():world():faction_by_key(vassalized_faction_name):is_human() == false;
 end
 
--- MP fixes submod (ANNEX-1): at a human master's turn start, ask about one ready vassal (the first, in vassal
--- order, that is not snoozed); none while an offer is open or a vassal is being annexed.
 function FactionTurnStart_Annex_MP(context)
 	local faction_name = context:faction():name();
 	local vassals = FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] or {};
@@ -170,14 +159,12 @@ function FactionTurnStart_Annex_MP(context)
 	end
 end
 
--- MP fixes submod (ANNEX-1): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = begin the annexation.
 function Annex_Vassal_MP_Choice(faction_name, choice, data)
 	if choice == 0 and data.vassal and Annex_Vassal_MP_Ready(faction_name, data.vassal) then
 		Start_Annexing_Vassal(faction_name, data.vassal);
 	end
 end
 
--- MP fixes submod (ANNEX-1): UI only, the local player's view of the (view-only) annex button.
 function Annex_Vassal_MP_Tooltip(faction_name, vassalized_faction_name)
 	local vassal_string = Get_DFN_Localisation(vassalized_faction_name);
 
@@ -259,7 +246,6 @@ function FactionTurnStart_Annex(context)
 				if FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] == 0 then
 					cm:grant_faction_handover(faction_name, vassalized_faction_name, cm:model():turn_number() - 1, cm:model():turn_number() - 1, context);
 
-					-- MP fixes submod (ANNEX-2): Population only runs in SP (Mechanic_Initializer); its table exists anyway.
 					if POPULATION_REGIONS_POPULATIONS and cm:is_multiplayer() == false then
 						local regions = context:faction():region_list();
 			
@@ -376,7 +362,7 @@ end
 
 function OnComponentMouseOn_Annex_UI(context)
 	if context.string == "button_annex_vassal" and cm:is_multiplayer() == true then
-		UIComponent(context.component):SetTooltipText(Annex_Vassal_MP_Tooltip(cm:get_local_faction(), DIPLOMACY_SELECTED_FACTION)); -- MP fixes submod (ANNEX-1)
+		UIComponent(context.component):SetTooltipText(Annex_Vassal_MP_Tooltip(cm:get_local_faction(), DIPLOMACY_SELECTED_FACTION));
 	elseif context.string == "button_annex_vassal" then
 		local faction_name = cm:get_local_faction();
 		local vassal_string = Get_DFN_Localisation(DIPLOMACY_SELECTED_FACTION);
@@ -414,7 +400,6 @@ end
 
 function OnComponentLClickUp_Annex_UI(context)
 	if context.string == "button_annex_vassal" and cm:is_multiplayer() == true then
-		-- MP fixes submod (ANNEX-1): view only; a click only runs on this machine. The choice is the turn-start dilemma.
 	elseif context.string == "button_annex_vassal" then
 		local faction_name = cm:get_local_faction();
 
@@ -574,7 +559,7 @@ cm:register_loading_game_callback(
 		FACTIONS_VASSALIZED_ANNEXING = LoadBooleanPairTable(context, "FACTIONS_VASSALIZED_ANNEXING");
 		FACTIONS_VASSALIZED_ANNEXATION_TIME = LoadKeyPairTableNumbers(context, "FACTIONS_VASSALIZED_ANNEXATION_TIME");
 		FACTIONS_VASSALIZED_DELAYS = LoadKeyPairTableNumbers(context, "FACTIONS_VASSALIZED_DELAYS");
-		ANNEX_MP_TIMERS_SET = cm:load_value("ANNEX_MP_TIMERS_SET", false, context); -- MP fixes submod (ANNEX-4)
+		ANNEX_MP_TIMERS_SET = cm:load_value("ANNEX_MP_TIMERS_SET", false, context);
 	end
 );
 
@@ -583,6 +568,6 @@ cm:register_saving_game_callback(
 		SaveBooleanPairTable(context, FACTIONS_VASSALIZED_ANNEXING, "FACTIONS_VASSALIZED_ANNEXING");
 		SaveKeyPairTable(context, FACTIONS_VASSALIZED_ANNEXATION_TIME, "FACTIONS_VASSALIZED_ANNEXATION_TIME");
 		SaveKeyPairTable(context, FACTIONS_VASSALIZED_DELAYS, "FACTIONS_VASSALIZED_DELAYS");
-		cm:save_value("ANNEX_MP_TIMERS_SET", ANNEX_MP_TIMERS_SET, context); -- MP fixes submod (ANNEX-4)
+		cm:save_value("ANNEX_MP_TIMERS_SET", ANNEX_MP_TIMERS_SET, context);
 	end
 );

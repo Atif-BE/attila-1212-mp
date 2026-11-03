@@ -126,6 +126,7 @@ Every player must run the same packs in the same order. Sol Invictus' fixes load
 - Never edit `original/` or `source-packs/`.
 - Never commit `.pack` files or logs.
 - Keep changes small and in the original code style (1212 uses tabs, `PascalCase` functions and trailing `;`).
+- **No explanatory comments in scripts** (`src/`, `src-tracer/`, `src-testtrigger/`). A credits banner at the top of a file is fine. Otherwise comment only code that is genuinely obscure, and keep it to a few words (e.g. `-- pairs order is per machine`). The why, the finding IDs and the proof go in `notes/`. Leave 1212's own comments as they are.
 - Keep SP behaviour unchanged unless it is a bug fix recorded in notes.
 - Keep save compatibility. If a saved key changes, handle the old key on load.
 - **Git:** never add Claude as a co-author or add any AI attribution to commits or PRs. Commit as the repo's configured user only.

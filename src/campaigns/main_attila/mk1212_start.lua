@@ -17,8 +17,6 @@ if DEV_XY then
   if not ok then out("DEV_XY failed to load: "..tostring(err)) end
 end
 
--- MP fixes submod (START-1, BOOT-3): each area's initializer runs protected. If one errors, or its
--- area failed to load on this machine (nil initializer), it is reported and the others still start.
 local function Run_Initializer(name, initializer)
 	if type(initializer) ~= "function" then
 		pcall(function() script_error("start_game_all_factions: " .. name .. " is missing (its script failed to load)") end);

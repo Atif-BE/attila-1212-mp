@@ -41,16 +41,12 @@ cm = campaign_manager:new(campaign_name);
 
 dev.log("BOOT: scripting.lua created cm for campaign = "..tostring(campaign_name))
 
--- MP fixes submod: start the optional MP desync tracer if its pack is installed. The tracer is
--- read-only, so it is safe for one machine to have it and another not. It must stay here, right
--- after cm is created and before any other campaign script.
+-- must stay right after cm is created, before any other campaign script
 local tracer_ok, tracer_err = pcall(require, "mk1212_mp_tracer");
 if not tracer_ok and not string.find(tostring(tracer_err), "not found", 1, true) and dev and dev.log then
 	dev.log("MP TRACER: failed to load: "..tostring(tracer_err))
 end
 
--- MP fixes submod: start the optional test-trigger pack if installed (test campaigns only). Unlike
--- the tracer it changes the game, so in MP every player must have it, or none.
 local testtrigger_ok, testtrigger_err = pcall(require, "mk1212_mp_testtrigger");
 if not testtrigger_ok and not string.find(tostring(testtrigger_err), "not found", 1, true) and dev and dev.log then
 	dev.log("MP TESTTRIGGER: failed to load: "..tostring(testtrigger_err))
@@ -61,8 +57,6 @@ cm:register_ui_created_callback(
 	function()
 		local_faction = cm:get_local_faction();
 		if cm:is_multiplayer() then
-			-- MP fixes submod (BOOT-1): decide from the human factions, which every machine shares,
-			-- not from this machine's own faction, so all machines keep or stop the scripts together.
 			local any_1212_human = false;
 			local faction_list = cm:model():world():faction_list();
 			for i = 0, faction_list:num_items() - 1 do

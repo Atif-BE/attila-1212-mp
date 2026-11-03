@@ -6,6 +6,15 @@
 - `MP_Choice_Offer(faction, dilemma_key, data)` runs from a model event. It issues `cm:trigger_dilemma` and stores the offer with explicit keys.
 - When `DilemmaChoiceMadeEvent` arrives for that faction and dilemma, the pending offer is removed and the handler gets `(faction, choice, data)`. `choice` is 0-based. Other dilemmas (e.g. 1212's own) are ignored.
 
+## Usage
+
+```lua
+MP_Choice_Register("mpfix_dilemma_key", function(faction_name, choice, data) ... end); -- at load
+MP_Choice_Offer(faction_name, "mpfix_dilemma_key", {vassal = "mk_fact_croatia"});     -- in a model event
+```
+
+**Snoozing (MPC-1):** a dilemma registered with `snoozable = true` has four choices. FIRST is the feature's own, SECOND/THIRD ask again in 1/15 turns (`MP_CHOICE_SNOOZE_TURNS`), FOURTH never asks again. The library keeps the snooze (saved as `MP_CHOICE_SNOOZED`) and refuses offers until then. `MP_Choice_Clear_Snooze` lifts a timed snooze early (e.g. the requirements were met again), never a "never". The handler still gets every answer. A feature can pass its own `{[choice index] = turns or MP_CHOICE_NEVER}` as `snoozable` instead of `true`.
+
 ## Design rules (from PLAYBOOK U1)
 - **Only offer from model events.** An offer from a click handler would issue the dilemma on one machine only. The library cannot check where it is called from, so each feature's tests must.
 - **`data` holds explicit keys only** (faction/region keys as strings without `; | , =`). Never UI globals or `cm:get_local_faction()`. Faction keys and data are validated, and the data is copied at offer time. Anything invalid raises an error.

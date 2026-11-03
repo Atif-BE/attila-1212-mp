@@ -101,7 +101,6 @@ function FactionTurnStart_Sicily(context)
 
 			if SICILY_DILEMMA_ISSUED == false and SICILY_BECAME_EMPEROR == true then
 				if CRUSADE_ACTIVE == true then
-					-- MP fixes submod (STORY-HRE): in MP every human Catholic is already asked to join through mpfix_crusade_*.
 					if cm:is_multiplayer() == false and not HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, SICILY_KEY) then
 						cm:trigger_dilemma(SICILY_KEY, "mk_dilemma_story_sicily_join_crusade");
 					end
