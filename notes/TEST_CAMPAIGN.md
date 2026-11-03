@@ -61,9 +61,13 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\MK1212_mptrace\MK1212_mpt
 - **HRE event for the new emperor (user: none on turn 4):**
   - It came late, through 1212's own rules. The timer was 0 after the election (the `SERR`), but at Bohemia's turn-4 start 1212's random pick found no faction for its event and added a turn (`hre_events_timer` 1). That reached 0 on turn 5.
   - On turn 6 `mk_dilemma_hre_imperial_immediacy` was triggered. The engine delivered it on turn 7 (one trigger per turn, MPC-2), and Bohemia answered choice 1. Identical on both PCs.
-- **Turn 7, reform 9 (HRER-6): not tested.**
-  - The pack set reform 8 and authority 100. Bohemia's turn-7 event answer (choice 1) costs 15 authority, and reform 9 needs exactly 100, so it could not be passed. No `grant_faction_handover` is in the logs.
-  - A rerun needs reform 9 passed before any HRE event is answered, or the event's first choice.
+- **Reform 9 (HRER-6): passed, on turn 9 (user).**
+  - Turn 7's event answer (choice 1, -15 authority) blocked it then, because it needs exactly 100. Authority grew back to 100 at Bohemia's turn-9 start, and Bohemia passed it from the panel (`hre_reform|reform=9` ran on both PCs, `mk_effect_bundle_reform_9`).
+  - At turn 10 every AI member holds 0 regions, Bohemia went from 2 regions to 24, and **the HRE (human) kept its region**: identical on both PCs (`D`/`S`/`E`/`A` for turns 9-10).
+  - The tracer doesn't log `grant_faction_handover` as a `C` line, so the handovers show only in the `S` lines.
+- **Reform vote withdrawal (user: "it just kept adding"):**
+  - The host clicked the reform button three times on turn 5. TWASE sent and ran `reform=3,support=yes`, then `support=no`, then `support=yes` on both PCs. So the second click withdrew the vote and the third cast it again. The net vote counted (17 → 18) is right.
+  - What the panel showed in between is not logged. Open as HREU-5 (`mechanics_hre_ui.md`).
 - **Seen, harmless:** at the host's turn-1 start `hre_state` shows `members=0`, because HRE had not been set up yet when the pack ran. The known `SERR`s came on both PCs: `CharacterEntersGarrison_Constantinople` and `RegionRebels_Global` (COM-9).
 
 **2026-11-03 20:41 (continued), the same campaign through the end of turn 6, into turn 8. No desync, no drop-out.**

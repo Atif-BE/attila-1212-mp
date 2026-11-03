@@ -39,7 +39,7 @@
 - `Remove_Vote_Reform` (`:250-256`) removes from the table while iterating forward. That is harmless for a single entry.
 
 ### HRER-6 HIGH — Reform 9 annexes human members
-- **Status:** FIXED (2026-11-03) | Confidence: HIGH
+- **Status:** VERIFIED (2026-11-03, rig) | Confidence: HIGH
 - **Fix:** in MP, `Pass_Reform(9)`'s handover loop skips human factions. Reform 5 forbids war between every pair of non-emperor members, and nothing lifts that. So in MP, reform 9 also re-allows war (`force_diplomacy(a, b, "war", true, true)`) between every ordered pair of human ex-members that aren't the emperor. Otherwise two players would stay unable to fight each other for the rest of the game. AI members are annexed, so no other pair is left. SP is unchanged.
 - **Proof:** `tests/mechanics/hre/mechanics_hre_mp_send_test.lua`:
   - "in MP reform 9 annexes only AI members": every AI non-emperor member, no human, identical on both machines
@@ -47,7 +47,7 @@
   - "SP's reform 9 still annexes the human member"
 - **Confidence reason:** a plain loop over saved state, run from model code on every machine.
 - **Known edge:** this could also lift a story war ban between two human members (Sicily's, the Pope's against the excommunicated). That would need a human Sicily or Papal States inside the HRE at reform 9, with the ban still active. Not handled. Members that left before reform 9 keep reform 5's ban, as in 1212.
-- **In-game:** not yet tested. The 2026-11-03 rig run couldn't reach reform 9, because an HRE event answer cost 15 authority first (`TEST_CAMPAIGN.md`).
+- **In-game (rig, 2026-11-03, 2 instances, 1 PC): PASSED.** Reform 9 was passed by a human emperor (Bohemia) on turn 9. Every AI member was annexed, the human HRE kept its region, and both PCs were identical (`TEST_CAMPAIGN.md`). There was no human non-emperor pair, so the war re-enable wasn't exercised. Two real PCs still to do.
 - Where: `:193-198`. `Pass_Reform(9)` runs `grant_faction_handover` on every member that isn't the emperor, humans included. In MP that hands a player's whole faction to the emperor, AI or human.
 - **Decision (user, 2026-10-31, `MP_PLAN.md`):** in MP human members stay independent, and only AI members are annexed. A deliberate MP difference from SP; SP is unchanged.
 - Fix direction: skip human factions in that loop when `cm:is_multiplayer()`. `self.factions` is emptied right after (`:220`), so the humans simply leave the empire.
