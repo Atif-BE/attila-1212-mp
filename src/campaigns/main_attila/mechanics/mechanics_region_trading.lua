@@ -35,8 +35,20 @@ function Add_Region_Trading_Listeners()
 		true
 	);
 
-	if cm:is_multiplayer() == true and MP_Send_Register then
-		MP_Send_Register("region_trade", Region_Trade_MP);
+	if cm:is_multiplayer() == true then
+		cm:add_listener(
+			"FactionTurnStart_Region_Trade_MP",
+			"FactionTurnStart",
+			true,
+			function(context) Region_Trade_Offers_Turn_Start(context) end,
+			true
+		);
+
+		if MP_Send_Register then
+			MP_Send_Register("region_trade", Region_Trade_MP);
+			MP_Send_Register("region_offer", Region_Trade_Offer_MP);
+			MP_Send_Register("region_offer_reply", Region_Trade_Offer_Reply_MP);
+		end
 	end
 end
 
@@ -173,13 +185,34 @@ local function Calculate_Region_Trade_Value()
 
 		tx_likelihood_uic:SetVisible(true);
 
-		if cm:is_multiplayer() == true and not MP_Send_Fits("region_trade", Region_Trade_MP_Data(DIPLOMACY_SELECTED_FACTION, regions_giving, regions_recieving)) then
-			UIComponent(button_set1_uic:Find("button_send")):SetState("inactive");
+		if cm:is_multiplayer() == true then
+			local human_target = cm:model():world():faction_by_key(DIPLOMACY_SELECTED_FACTION):is_human();
+			local fits = MP_Send_Fits(Region_Trade_MP_Action(human_target), Region_Trade_MP_Data(DIPLOMACY_SELECTED_FACTION, regions_giving, regions_recieving));
+
+			if human_target then
+				tx_likelihood_uic:SetVisible(false);
+
+				if fits and not Region_Trade_Offer_Busy(cm:get_local_faction(), DIPLOMACY_SELECTED_FACTION) then
+					UIComponent(button_set1_uic:Find("button_send")):SetState("active");
+				else
+					UIComponent(button_set1_uic:Find("button_send")):SetState("inactive");
+				end
+			elseif not fits then
+				UIComponent(button_set1_uic:Find("button_send")):SetState("inactive");
+			end
 		end
 	else
 		tx_likelihood_uic:SetVisible(false);
 		UIComponent(button_set1_uic:Find("button_send")):SetState("inactive");
 	end
+end
+
+function Region_Trade_MP_Action(human_target)
+	if human_target then
+		return "region_offer";
+	end
+
+	return "region_trade";
 end
 
 function Region_Trade_MP_Data(target_faction_name, giving, receiving)
@@ -223,15 +256,15 @@ local function Region_Trade_MP_Region_Ok(region_name, owner, seen)
 		and region:garrison_residence():is_under_siege() ~= true;
 end
 
-function Region_Trade_MP_Valid(sender, target_faction_name, giving, receiving)
-	if FACTION_TURN ~= sender or type(target_faction_name) ~= "string" or target_faction_name == sender or #giving + #receiving == 0 then
+function Region_Trade_MP_Valid(sender, target_faction_name, giving, receiving, human_target)
+	if type(target_faction_name) ~= "string" or target_faction_name == sender or #giving + #receiving == 0 then
 		return false;
 	end
 
 	local faction = cm:model():world():faction_by_key(sender);
 	local target_faction = cm:model():world():faction_by_key(target_faction_name);
 
-	if target_faction:is_null_interface() or target_faction:is_human() or not FactionIsAlive(target_faction_name)
+	if target_faction:is_null_interface() or not faction:is_human() or target_faction:is_human() ~= (human_target == true) or not FactionIsAlive(sender) or not FactionIsAlive(target_faction_name)
 		or faction:is_horde() or target_faction:is_horde() or target_faction:at_war_with(faction) == true
 		or (FACTIONS_VASSALIZED_ANNEXING and FACTIONS_VASSALIZED_ANNEXING[target_faction_name] == true) then
 		return false;
@@ -261,7 +294,7 @@ function Region_Trade_MP(sender, data)
 	local giving_value = 0;
 	local receiving_value = 0;
 
-	if not Region_Trade_MP_Valid(sender, target_faction_name, giving, receiving) then
+	if FACTION_TURN ~= sender or not Region_Trade_MP_Valid(sender, target_faction_name, giving, receiving, false) then
 		Region_Trade_MP_Refused(sender);
 		return;
 	end
@@ -285,6 +318,249 @@ function Region_Trade_MP(sender, data)
 
 	for i = 1, #receiving do
 		Transfer_Region_To_Faction(receiving[i], sender);
+	end
+end
+
+REGION_TRADE_OFFERS = {};
+REGION_TRADE_OFFER_SERIAL = 0;
+
+local function Region_Trade_Faction_String(faction_name)
+	local faction_string = "factions_screen_name_"..faction_name;
+
+	if FACTIONS_DFN_LEVEL and FACTIONS_DFN_LEVEL[faction_name] and FACTIONS_DFN_LEVEL[faction_name] > 1 then
+		faction_string = "campaign_localised_strings_string_"..faction_name.."_lvl"..tostring(FACTIONS_DFN_LEVEL[faction_name]);
+	end
+
+	return faction_string;
+end
+
+local function Region_Trade_Message(faction_name, other_faction_name, key)
+	cm:show_message_event(
+		faction_name,
+		"message_event_text_text_mpfix_region_trade_"..key.."_title",
+		Region_Trade_Faction_String(other_faction_name),
+		"message_event_text_text_mpfix_region_trade_"..key.."_secondary",
+		true,
+		704
+	);
+end
+
+local function Region_Trade_Offer_Targets()
+	local targets = {};
+
+	for target_faction_name, _ in pairs(REGION_TRADE_OFFERS) do
+		table.insert(targets, target_faction_name);
+	end
+
+	table.sort(targets);
+
+	return targets;
+end
+
+function Region_Trade_Offer_Busy(sender, target_faction_name)
+	if REGION_TRADE_OFFERS[target_faction_name] or REGION_TRADE_OFFERS[sender] then
+		return true;
+	end
+
+	local targets = Region_Trade_Offer_Targets();
+
+	for i = 1, #targets do
+		if REGION_TRADE_OFFERS[targets[i]].from == sender or REGION_TRADE_OFFERS[targets[i]].from == target_faction_name then
+			return true;
+		end
+	end
+
+	return false;
+end
+
+function Region_Trade_Offer_MP(sender, data)
+	local target_faction_name = data.t;
+	local giving = Region_Trade_MP_List(data, "g");
+	local receiving = Region_Trade_MP_List(data, "d");
+
+	if FACTION_TURN ~= sender or not Region_Trade_MP_Valid(sender, target_faction_name, giving, receiving, true) or Region_Trade_Offer_Busy(sender, target_faction_name) then
+		Region_Trade_MP_Refused(sender);
+		return;
+	end
+
+	REGION_TRADE_OFFER_SERIAL = REGION_TRADE_OFFER_SERIAL + 1;
+	REGION_TRADE_OFFERS[target_faction_name] = {id = REGION_TRADE_OFFER_SERIAL, from = sender, turn = cm:model():turn_number(), giving = giving, receiving = receiving};
+
+	Region_Trade_Message(sender, target_faction_name, "offer_sent");
+	Region_Trade_Message(target_faction_name, sender, "offer");
+
+	if target_faction_name == cm:get_local_faction() then
+		Region_Trade_Offer_Show_Protected();
+	end
+end
+
+function Region_Trade_Offer_Reply_MP(sender, data)
+	local offer = REGION_TRADE_OFFERS[sender];
+
+	if not offer or offer.from ~= data.f or tostring(offer.id) ~= data.n then
+		return;
+	end
+
+	REGION_TRADE_OFFERS[sender] = nil;
+
+	if data.a ~= "1" then
+		Region_Trade_Message(offer.from, sender, "declined");
+		return;
+	end
+
+	if not Region_Trade_MP_Valid(offer.from, sender, offer.giving, offer.receiving, true) then
+		Region_Trade_MP_Refused(offer.from);
+		Region_Trade_MP_Refused(sender);
+		return;
+	end
+
+	for i = 1, #offer.giving do
+		Transfer_Region_To_Faction(offer.giving[i], sender);
+	end
+
+	for i = 1, #offer.receiving do
+		Transfer_Region_To_Faction(offer.receiving[i], offer.from);
+	end
+
+	Region_Trade_Message(offer.from, sender, "accepted");
+	Region_Trade_Message(sender, offer.from, "accepted");
+end
+
+function Region_Trade_Offers_Turn_Start(context)
+	local faction_name = context:faction():name();
+	local targets = Region_Trade_Offer_Targets();
+
+	for i = 1, #targets do
+		local offer = REGION_TRADE_OFFERS[targets[i]];
+
+		if (offer.from == faction_name and cm:model():turn_number() > offer.turn) or not FactionIsAlive(offer.from) or not FactionIsAlive(targets[i]) then
+			REGION_TRADE_OFFERS[targets[i]] = nil;
+
+			Region_Trade_Message(offer.from, targets[i], "lapsed");
+			Region_Trade_Message(targets[i], offer.from, "lapsed");
+
+			if targets[i] == cm:get_local_faction() then
+				Region_Trade_Offer_Hide_Protected();
+			end
+		end
+	end
+
+	if REGION_TRADE_OFFERS[faction_name] and faction_name == cm:get_local_faction() then
+		Region_Trade_Offer_Show_Protected();
+	end
+end
+
+function Region_Trade_Offer_Hide_Protected()
+	local ok, err = pcall(function()
+		local panel = cm:ui_root():Find("Region_Trade_Offer");
+
+		if panel then
+			UIComponent(panel):SetVisible(false);
+		end
+	end);
+
+	if not ok then
+		script_error("Region trade offer panel: "..tostring(err));
+	end
+end
+
+function Region_Trade_Offer_Show_Protected()
+	local ok, err = pcall(Region_Trade_Offer_Show);
+
+	if not ok then
+		script_error("Region trade offer panel: "..tostring(err));
+	end
+end
+
+local function Region_Trade_Offer_Region_Lines(regions)
+	local text = "";
+
+	if #regions == 0 then
+		return "\n- nothing";
+	end
+
+	for i = 1, #regions do
+		text = text.."\n- "..(REGIONS_NAMES_LOCALISATION[regions[i]] or regions[i]);
+	end
+
+	return text;
+end
+
+function Region_Trade_Offer_Show()
+	local offer = REGION_TRADE_OFFERS[cm:get_local_faction()];
+
+	if not offer then
+		return;
+	end
+
+	local root = cm:ui_root();
+
+	if not root:Find("Region_Trade_Offer") then
+		root:CreateComponent("Region_Trade_Offer", "UI/new/buffer_warning");
+	end
+
+	local panel_uic = UIComponent(root:Find("Region_Trade_Offer"));
+	local scroll_frame_uic = UIComponent(panel_uic:Find("scroll_frame"));
+	local info = Get_DFN_Localisation(offer.from).." offers a trade of regions.\n\nWe give:"..Region_Trade_Offer_Region_Lines(offer.receiving).."\n\nWe receive:"..Region_Trade_Offer_Region_Lines(offer.giving);
+
+	UIComponent(panel_uic:Find("heading_txt")):SetStateText("Region Trade Offer");
+	UIComponent(panel_uic:Find("dy_buffer_info")):SetStateText(info);
+	UIComponent(panel_uic:Find("txt")):SetStateText("Accept to trade these regions now. Decline to refuse. The offer lapses at the start of their next turn.");
+	scroll_frame_uic:DestroyChildren();
+
+	if FACTIONS_WITH_IMAGES and HasValue(FACTIONS_WITH_IMAGES, offer.from) then
+		scroll_frame_uic:CreateComponent("faction_logo", "UI/new/faction_flags/"..offer.from.."_flag_big");
+	else
+		scroll_frame_uic:CreateComponent("faction_logo", "UI/new/faction_flags/mk_fact_unknown_flag_big");
+	end
+
+	local faction_logo_uic = UIComponent(scroll_frame_uic:Find(0));
+	local scroll_frame_uicX, scroll_frame_uicY = scroll_frame_uic:Position();
+
+	faction_logo_uic:SetMoveable(true);
+	faction_logo_uic:MoveTo(scroll_frame_uicX + 152, scroll_frame_uicY + 70);
+	faction_logo_uic:SetMoveable(false);
+	faction_logo_uic:SetInteractive(false);
+
+	panel_uic:SetVisible(true);
+end
+
+function Region_Trade_Offer_Clicked(component)
+	local ok, result = pcall(function()
+		local uic = UIComponent(component);
+
+		for i = 1, 12 do
+			if uic:Id() == "Region_Trade_Offer" then
+				return true;
+			elseif uic:Id() == "root" then
+				return false;
+			end
+
+			local parent = uic:Parent();
+
+			if not parent then
+				return false;
+			end
+
+			uic = UIComponent(parent);
+		end
+
+		return false;
+	end);
+
+	return ok and result == true;
+end
+
+function Region_Trade_Offer_Answer(accept)
+	local offer = REGION_TRADE_OFFERS[cm:get_local_faction()];
+	local reply = "0";
+
+	if accept then
+		reply = "1";
+	end
+
+	if not offer or MP_Send("region_offer_reply", {f = offer.from, a = reply, n = tostring(offer.id)}) then
+		UIComponent(cm:ui_root():Find("Region_Trade_Offer")):SetVisible(false);
 	end
 end
 
@@ -313,7 +589,7 @@ local function Process_Region_Trade()
 	local faction_name = cm:get_local_faction();
 
 	if cm:is_multiplayer() == true then
-		MP_Send("region_trade", Region_Trade_MP_Data(DIPLOMACY_SELECTED_FACTION, regions_giving, regions_recieving));
+		MP_Send(Region_Trade_MP_Action(cm:model():world():faction_by_key(DIPLOMACY_SELECTED_FACTION):is_human()), Region_Trade_MP_Data(DIPLOMACY_SELECTED_FACTION, regions_giving, regions_recieving));
 	else
 		if #regions_giving > 0 then
 			for i = 1, #regions_giving do
@@ -389,7 +665,9 @@ local function Open_Region_Trading_Panel()
 end
 
 function OnComponentLClickUp_Region_Trading_UI(context)
-	if context.string == "button_trade_regions" then
+	if (context.string == "button_buffer_confirm" or context.string == "button_buffer_cancel") and cm:is_multiplayer() == true and Region_Trade_Offer_Clicked(context.component) then
+		Region_Trade_Offer_Answer(context.string == "button_buffer_confirm");
+	elseif context.string == "button_trade_regions" then
 		local diplomacy_faction = cm:model():world():faction_by_key(DIPLOMACY_SELECTED_FACTION);
 
 		if diplomacy_faction then
@@ -482,7 +760,7 @@ function TimeTrigger_Region_Trading_UI(context)
 							return;
 						end
 
-						if cm:is_multiplayer() == true and (not MP_Send_Available() or diplomacy_faction:is_human()) then
+						if cm:is_multiplayer() == true and not MP_Send_Available() then
 							return;
 						end
 
@@ -495,3 +773,52 @@ function TimeTrigger_Region_Trading_UI(context)
 		Open_Region_Trading_Panel();
 	end
 end
+
+cm:register_saving_game_callback(
+	function(context)
+		if cm:is_multiplayer() == true then
+			local targets = Region_Trade_Offer_Targets();
+			local offers_string = "";
+
+			for i = 1, #targets do
+				local offer = REGION_TRADE_OFFERS[targets[i]];
+
+				offers_string = offers_string..targets[i].."|"..offer.from.."|"..tostring(offer.turn).."|"..table.concat(offer.giving, ":").."|"..table.concat(offer.receiving, ":").."|"..tostring(offer.id)..";";
+			end
+
+			cm:save_value("REGION_TRADE_OFFERS", offers_string, context);
+			cm:save_value("REGION_TRADE_OFFER_SERIAL", REGION_TRADE_OFFER_SERIAL, context);
+		end
+	end
+);
+
+cm:register_loading_game_callback(
+	function(context)
+		REGION_TRADE_OFFERS = {};
+		REGION_TRADE_OFFER_SERIAL = 0;
+
+		if cm:is_multiplayer() == true then
+			local offers_string = cm:load_value("REGION_TRADE_OFFERS", "", context);
+
+			REGION_TRADE_OFFER_SERIAL = cm:load_value("REGION_TRADE_OFFER_SERIAL", 0, context);
+
+			for entry in string.gmatch(offers_string, "([^;]+)") do
+				local target_faction_name, from, turn, giving, receiving, id = string.match(entry, "^([^|]+)|([^|]+)|([^|]+)|([^|]*)|([^|]*)|([^|]+)$");
+
+				if target_faction_name then
+					local offer = {id = tonumber(id), from = from, turn = tonumber(turn), giving = {}, receiving = {}};
+
+					for region_name in string.gmatch(giving, "([^:]+)") do
+						table.insert(offer.giving, region_name);
+					end
+
+					for region_name in string.gmatch(receiving, "([^:]+)") do
+						table.insert(offer.receiving, region_name);
+					end
+
+					REGION_TRADE_OFFERS[target_faction_name] = offer;
+				end
+			end
+		end
+	end
+);

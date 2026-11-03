@@ -49,7 +49,7 @@ local function machine(net, local_faction, opts)
 	opts = opts or {}
 	local m = Mock.new(world_opts(true, local_faction))
 	local env = Scenario.load(m, SCRIPTS)
-	local ui = { visible = {} }
+	local ui = { visible = {}, panel_visible = true } -- the prompt is open when its confirm is clicked
 	setup(m, env, ui)
 	if not opts.no_twase then net.attach(m, env, local_faction) end
 	env.Add_MK1212_Common_Listeners()

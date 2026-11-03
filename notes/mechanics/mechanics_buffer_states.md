@@ -49,6 +49,7 @@
     - Not the `create_force` callback (first version, changed in review): vanilla `force_created` calls it only when the new general stands exactly on the settlement's tile, which a faction with no regions most likely never does, so it would almost never fire. The callback stays empty, as in SP.
     - Left as in SP: vanilla's `campaign_manager_create_force_<id>` listener is never removed when `force_created` finds no match, and runs again at each later `ScriptedForceCreated`. Harmless, and the same on every PC.
   - The pending transfers are saved (`BUFFER_MP_PENDING`, MP only, sorted).
+  - In MP the click listener ignores clicks from the region trade offer pop-up (RT-2), which reuses this prompt's layout and button names.
   - `MP_SEND_PROTOCOL` 9 (two new actions, `buffer_release` and `buffer_transfer`).
 - **SP:** unchanged (baseline test against `original/`). SP saves gain no key.
 - **Proof:** `tests/mechanics/mechanics_buffer_states_mp_send_test.lua`, 17 tests:

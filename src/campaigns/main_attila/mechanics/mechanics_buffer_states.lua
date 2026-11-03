@@ -168,6 +168,11 @@ function CreateBufferStateUI()
 end
 
 function OnComponentLClickUp_Buffer_UI(context)
+	if cm:is_multiplayer() == true and (context.string == "button_buffer_confirm" or context.string == "button_buffer_cancel")
+		and Region_Trade_Offer_Clicked and Region_Trade_Offer_Clicked(context.component) then
+		return;
+	end
+
 	if context.string == "button_release_buffer_state" then
 		local root = cm:ui_root();
 		local panBufferWarning = UIComponent(root:Find("Buffer_Warning"));
@@ -204,7 +209,7 @@ function OnComponentLClickUp_Buffer_UI(context)
 		local root = cm:ui_root();
 		local btnBuffer = UIComponent(root:Find("button_release_buffer_state"));
 
-		if Buffer_MP_Click_Path() and type(REGION_SELECTED) == "string" and REGION_SELECTED ~= "" then
+		if Buffer_MP_Click_Path() and type(REGION_SELECTED) == "string" and REGION_SELECTED ~= "" and UIComponent(root:Find("Buffer_Warning")):Visible() then
 			MP_Send("buffer_release", {region = REGION_SELECTED});
 		end
 

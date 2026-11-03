@@ -4,3 +4,13 @@ message_event_text_text_mpfix_annexation_begun_secondary	The annexation of this 
 message_event_text_text_mpfix_region_trade_refused_title	Region Trade Refused	true
 message_event_text_text_mpfix_region_trade_refused_primary	The trade did not go through	true
 message_event_text_text_mpfix_region_trade_refused_secondary	The region trade was refused: by the time it arrived, the regions, the other faction or the value of the deal no longer allowed it. Nothing has changed hands. Open the trade again to see what is possible now.	true
+message_event_text_text_mpfix_region_trade_offer_title	Region Trade Offer	true
+message_event_text_text_mpfix_region_trade_offer_secondary	This faction offers to trade regions with us. Accept or decline it in the pop-up. The offer lapses at the start of their next turn.	true
+message_event_text_text_mpfix_region_trade_offer_sent_title	Region Trade Offered	true
+message_event_text_text_mpfix_region_trade_offer_sent_secondary	Our offer of a region trade has been sent. The regions change hands only if they accept, and the offer lapses at the start of our next turn.	true
+message_event_text_text_mpfix_region_trade_accepted_title	Region Trade Accepted	true
+message_event_text_text_mpfix_region_trade_accepted_secondary	The region trade has been accepted and the regions have changed hands.	true
+message_event_text_text_mpfix_region_trade_declined_title	Region Trade Declined	true
+message_event_text_text_mpfix_region_trade_declined_secondary	Our region trade offer has been declined. Nothing has changed hands.	true
+message_event_text_text_mpfix_region_trade_lapsed_title	Region Trade Lapsed	true
+message_event_text_text_mpfix_region_trade_lapsed_secondary	The region trade offer has lapsed: it was not answered in time, or one side has fallen. Nothing has changed hands.	true
