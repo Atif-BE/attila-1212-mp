@@ -136,23 +136,23 @@ These come up again and again. Each needs one shared solution before any script 
 
 | Area | MP state today | Worst | Notes |
 |---|---|---|---|
-| Boot (`scripting`, `mk1212_start`) | Active | MEDIUM | Initializers run with no `pcall`. `boot_req` hides failed loads. A per-machine `cm:shutdown()` check. |
+| Boot (`scripting`, `mk1212_start`) | Active | LOW | START-1/BOOT-3 (protected initializers) and BOOT-1 (shared shutdown check) fixed. BOOT-2 safe today (faction scripts are UI-only). START-3 dev fog toggle accepted (hard-coded off). |
 | Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the same-patch-state rule. Change Capital: external exe edits the save. |
-| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1, VAS-2, VAS-4 fixed (VAS-3 is a dead branch, left as is). See COM-2..8, LOC, GUI. |
+| common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1, VAS-2, VAS-4, COM-2, COM-5, COM-6, COM-7 fixed (VAS-3 is a dead branch, left as is). LOC-1 accepted (display only). COM-4/COM-8 skipped (S1). See COM-3, GUI. |
 | Occupation decisions | SP-only | HIGH | UI pick + local faction + timer |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
-| Mongols / Timurids invasions | Active | MEDIUM | MONG-1/TIM-1 fixed (synced spawns). Remaining: duplicate precursor incidents with 2+ humans; MONG-6/TIM-4 id collisions (LOW). |
+| Mongols / Timurids invasions | Active | LOW | MONG-1/TIM-1 (synced spawns) and MONG-4/TIM-3 (precursor once per round) fixed. Left: MONG-6/TIM-4 id collisions, the same on every PC (not a desync). |
 | Mongol historical army | Off (flag) | HIGH | Real-time callback retries |
 | Lucky Nations / Ironman / Challenges | Off in MP (fixed) | — | LUCK-1, IRON-1..3, CHAL-1 fixed |
 | Kingdoms (8 formable) | Partial | HIGH (latent) | MP auto-forms deterministically. The SP decision path uses the local faction. Poland, Armenia, Spain, Italy, the Golden Horde, the Ilkhanate, Persia and Byzantium: human asked by synced dilemma in MP (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2, KPER-2, KBYZ-2); all formations done. |
-| Byzantium (greek fire, reconquest) | Partial | HIGH | Greek fire `math.random` is hidden only by a nil bug. `BYZ_ANATOLA` typo. |
-| Story (England, France, Reconquista, ...) | Active | MEDIUM | Nil errors, unsaved trackers, missions overridden when two humans play |
-| Nicknames | Active | MEDIUM | `cm:random_number` inside `pairs()`, on display-only state |
+| Byzantium (greek fire, reconquest) | Partial | LOW | GF-1 and GF-4 fixed (latent: the explosion is unreachable). BYZR-1 typo skipped (S1). Restoring Rome is a synced choice (BYZR-4). |
+| Story (England, France, Reconquista, ...) | Active | LOW | FRA-1, ENG-1/FRA-2, ENG-3 fixed. RECQ-1 skipped (S1). The remaining errors are the same on every PC (below). |
+| Nicknames | Active | LOW | NICK-1 accepted (synced RNG, fixed draw count), NICK-2 fixed, NICK-3 skipped (S1). |
 | Starting battle Las Navas | Active | MEDIUM | Q4 |
-| Mechanics: Settle Upkeep, Silk Road, Plague | Active | MEDIUM | Plague messages only `HUMAN_FACTIONS[1]/[2]` |
+| Mechanics: Settle Upkeep, Silk Road, Plague | Active | LOW | PLAGUE-1 not applicable (MP has at most two players). SILK-1 achievement unlock is local only. |
 | Mechanics: War Weariness | Active | LOW | WW-1 fixed (Normal rate in MP). WW-2/3 remain. |
-| Mechanics: Dynamic Faction Names | Partial | HIGH (if Decisions enabled) | HRE members can become empires in MP (empty `mkHRE`) |
-| Islam (Mecca active, Hajj not required) | Active | MEDIUM / HIGH | Mecca errors. Hajj is hard-coded to P1/P2. |
+| Mechanics: Dynamic Faction Names | Active | MEDIUM | DFN-1 fixed (no promotion at an MP load). DFN-2 resolved by HREF-1 (HRE on in MP). Rank-ups automatic in MP, shown in the panel (DFN-5). |
+| Islam (Mecca active, Hajj not required) | Active | LOW | MECCA-1 fixed; MECCA-2 skipped (S1). Hajj is never required (HAJJ-1 only if it is ever enabled). |
 | Pope: favour, succession | Active | MEDIUM (PFAV-2 fixed) | Succession uses a queued kill (POPE-6). The excommunication-lift error. Double registration on revival. |
 | Pope: crusades | Enabled in MP (CRUS-1..11): **with TWASE on every PC humans join with SP's army button (PUI-5, the bundle on the army clicked); without it** by synced dilemma (PUI-1). The armies on crusade are wiped at each crusade's end (PUI-6, decided). | MEDIUM | Start and joins seen 2026-10-31 (2 instances, 1 PC); the crusade's end not yet |
 | Pope: UI, college | SP-only / not required | HIGH | Crusader recruitment stays SP-only (PUI-2) |

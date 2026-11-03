@@ -15,6 +15,8 @@
 - Fix direction: Don't change state in the initializer on loaded games (only on `is_new_game()`); leave promotion to FactionTurnStart.
 
 ### DFN-2 MEDIUM — HRE exclusions use a never-initialised `mkHRE` in MP
+- **Status:** RESOLVED by HREF-1 (2026-10-31), no change | Confidence: HIGH
+- **Reason:** HRE is on in MP since slice B (`notes/mechanics/hre/MP_PLAN.md`), so `mkHRE.factions` and `emperor_key` are live and saved there, and the exclusions work as in SP. Covered by `tests/mechanics/dfn_panel_mp_test.lua`.
 - Where: `:52`, `:81`, `:164`, `:178`, `:191`, `:229-234`, `:316-321`. `mkHRE` is created unconditionally by `require("mechanics/hre/mechanics_hre")` (`mechanics/main.lua:25`, `mechanics/hre/mechanics_hre.lua:10`), `mkHRE.factions = {}` (`mechanics/hre/mechanics_hre_factions.lua:31`), and it is populated only in `mkHRE:Add_Faction_Listeners` on a new game (`mechanics_hre_factions.lua:107-108`), which is SP-only (`mechanics/main.lua:34`).
 - What: In MP `mkHRE` is truthy but `mkHRE.factions` is empty and `emperor_key` stays `"mk_fact_hre"`, so the "not an HRE member" check for empire formation always passes in MP.
 - Why it matters for MP: not a desync (same on every machine), but MP rules differ from SP: HRE member factions (including human ones) auto-become empires in MP. This matters when HRE is re-enabled in MP, because DFN ranks already granted would conflict with HRE state.
