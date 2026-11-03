@@ -468,12 +468,17 @@ test("Q15 A: an objectives click on turns 1-7 types the PC's request into the MP
 	ok(has_note(m, "q15_relay", "chat"), "no chat layout note")
 end)
 
-test("Q15 A: with no chat, or no send button, it notes why; nothing is typed on turn 8, or without the pack from turn 1", function()
+test("Q15 A: with no chat it sends its own spawn directly, so B can still be tested; no send button is noted; nothing on turn 8, or without the pack", function()
 	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
 	local calls = chat_ui(m, env, { no_chat = true })
 	click(m, "button_missions")
+	click(m, "button_missions")
 	eq(calls, {})
-	ok(has_note(m, "q15_relay", "request", "skipped", "no_chat"), "no skip note")
+	eq(sends(m), {
+		{ "create_force", "mk_fact_france", "att_rom_cohors", "r_paris", 1, 2, "mpfix_q15_mk_fact_france_1", true },
+		{ "create_force", "mk_fact_france", "att_rom_cohors", "r_paris", 1, 2, "mpfix_q15_mk_fact_france_2", true },
+	})
+	ok(has_note(m, "q15_relay", "request", "no_chat", "send_direct"), "no direct-send note")
 
 	local m2, env2 = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
 	local calls2 = chat_ui(m2, env2, { no_button = true })

@@ -28,7 +28,7 @@ After a crash, reload the latest of those saves and carry on: a reload replays e
 
 ## Request by chat, relayed by the host (`q15_relay`, Blocker 1)
 
-MP only, turns 1-7, needs a new campaign with the test pack. Q14 showed that a queued command reaches every PC only when the host sends it. This tests the two parts still missing: (A) a client's request reaching the host through the MP chat, the host's script then sending it on, and (B) the army each send leaves being removed again. Each objectives click types `#mpfix_q15 <faction> <n>` into the chat and sends it. Every PC reads the chat once a second, and for each new request sends a queued spawn of one `att_rom_cohors` army at the requester's capital. At the spawn event every PC queues that army's kill. Only the host's commands should run, so each request should make one army appear at the requester's capital and go again.
+MP only, turns 1-7, needs a new campaign with the test pack. Q14 showed that a queued command reaches every PC only when the host sends it. This tests the two parts still missing: (A) a client's request reaching the host through the MP chat, the host's script then sending it on, and (B) the army each send leaves being removed again. Each objectives click types `#mpfix_q15 <faction> <n>` into the chat and sends it. In a campaign with no chat (the one-PC rig: `skipped no_chat`, 2026-11-03), the click sends the spawn straight away instead (`no_chat send_direct`), so only part B is tested there: the host's click should make an army that appears and goes again on both PCs, and the client's click nothing. Every PC reads the chat once a second, and for each new request sends a queued spawn of one `att_rom_cohors` army at the requester's capital. At the spawn event every PC queues that army's kill. Only the host's commands should run, so each request should make one army appear at the requester's capital and go again.
 
 1. **Test A (the host requests).** At the host's turn, the host clicks the objectives button once. The message should show in both chats. Note whether an army appears at the host's capital and goes again, on both PCs.
 2. **Test B (the client requests at its own turn).** At Player 2's turn, Player 2 clicks it once. The same at Player 2's capital.
@@ -51,6 +51,8 @@ Both: save, quit, and send the tracer logs. Compare between the two PCs: the lea
 If the game desyncs at any point, note the turn and what was happening, and whether a question was open: after the resync, note whether it came back. Send the logs from both PCs.
 
 ## Session log
+
+**2026-11-03 17:18, MP co-op, 2 instances on 1 PC (host: Genoa, client: Sicily), `q15_relay`.** Logs `..._20261103_171849.log`. Both PCs logged `q15_relay request skipped no_chat` on each click: the campaign has no `multiplayer_chat` component on the rig, and the players could not open a chat either. Part A cannot be tested on this rig. All lines match. The probe now sends the spawn straight away when there is no chat, for part B.
 
 **2026-11-03 17:00, MP co-op, 2 instances on 1 PC (host: Genoa, client: Sicily), tracer v11, `q14_queued_click`.** Logs: `..._mk_fact_genoa_20261103_170058.log` (Host instance), `..._mk_fact_sicily_20261103_170058.log` (Player2). Turn 1 only, no desync.
 - Test 1 (host at its turn, 1 click): `ScriptedForceCreated string=mpfix_q14_mk_fact_genoa_1` in both logs; the new army `force:303` the same in both.

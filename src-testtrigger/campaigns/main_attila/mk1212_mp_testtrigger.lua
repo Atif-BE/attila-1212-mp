@@ -45,6 +45,7 @@
 --        chat and presses send. Every PC reads the chat list once a second, and for each new request sends a queued
 --        create_force for the requesting faction at its capital (unit att_rom_cohors, which no 1212 faction recruits, id
 --        "mpfix_q15_<faction>_<n>"). Only the host's send should run, so no PC needs to know which one is the host.
+--        With no chat in the campaign, the click sends its own spawn straight away, so B can still be tested.
 --     B. Clean-up. At ScriptedForceCreated with such an id, every PC queues a kill of that faction's first army of at most
 --        2 units (the general's bodyguard and the marker) with att_rom_cohors that is not already targeted, so the army
 --        appears and goes again; again only the host's kill should run.
@@ -485,6 +486,7 @@ local function q15_tree(uic, depth)
 end
 
 local q15_add_texts; -- defined below
+local Q15_Relay; -- defined below
 
 -- The highest request number already in the chat for a faction, so a reload does not reuse one.
 local function q15_highest_in_chat(faction_name)
@@ -513,7 +515,11 @@ local function Q15_Request()
 	local chat_uic = q15_find("multiplayer_chat");
 
 	if not chat_uic then
-		note("q15_relay", "request", "skipped", "no_chat");
+		-- No chat in this campaign (the one-PC rig, 2026-11-03): send the spawn straight away, as Q14 did, so the
+		-- clean-up (B) can still be tested. Only the host's send should run.
+		q15_requests = q15_requests + 1;
+		note("q15_relay", "request", "no_chat", "send_direct", "n=" .. q15_requests);
+		Q15_Relay(faction_name, q15_requests);
 		return;
 	end
 
@@ -557,7 +563,7 @@ q15_add_texts = function(uic, texts, depth)
 end
 
 -- Every PC sends this; a queued command from a client runs nowhere (Q14), so only the host's send should run.
-local function Q15_Relay(faction_name, number)
+Q15_Relay = function(faction_name, number)
 	local key = faction_name .. "_" .. number;
 
 	if q15_seen[key] then
