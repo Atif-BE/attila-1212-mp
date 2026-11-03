@@ -6,7 +6,7 @@
 -----------------------------------------------------------------------------------------------------------------------
 -----------------------------------------------------------------------------------------------------------------------
 
-MP_SEND_PROTOCOL = "7"; -- bump whenever a handler or the message format changes
+MP_SEND_PROTOCOL = "8"; -- bump whenever a handler or the message format changes
 MP_SEND_PREFIX = "mpfix1|";
 
 local mp_send_handlers = {};
