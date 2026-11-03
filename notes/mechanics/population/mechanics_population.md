@@ -5,6 +5,15 @@
 ## Findings
 
 ### POP-1 MEDIUM — Save/load callbacks registered at require time, also in MP
+- **Status:** FIXED (2026-11-04, Population slice A) | Confidence: HIGH
+- **Fix:** `Add_Population_Listeners` (`src/.../mechanics_population.lua`) sets Population up as for a new game when an MP campaign loads with empty population tables, and `Add_Population_Economy_Listeners(setup)` then applies the size bundles a new game gets. SP is unchanged: the setup still runs only on a new game.
+- **Proof:** `tests/mechanics/population/population_model_test.lua`: the setup at load gives the same tables and size bundles as a new game. A save that has population keeps it. Host and client give the same log. SP's new game and load match `original/`.
+- **Confidence reason:** HIGH. The crash and its cause (`:802` indexing a missing region) are reproduced and removed, and the setup runs from the first tick on every PC. Population is still off in MP until slice B, so nothing reaches it in game yet.
+- **In-game:** not yet tested.
+- Noted in review (2026-11-04), none a desync:
+  - The setup's technology pass refreshes `FACTION_TURN`'s regions once per researched technology. `FACTION_TURN` is loaded from the save, so it is the same on every PC. It is a one-off cost on the first load.
+  - The setup's bundles go out at the first tick of that load. A PC loading such a save alone (a rejoin) would issue them alone. Every PC loading the save together is the S1 assumption (`STATUS.md`).
+  - Units already queued in the old save aren't in the recruitment mirror, so `UnitTrained` finds nothing for them. That is the same on every PC.
 - Where: `original/campaigns/main_attila/mechanics/population/mechanics_population.lua:904-930` (top level, not inside `Add_Population_Listeners`).
 - What: In MP, the 9 population tables stay `{}` (declared at `:48-56`), so each save writes 9 empty-string keys and each load restores empty tables.
 - Why it matters for MP: Not a desync today (every machine writes/reads the same empty values). It becomes a problem if Population is turned on for an EXISTING MP save: the loaded tables are empty, `cm:is_new_game()` is false so the init block at `:174-211` is skipped, and the unconditional loop at `:213-216` -> `Update_Faction_Total_Population` (`:802`) indexes `POPULATION_REGIONS_POPULATIONS[region][i]` on nil -> script error. `Add_Population_Economy_Listeners` / `Add_Population_UI_Listeners` (`:218-219`) never run. Same applies to any save from before the mechanic was turned on.
@@ -29,10 +38,24 @@
 - Fix direction: store tech bonuses as integer basis points (e.g. 25 = 0.0025) or recompute from `POPULATION_FACTION_TECH_RESEARCHED` on load.
 
 ### POP-5 MEDIUM — `pairs()` order decides float accumulation order of tech bonuses
+- **Status:** FIXED (2026-11-04, Population slice A) | Confidence: HIGH
+- **Fix:** in MP, `Check_Technologies_Population` iterates over sorted keys (`population_pairs`). SP keeps `pairs`, so its float sums are unchanged.
+- **Proof:** `tests/mechanics/population/population_model_test.lua`, "O1 (POP-5)": the technology table rebuilt with a different `pairs` order gives the same log, bonuses and researched list. Before the fix the researched list's order differed.
+- **Confidence reason:** HIGH. The order no longer depends on how the table was built.
+- **In-game:** not yet tested.
 - Where: `Check_Technologies_Population` `:854-866` (`pairs(POPULATION_TECHNOLOGIES_TO_GROWTH)`, `+ v[i]` at `:858`, `table.insert` at `:861`).
 - What: At new game (`:198`) several techs can be added in one call; the float sum order follows hash order.
 - Why it matters for MP: Same binary + same table constructor gives the same order on every machine, so it is deterministic in practice (no desync seen). Fragile: float addition is not associative, so any machine-specific table history would change the last bit. Low practical risk; flag for the fix together with POP-4 (integer math removes it).
 - Fix direction: iterate sorted keys, or use integer math.
+
+### POP-9 MEDIUM — The raiding cleanup at a human's turn start follows `pairs` order (O1)
+- **Status:** FIXED (2026-11-04, Population slice A) | Confidence: HIGH
+- Where: `FactionTurnStart_Population` `:234-249` (`pairs(POPULATION_REGIONS_CHARACTERS_RAIDING)`): each entry removes stale raiders and recomputes its region's growth, which re-applies `mk_bundle_population_bundle_region` (POP-8).
+- Why it matters for MP: the bundles are applied in `pairs` order. That order comes from how the table was built, and a table rebuilt from a save, or built in a different order, iterates differently (PLAYBOOK O1). The end state is the same, but the command order isn't.
+- **Fix:** in MP the loop iterates over sorted keys (`population_pairs`). SP keeps `pairs`. `Compute_Region_Growth`'s own raiding loop (`:694`) only subtracts the same constant per match, so its order can't change the result. It is left as is.
+- **Proof:** `tests/mechanics/population/population_model_test.lua`, "O1: the raiding cleanup": two machines whose raiding tables iterate differently give the same log and state. Before the fix the bundle order differed.
+- **Confidence reason:** HIGH. The order no longer depends on the table.
+- **In-game:** not yet tested.
 
 ### POP-6 MEDIUM — Runtime errors in listeners (deterministic, but they abort the handler)
 - Where: `RegionRebels_Population` `:507-508` calls `toupper(...)`, which is not defined anywhere in `original/` (grep: no `function toupper`), so the RegionRebels listener errors on the first iteration and does nothing. `CharacterTurnEnd_Population` `:333` `not a == b` is always false (precedence bug), so raiders are never cleared there. `CheckArmyReplenishment` `:382` overwrites (`=`) instead of summing cost per class. `Apply_Region_Growth_Factionwide` `:735` checks the pre-update alias (works only because it is the same table).

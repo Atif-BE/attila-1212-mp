@@ -28,7 +28,7 @@ Population is the last SP-only feature on the enable list (`STATUS.md`, order of
 | POPUI-4 | U1, T1 | General replacement: the 0.5 s timer sends `pop_replace` (old CQI, new CQI). The handler moves the queue entry if both characters belong to the sender. 1212's typo (`POPULATION_COMMANDER_TO_REPLACE`) is left as is. |
 | POPUI-5 | UI only | No change. |
 | POP-4 | S1 | Skipped under the S1 decision: every PC loads the same save. |
-| POP-5, and `pairs` over `POPULATION_REGIONS_CHARACTERS_RAIDING` (`:234`, `:694`) | O1 | Accepted with a reason, not changed. The tables are built by the same model events in the same order on every PC, or loaded from the same save, and Lua 5.1's string hash has no per-process seed, so the order is the same on every PC. `:694` only subtracts a constant, so the order doesn't change the result. Sorting would change SP's float sums. A determinism test with the insert order perturbed proves the `:234` loop's log is still the same. |
+| POP-5, POP-9 (`pairs` over `POPULATION_REGIONS_CHARACTERS_RAIDING`, `:234`) | O1 | Sorted keys in MP (`population_pairs`). SP keeps `pairs`, so its float sums don't change. Done in slice A. `:694` only subtracts a constant, so its order can't change the result. It is left as is. |
 | POP-6 | — | Left as in SP (user). |
 | POP-7 | — | Kept (AI doesn't spend). |
 | POP-8 | — | All callers are model events or handlers. No change. |
@@ -48,8 +48,10 @@ Nothing ships to players until C is done. Population stays off in MP until B.
 
 **A. Deterministic model, Population still off in MP.** Each with a red determinism test first.
 1. POP-1: the first-run setup in MP when the loaded tables are empty. SP is unchanged: Population has always run there, so its saves are never empty. The SP baseline test proves it.
-2. The O1 test for the raiding loop (insert order perturbed, logs equal).
-3. The scenario harness can load all five population files. Extend the mock where they need more (verify each API in the vanilla libs first).
+2. O1: sorted iteration in MP for the technology and raiding loops (POP-5, POP-9), tested with tables rebuilt in a different order.
+3. The scenario harness can load all five population files. The mock gained garrisons, sieges, food shortage, technologies, character types and navies (all checked against TWASE's Attila API dump). The population test world is `tests/lib/population_machine.lua`.
+
+**Slice A done 2026-11-04.**
 
 **B. Enable, clicks spend nothing.**
 4. `Add_Population_Listeners` in the MP branch of `Mechanic_Initializer`.

@@ -22,6 +22,10 @@
 -- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
 -- These are read live, so a test can change them, or empty the lists, between turns.
 --
+-- Population: factions[i].sieges = { region_key = true } (garrison under siege), food_shortage = true, techs = { keys }.
+-- A force's region = key puts its general in that region (has_region, region()); type = "colonel" etc. for character_type;
+-- navy = true for is_navy.
+--
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors and force generals (by forces[i].cqi; null interface
 -- otherwise);
@@ -175,8 +179,10 @@ function Mock.new(opts)
 				military_force = function() return force end,
 				has_region = function() return fc.at_sea ~= true end,
 				region = function()
+					if fc.region then return region_by_key[fc.region] or error("mock world: unknown region " .. tostring(fc.region), 2) end
 					return strict("region", { majority_religion = function() return fc.region_religion or "att_rel_chr_catholic" end })
 				end,
+				character_type = function(_, t) return (fc.type or "general") == t end,
 			})
 			local units = {}
 			for _ = 1, (fc.units or 0) do
@@ -194,6 +200,7 @@ function Mock.new(opts)
 				has_general = function() return true end,
 				general_character = function() return general end,
 				is_army = function() return fc.navy ~= true end,
+				is_navy = function() return fc.navy == true end,
 				unit_list = function() return list_of(units, "unit_list") end,
 			})
 			return force
@@ -237,6 +244,13 @@ function Mock.new(opts)
 				return false
 			end,
 			is_horde = function() return f.horde == true end,
+			has_food_shortage = function() return f.food_shortage == true end,
+			has_technology = function(_, key)
+				for _, t in ipairs(f.techs or {}) do
+					if t == key then return true end
+				end
+				return false
+			end,
 			home_region = function() return own_regions[1] or null_interface end,
 			has_home_region = function() return own_regions[1] ~= nil end,
 			has_faction_leader = function() return f.leader_cqi ~= nil end,
@@ -268,12 +282,13 @@ function Mock.new(opts)
 				})
 				characters_by_cqi[governor_cqi] = governor
 			end
-			local slots = {}
+			local slots, buildings = {}, {}
 			for _, b in ipairs((f.buildings or {})[key] or {}) do
 				local building = strict("building", {
 					name = function() return b.name end,
 					percent_health = function() return b.health or 100 end,
 				})
+				table.insert(buildings, building)
 				table.insert(slots, strict("slot", {
 					has_building = function() return true end,
 					building = function() return building end,
@@ -289,6 +304,12 @@ function Mock.new(opts)
 				has_governor = function() return governor ~= nil end,
 				governor = function() return governor or null_interface end,
 				public_order = function() return (f.public_order or {})[key] or 0 end,
+				garrison_residence = function()
+					return strict("garrison_residence", {
+						buildings = function() return list_of(buildings, "building_list") end,
+						is_under_siege = function() return (f.sieges or {})[key] == true end,
+					})
+				end,
 			})
 			table.insert(own_regions, region)
 			table.insert(regions, region)
