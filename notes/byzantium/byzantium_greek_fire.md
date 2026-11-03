@@ -26,11 +26,15 @@
 - What: after a refusal the timer is nil and reloads as 0. Harmless because the matching `GREEK_FIRE_*` flag is false. Deterministic.
 
 ### GF-4 HIGH (latent) (L1) — The explosion damage runs on a local event
-- **Status:** OPEN (2026-10-30), latent: unreachable today for the same reason as GF-1 (the explosion dilemma is never issued).
+- **Status:** FIXED (2026-11-03) | Confidence: HIGH (latent: unreachable today for the same reason as GF-1, the explosion dilemma is never issued)
+- **Fix:** the damage moved to `Greek_Fire_Explosion_Damage` (`src/campaigns/main_attila/byzantium/byzantium_greek_fire.lua`). In MP it runs from `DilemmaChoiceMadeEvent` for the explosion dilemma, whatever the choice, before 1212's choice handling; `DillemaOrIncidentStarted` no longer does anything in MP. SP unchanged (damage when the dilemma starts).
+- **Proof:** `tests/byzantium/byzantium_greek_fire_test.lua`: "GF-4 MP": a PC that sees the dilemma start and one that does not, with different `math.random` streams, give identical logs and draws for choices 0 and 1 (against the old code only the first PC damaged the city). "GF-4 MP: another dilemma's choice": no damage. "GF-4 SP": damage once at the start, not again at the choice.
+- **Confidence reason:** `DilemmaChoiceMadeEvent` is proven to fire on every PC with the same choice (STATUS, settled questions), and the damage draws only from the synced RNG. MP difference, deliberate: the damage lands when the player answers, not when the dilemma appears.
+- **In-game:** n/a (unreachable)
 - Where: `DillemaOrIncidentStarted_Byzantium_Greek_Fire` (`original/campaigns/main_attila/byzantium/byzantium_greek_fire.lua:161-189`).
 - What: the building damage and its RNG draws (`cm:random_number` since GF-1) happen when the explosion dilemma *starts*. The MP session of 2026-10-29 showed that `DillemaOrIncidentStarted` fires only on the machine that shows the dilemma (STATUS, settled questions).
 - Why it breaks MP: if the dilemma is ever reachable, only the Byzantine player's PC damages Constantinople and draws from the model RNG, so both the city and the RNG sequence diverge. GF-1's fix alone does not make it safe.
-- Fix direction: apply the damage in `DilemmaChoiceMadeEvent` for the explosion dilemma, or right where the dilemma is triggered (`Byzantium_Greek_Fire_Check`, a model event). Do it before the nil `faction_name` bug is ever fixed.
+- Fix direction (taken: the first): apply the damage in `DilemmaChoiceMadeEvent` for the explosion dilemma, or right where the dilemma is triggered (`Byzantium_Greek_Fire_Check`, a model event). Do it before the nil `faction_name` bug is ever fixed.
 
 ## Safe local-only uses
 - None. `is_human()` checks (`:64`, `:73`, …) read synced model state.

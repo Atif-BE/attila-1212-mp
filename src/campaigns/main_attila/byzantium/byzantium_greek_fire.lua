@@ -119,6 +119,10 @@ function Byzantium_Greek_Fire_Check(context)
 end
 
 function DilemmaChoiceMadeEvent_Byzantium_Greek_Fire(context)
+	if context:dilemma() == "mk_dilemma_byzantium_greek_fire_explosion" and cm:is_multiplayer() == true then
+		Greek_Fire_Explosion_Damage();
+	end
+
 	if context:dilemma() == "mk_dilemma_byzantium_greek_fire" or context:dilemma() == "mk_dilemma_byzantium_greek_fire_explosion" then
 		if context:choice() == 0 then
 			if context:faction():name() == EPIRUS_KEY then
@@ -159,30 +163,34 @@ function DilemmaChoiceMadeEvent_Byzantium_Greek_Fire(context)
 end
 
 function DillemaOrIncidentStarted_Byzantium_Greek_Fire(context)
-	if context.string == "mk_dilemma_byzantium_greek_fire_explosion" then
-		local constantinople = cm:model():world():region_manager():region_by_key(CONSTANTINOPLE_KEY);
-		local slot_list = constantinople:slot_list();
+	if context.string == "mk_dilemma_byzantium_greek_fire_explosion" and cm:is_multiplayer() == false then
+		Greek_Fire_Explosion_Damage();
+	end
+end
 
-		for i = 0, slot_list:num_items() - 1 do
-			local slot = slot_list:item_at(i);
+function Greek_Fire_Explosion_Damage()
+	local constantinople = cm:model():world():region_manager():region_by_key(CONSTANTINOPLE_KEY);
+	local slot_list = constantinople:slot_list();
+
+	for i = 0, slot_list:num_items() - 1 do
+		local slot = slot_list:item_at(i);
+	
+		if slot:has_building() then		
+			local building = slot:building();
 		
-			if slot:has_building() then		
-				local building = slot:building();
+			if string.find(building:name(), "castle") or string.find(building:name(), "city")  then
+				local health = building:percent_health();
+				local damage_amount = cm:random_number(40, 10);
 			
-				if string.find(building:name(), "castle") or string.find(building:name(), "city")  then
-					local health = building:percent_health();
-					local damage_amount = cm:random_number(40, 10);
-				
-					damage_amount = health - damage_amount;
-				
-					if damage_amount < 0 then
-						damage_amount = 0;
-					end
-
-					cm:instant_set_building_health_percent(CONSTANTINOPLE_KEY, building:name(), damage_amount);
-				elseif string.find(building:name(), "port") then
-					cm:instant_set_building_health_percent(CONSTANTINOPLE_KEY, building:name(), 0);
+				damage_amount = health - damage_amount;
+			
+				if damage_amount < 0 then
+					damage_amount = 0;
 				end
+
+				cm:instant_set_building_health_percent(CONSTANTINOPLE_KEY, building:name(), damage_amount);
+			elseif string.find(building:name(), "port") then
+				cm:instant_set_building_health_percent(CONSTANTINOPLE_KEY, building:name(), 0);
 			end
 		end
 	end
