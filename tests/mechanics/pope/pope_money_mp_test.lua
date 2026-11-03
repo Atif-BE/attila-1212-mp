@@ -216,3 +216,17 @@ test("MP panel: leaving the Church mid-turn removes the entry at once", function
 	eq(env.FACTION_POPE_FAVOUR["mk_fact_france"], nil)
 	eq(decisions(env), {})
 end)
+
+-- DEC-UI-5 review: now that the MP panel can act, the entry follows the favour at once, per faction, as in SP
+-- (Update_Pope_Favour), not only at the next turn start.
+test("MP: a favour change mid-turn enables or disables that faction's entry at once, as SP does", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_england")
+	eq(decisions(env), { { "ask_pope_for_money", "mk_fact_france", true }, { "ask_pope_for_money", "mk_fact_england", false } })
+	env.Subtract_Pope_Favour("mk_fact_france", 3, "borrowed_money")
+	eq(decisions(env)[1], { "ask_pope_for_money", "mk_fact_france", false })
+	env.Add_Pope_Favour("mk_fact_england", 4, "test")
+	eq(decisions(env)[2], { "ask_pope_for_money", "mk_fact_england", true })
+	eq(decisions(env)[1], { "ask_pope_for_money", "mk_fact_france", false })
+end)

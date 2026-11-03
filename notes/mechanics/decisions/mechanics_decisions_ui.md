@@ -39,6 +39,46 @@
 - **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`, "DEC-UI-4" tests (MP wording for both rank-ups, "asked at turn start" for Poland and the Roman Empire, SP unchanged).
 - **In-game:** not yet tested.
 
+### DEC-UI-5 — Accept acts at once in MP, through TWASE (TWASE_PLAN phase 6)
+- **Plan:** when `MP_Send_Available()` (every human runs our TWASE build, `notes/common/mk1212_mp_send.md`), a click on an enabled, non-automatic decision's accept button sends `MP_Send("accept_decision", {decision = key})` instead of nothing. On every PC the handler `Decision_MP_Accept(sender, data)` (`mechanics_decisions.lua`) acts only if all of these hold, all model state:
+  - it is the sender's turn (1212's `FACTION_TURN`, as `MP_Choice` offers require)
+  - the decision is registered and not one of the automatic ones (DEC-UI-4)
+  - the sender holds it enabled in the decision lists
+  
+  It then calls that decision's own synced handler, the one its turn-start dilemma uses (`MP_Choice` handler of `mpfix_<key>`), with choice 0. That handler re-checks the conditions and applies the decision exactly as the dilemma's first choice does. So the click and the dilemma share one code path.
+- Every MP decision follows the same naming: `form_kingdom_poland` is asked by `mpfix_form_kingdom_poland`, and so on for the 10 decisions (7 region kingdoms, the Byzantine and Roman empires, Ask the Pope for money). A decision without such a handler is reported with a `script_error` and does nothing.
+- **UI:** with the path on, the accept button shows 1212's SP tooltip (`decision_enact_decision`) and goes inactive after a click that was sent, as in SP. The panel refreshes when the decision lists change. With the path off, nothing changes: no send, and the "asked at the start of your turn" tooltip.
+- **Snoozes:** a click is an explicit request, so it works even after the dilemma was answered "Never" or snoozed. Those choices only stop the pop-up (MPC-1).
+- **A dilemma still pending when the click lands** (offered before the path came on) is answered later and handled by the same re-checking handler, which then finds the decision taken and does nothing.
+- **Status:** DONE (2026-11-03) | Confidence: MEDIUM. The path is proven on the rig (TWASE_PLAN phases 4 and 5), and every gate and handler reads model state, all 10 handlers re-checking (review). But no click has gone through the panel in game yet.
+- **Fix:**
+  - `mechanics_decisions.lua`: `Decision_MP_Accept`, registered as the `accept_decision` action in `Add_Decisions_Listeners` (MP only). `MP_AUTOMATIC_DECISIONS` moved here from the UI file.
+  - `mechanics_decisions_ui.lua`: the click and the tooltip.
+  - `mk1212_mp_choice.lua`: `MP_Choice_Handler`.
+  - `mk1212_mp_send.lua`: `MP_SEND_PROTOCOL` 2 (the new action).
+  - `mechanics_pope_favour.lua`: `Update_Pope_Favour` enables or disables the MP entry per faction at once, as SP does (found in review). Before, an accepted entry looked active until the next turn start.
+- **Proof:**
+  - `tests/mechanics/decisions/mechanics_decisions_mp_send_test.lua`, 13 tests:
+    - an Accept runs on both machines, and a watching machine changes nothing
+    - path off: nothing sent
+    - stale Accepts (not enabled, not the sender's turn, another faction's) dropped alike
+    - automatic decisions never sent
+    - a missing handler reported
+    - snoozes don't block
+    - tooltips, SP unchanged
+    - Poland's and the Pope money's real decisions end to end: the kingdom formed, and 5000 gold paid once on both, with identical saves
+    - every MP decision file's `mpfix_<key>` handler present
+  - `tests/mechanics/pope/pope_money_mp_test.lua`: the mid-turn entry update.
+- **Known, accepted:**
+  - The Poland, Armenia, Italy and Spain handlers don't re-check the HRE emperor rule. An emperor elected after his entry was enabled can still form the kingdom by a click. SP's own click has the same gap, and it's deterministic.
+  - A click dropped as stale leaves the clicker's button inactive until the panel reopens (UI only).
+- **In-game:** not yet tested (`TEST_CAMPAIGN.md` turn 2).
+
+### DEC-UI-6 — no decision pop-ups while the panel acts (TWASE_PLAN phase 6)
+- **Plan:** SP is the baseline. In SP a decision waits in the panel, with no pop-up. So with the path on, the 10 decision offers skip their turn-start dilemma: `Decision_MP_Offer(faction, dilemma, data)` returns false without offering when `MP_Send_Available()`, and otherwise calls `MP_Choice_Offer`. The answers still arrive for offers made before. Annexation and the crusade join keep their dilemmas: they aren't panel decisions.
+- Risk (from `mk1212_mp_send.md`, Limits): `MP_Send_Available()` read in a model event differs between PCs only in the window after one PC's script state alone is new. A whole-session load is safe.
+- **Status:** DONE (2026-11-03) | Confidence: MEDIUM. The decision is synced (the handshake ran identically on the rig), but no turn start with the path on has been seen in game. **Fix:** `Decision_MP_Offer` (`mechanics_decisions.lua`), used by the 10 decision offers. **Proof:** the DEC-UI-6 tests in `mechanics_decisions_mp_send_test.lua` (path on: no dilemma; off: the dilemma; a static check that the 10 files offer through it and that annexation and crusades keep `MP_Choice_Offer`), and the Poland and Pope money end-to-end tests. **In-game:** not yet tested.
+
 ## Safe local-only uses
 - `CreateDecisionsPanel` (`:44-71`), `Create_Decisions_Map`/`Refresh_Decisions_Map` (`:73-169`, `get_local_faction` at `:144` only colours the map), `OnComponentMouseOn_Decisions_UI` (`:171-193`), `CloseDecisionsPanel` (`:255-293`), `Highlight/Unhighlight_Decisions_Button`: UI only.
 - `FactionTurnEnd_Decisions_UI` (`:240-249`): on any human's turn end it closes the local panel. UI only; with 2 humans it may close a panel the other player has open (cosmetic).

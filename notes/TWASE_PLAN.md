@@ -197,6 +197,33 @@ New library `src/campaigns/main_attila/common/mk1212_mp_send.lua`, loaded and se
 
 Phase 5 done. Next: phase 6, Decisions Accept through `MP_Send`.
 
+## Phase 6, step 1: Decisions (code done 2026-11-03; rig test pending)
+
+- **Accept in the MP Decisions panel acts at once when `MP_Send_Available()` (DEC-UI-5, `notes/mechanics/decisions/mechanics_decisions_ui.md`).**
+  - The click sends `accept_decision{decision}`. On every PC, `Decision_MP_Accept` checks from model state that:
+    - it's the sender's turn (`FACTION_TURN`)
+    - the sender holds the decision enabled
+    - the decision isn't automatic
+  - It then calls the decision's own `MP_Choice` handler (`mpfix_<key>`) with choice 0. That's the handler the dilemma's first choice uses, and it re-checks the conditions and applies the decision.
+  - Covers all 10 MP decisions: 7 region kingdoms, the Byzantine and Roman empires, and Pope money.
+  - The tooltip shows 1212's SP text.
+- **No decision pop-ups while the path is on (DEC-UI-6):** the 10 offers go through `Decision_MP_Offer`, which skips the dilemma then. SP is the baseline, so a decision waits in the panel. Annexation and crusade joins keep their dilemmas.
+- **Without TWASE nothing changes:** view only, plus the turn-start dilemmas (MPC-1).
+- `MP_SEND_PROTOCOL` went to 2, for the new action.
+- Pope money's MP entry now follows the favour at once (`Update_Pope_Favour`), as in SP (found in review).
+- **Tests:**
+  - `tests/mechanics/decisions/mechanics_decisions_mp_send_test.lua`, 13 tests, including Poland and Pope money end to end on two machines: the kingdom formed or 5000 gold paid once, identical saves.
+  - `pope_money_mp_test.lua`: the mid-turn entry update.
+  - Full suite: 778 passed.
+- **Review (separate agent):** no desync, no SP change, no save change. It read each of the 10 handlers' re-checks. MEDIUM: the Pope money entry (fixed). LOW: docs and tests (fixed). Accepted: the HRE-emperor gap (the same in SP), and a stale click's button staying inactive (UI only).
+
+**The test-trigger pack, slimmed (user, 2026-11-03).**
+- The pre-TWASE Blocker 1 probes are gone, with their tests: `q14` event notes, `q15_relay` (chat relay, queued spawn and clean-up), `u1_click_dilemma` (behind DSYNC-8). Their results stay in `BLOCKER1.md` and in `TEST_CAMPAIGN.md`'s session log.
+- `kpol2_regions` now feeds the panel test.
+- The new `pfav7_favour` (turn 2) sets each human Catholic's favour to 8, so "Ask the Pope for money" can be accepted from the panel.
+- Kept, still open: `com6_transfer`, `annex1_*`, `stop1_separatist_region`, the moved crusade dates.
+- `TEST_CAMPAIGN.md` is rewritten to match. Turn 2 is the phase 6 rig test.
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
@@ -219,5 +246,6 @@ Phase 5 done. Next: phase 6, Decisions Accept through `MP_Send`.
 - 2026-11-03: phases 2-4 done in code and reviewed (sections above), our build and the test mod deployed to the rig. Next: the user's rig test (above), then phase 5.
 - 2026-11-03: rig tests 1-2 passed. Phases 1, 3 and 4 are confirmed on 2 instances, 1 PC: messages from the host and the client ran on both PCs in order, and changed the treasury identically. Next: phase 5.
 - 2026-11-03: phase 5 code done and reviewed (MPS-1 found and fixed), deployed to the rig. Next: the phase 5 rig check, then phase 6 (Decisions Accept first).
+- 2026-11-03: phase 5 rig check passed. Phase 6 step 1 (Decisions) done in code and reviewed; the test pack slimmed to the probes still open. Next: the test campaign's turn 2 on the rig, then the next panel buttons (Annex, HRE, ...).
 - 2026-11-03: phase 1 build done. xmake v3.1.2 (latest stable, checksum checked) in `C:\Tools\xmake`. In the fork: `xmake f -p windows -a x86 -m release --disable_copy=y -y`, then `xmake -y` (without `-p windows` xmake picks Git's MinGW and builds nothing). Output `build\windows\x86\release\{winmm,TWASE}.dll`, both v1.4.0, built with VS 2026. Release DLLs backed up to `C:\AttilaTest\twase-release-1.4.0\`. Left: put our build on both rig instances (games closed) and check it behaves like the release.
 - 2026-11-03: the user approved Ghidra for phase 2 (run headless, reading `empire.retail.dll` only, no game changes).

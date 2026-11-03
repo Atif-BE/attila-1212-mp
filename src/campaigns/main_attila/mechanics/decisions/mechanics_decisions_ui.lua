@@ -26,9 +26,8 @@ local function MP_Decision_Tooltip(decision)
 
 	return MP_DECISION_TOOLTIP;
 end
--- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). They are
+-- MP fixes submod (DEC-UI-4): the decisions MP keeps automatic (MP_AUTOMATIC_DECISIONS, mechanics_decisions.lua) are
 -- shown with their conditions, and the accept button says they happen on their own.
-local MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true};
 local MP_AUTOMATIC_DECISION_TOOLTIP = "This happens automatically once the conditions are met.";
 
 -- MP fixes submod (DEC-UI-2): UI only. In MP the panel shows the local faction's registered decisions (an
@@ -222,6 +221,8 @@ function OnComponentMouseOn_Decisions_UI(context)
 
 			if cm:is_multiplayer() == true and MP_AUTOMATIC_DECISIONS[decision] then
 				btnDecision:SetTooltipText(MP_AUTOMATIC_DECISION_TOOLTIP);
+			elseif cm:is_multiplayer() == true and MP_Send_Available and MP_Send_Available() then
+				btnDecision:SetTooltipText(UI_LOCALISATION["decision_enact_decision"]); -- DEC-UI-5: the click acts, as in SP
 			elseif cm:is_multiplayer() == true then
 				btnDecision:SetTooltipText(MP_Decision_Tooltip(decision));
 			else
@@ -264,6 +265,13 @@ function OnComponentLClickUp_Decisions_UI(context)
 			local root = cm:ui_root();
 
 			if cm:is_multiplayer() == true then
+				-- MP fixes submod (DEC-UI-5): the click itself changes nothing; with TWASE on every machine it is sent, and
+				-- Decision_MP_Accept takes the decision on every machine. Without it, the panel stays view only (DEC-UI-1).
+				if not MP_AUTOMATIC_DECISIONS[decision_key] and MP_Send_Available and MP_Send_Available()
+					and MP_Send("accept_decision", {decision = decision_key}) then
+					UIComponent(context.component):SetState("inactive");
+				end
+
 				return;
 			end
 

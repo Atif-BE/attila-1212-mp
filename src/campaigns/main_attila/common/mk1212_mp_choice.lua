@@ -74,6 +74,11 @@ function MP_Choice_Register(dilemma_key, handler, snoozable)
 	mp_choice_snoozable[dilemma_key] = snoozable == true and MP_CHOICE_SNOOZE_TURNS or snoozable or nil;
 end
 
+-- The handler registered for a dilemma, e.g. for a decision's Accept clicked in the MP panel (DEC-UI-5), nil if none.
+function MP_Choice_Handler(dilemma_key)
+	return mp_choice_handlers[dilemma_key];
+end
+
 local function mp_choice_snooze_index(faction_name, dilemma_key)
 	for i = 1, #MP_CHOICE_SNOOZED do
 		if MP_CHOICE_SNOOZED[i].faction == faction_name and MP_CHOICE_SNOOZED[i].dilemma == dilemma_key then

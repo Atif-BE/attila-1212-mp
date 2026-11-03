@@ -124,7 +124,7 @@ function Persian_Empire_Regions_Check(context, turn_start)
 					end
 
 					if turn_start == true or had_regions ~= true then
-						MP_Choice_Offer(faction_name, "mpfix_form_empire_persia", {});
+						Decision_MP_Offer(faction_name, "mpfix_form_empire_persia", {});
 					end
 				end
 			else

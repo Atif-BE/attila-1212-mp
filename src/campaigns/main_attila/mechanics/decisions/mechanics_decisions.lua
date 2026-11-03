@@ -30,8 +30,64 @@ local function Highlight_Decision_For(decision)
 	end
 end
 
+-- MP fixes submod (DEC-UI-4): decisions that MP keeps automatic (their effect is a rename; user, 2026-10-30). The
+-- panel shows them, and they are never taken by a click.
+MP_AUTOMATIC_DECISIONS = {["found_a_kingdom"] = true, ["found_an_empire"] = true};
+
 function Add_Decisions_Listeners()
 	Add_Decisions_UI_Listeners();
+
+	-- MP fixes submod (DEC-UI-5): the panel's Accept, sent by the clicking machine and run on every machine.
+	if cm:is_multiplayer() == true and MP_Send_Register then
+		MP_Send_Register("accept_decision", Decision_MP_Accept);
+	end
+end
+
+-- MP fixes submod (DEC-UI-5): the sender's own enabled entry of this decision, nil if it has none.
+local function Decision_MP_Entry(decision_key, faction_name)
+	for _, list in ipairs({PRIORITY_DECISIONS, AVAILABLE_DECISIONS}) do
+		for i = 1, #list do
+			if list[i][1] == decision_key and list[i][2] == faction_name then
+				return list[i];
+			end
+		end
+	end
+end
+
+-- MP fixes submod (DEC-UI-5): an Accept clicked in the MP panel, run on every machine (MP_Send). Only from model
+-- state: the sender's turn, its own enabled entry, not an automatic decision. The decision's own synced handler
+-- (the one its turn-start dilemma mpfix_<key> uses) then re-checks the conditions and applies it, as choice 0.
+function Decision_MP_Accept(sender, data)
+	local decision_key = data.decision;
+	local entry = decision_key and Decision_MP_Entry(decision_key, sender);
+
+	if not entry or entry[3] ~= true or FACTION_TURN ~= sender or MP_AUTOMATIC_DECISIONS[decision_key] or not REGISTRY_DECISIONS[decision_key] then
+		return; -- the click was made on a panel a moment out of date
+	end
+
+	local handler = MP_Choice_Handler("mpfix_"..decision_key);
+
+	if not handler then
+		script_error("Decision_MP_Accept: "..decision_key.." has no synced handler (mpfix_"..decision_key.."); not taken");
+		return;
+	end
+
+	handler(sender, 0, {});
+
+	-- UI only: the local player's open panel shows the new lists, as SP refreshes it after the callback
+	if DECISION_PANEL_OPEN == true then
+		RefreshDecisionsPanel();
+	end
+end
+
+-- MP fixes submod (DEC-UI-6): a decision's turn-start offer. While the panel can take it (MP_Send_Available, the same
+-- on every machine), it waits in the panel as in SP, so no pop-up; otherwise the synced dilemma as before.
+function Decision_MP_Offer(faction_name, dilemma_key, data)
+	if MP_Send_Available and MP_Send_Available() then
+		return false;
+	end
+
+	return MP_Choice_Offer(faction_name, dilemma_key, data);
 end
 
 function Add_Decision(decision_key, faction_name, enabled, priority)

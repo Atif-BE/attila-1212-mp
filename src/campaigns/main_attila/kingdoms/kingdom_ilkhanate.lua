@@ -115,7 +115,7 @@ function Ilkhanate_Regions_Check(context, turn_start)
 					end
 
 					if turn_start == true or had_regions ~= true then
-						MP_Choice_Offer(faction_name, "mpfix_form_empire_ilkhanate", {});
+						Decision_MP_Offer(faction_name, "mpfix_form_empire_ilkhanate", {});
 					end
 				end
 			else

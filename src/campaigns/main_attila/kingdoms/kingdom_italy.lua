@@ -132,7 +132,7 @@ function Italian_Regions_Check(context, turn_start)
 					end
 
 					if turn_start == true or had_regions ~= true then
-						MP_Choice_Offer(faction_name, "mpfix_form_kingdom_italy", {});
+						Decision_MP_Offer(faction_name, "mpfix_form_kingdom_italy", {});
 					end
 				end
 			else

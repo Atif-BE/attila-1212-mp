@@ -115,7 +115,7 @@ function Golden_Horde_Regions_Check(context, turn_start)
 					end
 
 					if turn_start == true or had_regions ~= true then
-						MP_Choice_Offer(faction_name, "mpfix_form_empire_golden_horde", {});
+						Decision_MP_Offer(faction_name, "mpfix_form_empire_golden_horde", {});
 					end
 				end
 			else

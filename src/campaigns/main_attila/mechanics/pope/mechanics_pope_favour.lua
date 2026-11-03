@@ -722,6 +722,14 @@ function Update_Pope_Favour(faction)
 		else
 			Disable_Decision("ask_pope_for_money");
 		end
+	elseif faction:is_human() then
+		-- MP fixes submod (DEC-UI-5): the MP panel can take it, so its entry follows the favour at once, per faction,
+		-- as SP's does (model state only; the entry itself is added at the faction's turn start).
+		if Pope_Money_MP_Eligible(faction:name()) then
+			Enable_Decision("ask_pope_for_money", faction:name());
+		else
+			Disable_Decision("ask_pope_for_money", faction:name());
+		end
 	end
 end
 
@@ -970,7 +978,7 @@ function FactionTurnStart_Pope_Money_MP(context)
 		if Pope_Money_MP_Eligible(faction_name) then
 			Enable_Decision("ask_pope_for_money", faction_name);
 
-			if POPE_MONEY_MP_ASKED[faction_name] ~= true and MP_Choice_Offer(faction_name, "mpfix_ask_pope_for_money", {}) then
+			if POPE_MONEY_MP_ASKED[faction_name] ~= true and Decision_MP_Offer(faction_name, "mpfix_ask_pope_for_money", {}) then
 				POPE_MONEY_MP_ASKED[faction_name] = true;
 			end
 

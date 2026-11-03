@@ -141,7 +141,7 @@ function Constantinople_Taken(faction_name, turn_start)
 			Enable_Decision("restore_byzantine_empire", faction_name);
 
 			if turn_start == true then
-				MP_Choice_Offer(faction_name, "mpfix_restore_byzantine_empire", {});
+				Decision_MP_Offer(faction_name, "mpfix_restore_byzantine_empire", {});
 			end
 		else
 			Enable_Decision("restore_byzantine_empire");

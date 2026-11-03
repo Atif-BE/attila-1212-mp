@@ -31,7 +31,9 @@
 -- from a handler or a model event: every machine would send its own copy. Action names and data (keys and
 -- values) must be non-empty strings without any of the characters ; | , =
 
-MP_SEND_PROTOCOL = "1"; -- the message format and the handlers: change it whenever a handler's behaviour changes
+-- The message format and the handlers: change it whenever a handler's behaviour changes. 1: the handshake only;
+-- 2: accept_decision (DEC-UI-5).
+MP_SEND_PROTOCOL = "2";
 MP_SEND_PREFIX = "mpfix1|";
 
 local mp_send_handlers = {};

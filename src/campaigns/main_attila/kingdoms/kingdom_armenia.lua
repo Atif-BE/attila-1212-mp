@@ -118,7 +118,7 @@ function Armenian_Regions_Check(context, turn_start)
 					end
 
 					if turn_start == true or had_regions ~= true then
-						MP_Choice_Offer(faction_name, "mpfix_form_kingdom_armenia", {});
+						Decision_MP_Offer(faction_name, "mpfix_form_kingdom_armenia", {});
 					end
 				end
 			else
