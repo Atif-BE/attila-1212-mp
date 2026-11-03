@@ -47,7 +47,7 @@
   - "SP's reform 9 still annexes the human member"
 - **Confidence reason:** a plain loop over saved state, run from model code on every machine.
 - **Known edge:** this could also lift a story war ban between two human members (Sicily's, the Pope's against the excommunicated). That would need a human Sicily or Papal States inside the HRE at reform 9, with the ban still active. Not handled. Members that left before reform 9 keep reform 5's ban, as in 1212.
-- **In-game:** not yet tested.
+- **In-game:** not yet tested. The 2026-11-03 rig run couldn't reach reform 9, because an HRE event answer cost 15 authority first (`TEST_CAMPAIGN.md`).
 - Where: `:193-198`. `Pass_Reform(9)` runs `grant_faction_handover` on every member that isn't the emperor, humans included. In MP that hands a player's whole faction to the emperor, AI or human.
 - **Decision (user, 2026-10-31, `MP_PLAN.md`):** in MP human members stay independent, and only AI members are annexed. A deliberate MP difference from SP; SP is unchanged.
 - Fix direction: skip human factions in that loop when `cm:is_multiplayer()`. `self.factions` is emptied right after (`:220`), so the humans simply leave the empire.
