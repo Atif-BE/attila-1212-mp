@@ -42,6 +42,28 @@ If the game desyncs at any point, note the turn and what was happening, and whet
 
 ## Session log
 
+**2026-11-03 20:26, MP co-op, 2 instances on 1 PC (host: Lesser Poland, client: Hungary), TWASE build `script-messages`, fixes pack `2ed00e0`, tracer v13.**
+- Logs:
+  - tracer `MK1212_mptrace_mk_fact_lesserpoland_20261103_202634.log` / `..._mk_fact_hungary_...`
+  - TWASE `twase-2026-11-03-20-24-29.log` / `...-20-24-31.log`
+  - the engine's `AppData\Roaming\The Creative Assembly\Attila\logs\mp_log.txt` in each sandbox (its clock runs an hour behind).
+- **Turn 2, the panel decisions (DEC-UI-5/6): worked on both PCs.**
+  - The handshake ran identically (4 hellos, protocol 2).
+  - Hungary's `accept_decision=ask_pope_for_money` (sent 20:27:46) and Lesser Poland's `accept_decision=form_kingdom_poland` (20:28:13) ran on both PCs in the same order, about 0.4 s after sending.
+  - No dilemma was triggered for either decision.
+  - Every tracer model line (E, D, S, R, X, A) and every game command (C, without the per-PC timers) is identical on both PCs, through the end of the host's log (turn 2, Pomerania, the AI phase after Poland's turn).
+- **Then the client left the game. Not a desync: a tick-data overflow on the client.**
+  - The client's `mp_log.txt` at 20:28:48 reads "resetting tick data due to write error" and "leaving game due to tick-data error". The host only saw the player leave (reason 11).
+  - That message comes from `submit_tick_data` (`empire.retail.dll` `0x1337C70`). It writes each tick's commands and network messages into an 8 KB buffer, and leaves the game when a write overflows it.
+  - In the minutes before, during a battle-heavy AI phase:
+    - "Update starvation" warnings of 1.6–2.0 s, 12 on the client
+    - `message_list` "allocating from heap; this should be rare", 14 on the client and 59 on the host, the first at 20:27:17, before either decision click
+    - about 1.4 timeout announces per second from each PC, and a burst of them received in the same second as the error
+  - The likely cause is the one-PC rig: two instances starving each other. The client's stalled loop let a tick's messages pile up past 8 KB.
+  - Not ruled out: that our TWASE build plays a part. Its sends were 35 s earlier and add about 60 bytes each to a tick.
+- **Next:**
+  - Reload the autosave from 20:28:24 (both PCs) and play on.
+  - If it happens again in the AI phase, play that turn once more with no decision clicks. If it happens then too, it's the rig and the engine.
 The Blocker 1 probes (`q14_queued_click`, `q15_relay`, `u1_click_dilemma`) left the pack on 2026-11-03: the synced click is TWASE's script message (`TWASE_PLAN.md`). Their results stay below.
 
 **2026-11-03 17:18, MP co-op, 2 instances on 1 PC (host: Genoa, client: Sicily), `q15_relay`.** Logs `..._20261103_171849.log`. Both PCs logged `q15_relay request skipped no_chat` on each click: the campaign has no `multiplayer_chat` component on the rig, and the players could not open a chat either. Part A cannot be tested on this rig. All lines match. The probe now sends the spawn straight away when there is no chat, for part B.
