@@ -37,6 +37,16 @@
 - Fix direction: saved "issued" flag; loop all humans.
 
 ### TIM-4 LOW — army id can repeat within a turn (deterministic, not a desync)
+- **Status:** FIXED (2026-11-03, user's go-ahead) | Confidence: HIGH
+- **Fix:** as MONG-6: `SpawnTimuridArmyInZone` takes its tile from `Timurid_Free_Spawn_Tile` (`src/campaigns/main_attila/timurids/timurid_invasion.lua`), which rolls again (up to 10 tries, synced RNG) while the tile was used by a spawn this turn or holds one of the faction's armies. SP bug fix, recorded; the first roll is 1212's.
+- **Proof:** `tests/timurids/timurid_invasion_test.lua`, "TIM-4": the same five cases as MONG-6. The first two fail against the previous code.
+- **Confidence reason:** as MONG-6.
+- **In-game:** not yet tested
+- **Status:** FIXED (2026-11-03, user's go-ahead) | Confidence: HIGH
+- **Fix:** as MONG-6: `SpawnTimuridArmyInZone` takes its tile from `Timurid_Free_Spawn_Tile` (`src/campaigns/main_attila/timurids/timurid_invasion.lua`), which rolls again (up to 10 tries, synced RNG) while the tile was used by a spawn this turn or holds one of the faction's armies. SP bug fix, recorded; the first roll is 1212's. The same 10-try fallback and the same residual (an army placed off the rolled tile by the engine) as MONG-6.
+- **Proof:** `tests/timurids/timurid_invasion_test.lua`, "TIM-4": the same five cases as MONG-6. The first two fail against the previous code.
+- **Confidence reason:** as MONG-6.
+- **In-game:** not yet tested
 - Same as MONG-6, for `SpawnTimuridArmyInZone` (`timurid_invasion.lua:136`).
 
 ## Dependencies

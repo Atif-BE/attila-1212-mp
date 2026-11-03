@@ -124,8 +124,7 @@ end
 
 function SpawnTimuridArmyInZone(faction_name, unit_list, region, zone)
 	local turn_number = cm:model():turn_number();
-	local x = cm:random_number(zone.x2, zone.x1);
-	local y = cm:random_number(zone.y1, zone.y2);
+	local x, y = Timurid_Free_Spawn_Tile(faction_name, zone, turn_number);
 
 	cm:create_force(
 		faction_name, 					-- name of faction
@@ -139,6 +138,51 @@ function SpawnTimuridArmyInZone(faction_name, unit_list, region, zone)
 			cm:apply_effect_bundle_to_characters_force("mk_bundle_army_timurid_invasion", cqi, 25, true);
 		end
 	);
+end
+
+TIMURID_SPAWN_TILES_TURN = -1;
+TIMURID_SPAWN_TILES = {};
+
+function Timurid_Free_Spawn_Tile(faction_name, zone, turn_number)
+	local x, y;
+
+	if TIMURID_SPAWN_TILES_TURN ~= turn_number then
+		TIMURID_SPAWN_TILES_TURN = turn_number;
+		TIMURID_SPAWN_TILES = {};
+	end
+
+	for i = 1, 10 do
+		x = cm:random_number(zone.x2, zone.x1);
+		y = cm:random_number(zone.y1, zone.y2);
+
+		if not TIMURID_SPAWN_TILES[faction_name..":"..tostring(x)..","..tostring(y)] and not Timurid_Army_On_Tile(faction_name, x, y) then
+			break;
+		end
+	end
+
+	TIMURID_SPAWN_TILES[faction_name..":"..tostring(x)..","..tostring(y)] = true;
+
+	return x, y;
+end
+
+function Timurid_Army_On_Tile(faction_name, x, y)
+	local faction = cm:model():world():faction_by_key(faction_name);
+
+	if faction:is_null_interface() then
+		return false;
+	end
+
+	local forces = faction:military_force_list();
+
+	for i = 0, forces:num_items() - 1 do
+		local force = forces:item_at(i);
+
+		if force:has_general() and force:general_character():logical_position_x() == x and force:general_character():logical_position_y() == y then
+			return true;
+		end
+	end
+
+	return false;
 end
 
 function TimuridArmyChecks(faction_name)
