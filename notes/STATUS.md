@@ -203,7 +203,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | VICT-1 | **SP first, before anyone else gets the pack:** the faction-selection screen and a new campaign as England (four objectives), Milan and Portugal (none, as before). Then a new MP campaign in versus (co-op shown 2026-10-31). Does a co-op win need both allies, and do their provinces count together? | 1, then 2 |
 | MPC-2 | Test campaign turns 2-8: each question comes once, late or not; an answer always counts; no question after "Never" or during a snooze. Turn 4: save and reload with a question on screen; it must come back. After any resync, note whether an open question comes back. | 2 |
 | TRC-1 | Any session: each PC's log has `H script_error_wrapped true` and a `SERR` "Tried to load faction script ...". If the `SERR` is missing, "no `SERR`" still proves nothing. The header's `load_script_error*` lines tell the candidates apart (`PLAYBOOK.md`). | 1 |
-| STOP-1 | Test campaign turn 6. The stopgap abandons a region and kills its governor, identical in both logs | 2 |
+| STOP-1 | Test campaign turn 6. The stopgap abandons a region and kills its governor, identical in both logs. **2026-11-03: the scenario failed to set up** (a transfer to the separatist Cumans, not in play, was ignored); it needs another way to make a separatist faction | 2 |
 | Q1, Q3, Q7 | Log timer turn/state, message events, and `BattleCompleted` timing on host and client | 2 |
 | TIM-1 | The Timurid invasion (or debug-trigger it); armies appear at the same tiles for both players, with no desync | 2 |
 | LUCK-1 / IRON / CHAL | Host ticks Lucky Nations/Ironman in the SP menu, then hosts MP: no Lucky Nations bundle, no Ironman save lock | 2 |
@@ -214,7 +214,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | COM-6 (SP) | In SP, after a story handover of London, no script error in the log and the governor's immortality is removed (tracer `C set_character_immortality ... false` about 0.1 s later) | 1 |
 | VAS-1 | A vassal made during an MP session (liberation or diplomacy) gives the same `FactionVassalized` line, at the same turn boundary, in both tracer logs | 2 |
 | MPC-1 | **Choices done on the rig 2026-10-31.** After the MPC-2 fix: no re-ask after a snooze, and the panel tooltip shows it. | 2 |
-| ANNEX-1 | **Begin path done 2026-10-30; "Not for 15 turns." and "Never." done 2026-10-31 (rig).** Left: "Not yet." on a vassal. The forced vassals were recorded in 1212's tracking this time; `annex1_ready` used Croatia for Hungary. | 2 |
+| ANNEX-1 | **Begin path done 2026-10-30; "Not for 15 turns." and "Never." done 2026-10-31 (rig); "Not yet." done 2026-11-03 (rig: Croatia came back the next turn).** Left: two real PCs. The forced vassals were recorded in 1212's tracking this time; `annex1_ready` used Croatia for Hungary. | 2 |
 | CRUS / PUI-1 | **Start, cutscene and joins done on the rig 2026-10-31.** Left: "Not for 5 turns." and "Not this Crusade.", two real PCs, and **the crusade's end** (`MissionFailed`, defence army kill, owned-target dilemma), 20 turns on; it needs a longer campaign. | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button. | 2 |
 | Q13 / HRE | **First, before trusting HRE:** an MP session with HRE on and tracer v12. Compare the `A hre_stance` lines between logs by hand: the usual diff drops `A` lines. Any difference blocks HRE. Also check that `button_hre` shows for members and comes back after each turn end (1212 only sets it inactive), and that the panel opens. | 2 |

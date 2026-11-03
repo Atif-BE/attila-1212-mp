@@ -42,6 +42,21 @@ If the game desyncs at any point, note the turn and what was happening, and whet
 
 ## Session log
 
+**2026-11-03 20:41 (continued), the same campaign through the end of turn 6, into turn 8. No desync, no drop-out.**
+- Through turn 7: all 15,301 model lines and 93,769 game commands are identical on both PCs. The 81 `SERR` lines are identical too, apart from each PC's own faction-script line.
+- The rig starved steadily (36 heap and 27-28 starvation warnings per PC), but there was no tick-data error.
+- **COM-6 (turn 3), explained.**
+  - Brigantium's governor (cqi 12, Castile, which kept other regions) was made immortal, then the region went to Scotland.
+  - The governor is `gone` at the very next snapshot, and the region has no governor under Scotland. So in Attila the transfer removes the governor from the game. The later clear finds no character, which is why no `false` ever logs (here and in the 2026-10-29/30 sessions).
+  - Nothing is left immortal.
+- **ANNEX-1 (turns 4-7), "Not yet." seen.** Hungary answered "Not yet." on Croatia on turn 4, it came back on turn 5, and it was answered "Never." on turn 7. Lesser Poland answered "Not for 15 turns." on Bulgaria. All identical on both PCs.
+- **Crusade join.** Hungary's "Not yet." on turn 3 came back on turn 4 (joined on turn 5). Lesser Poland joined on turn 3.
+- **STOP-1 (turn 6), not tested: the scenario failed to set up.**
+  - `stop1_separatist_region` sent Dyrrhachium (Epirus's last region) to `mk_fact_separatists_cumans`. The region stayed Epirus's on turns 6 and 7, and the Cumans own nothing.
+  - So a transfer to a separatist faction that isn't in play is ignored, and the stopgap had no separatist to act on.
+  - The scenario needs another way to make a separatist faction (open).
+- **New, the same on every PC:** `RegionRebels_Global` is called by `mk1212_common.lua`'s `RegionRebels` listener but never defined, in 1212's original too (COM-9). Each rebellion logs a `SERR`. It's harmless.
+
 **2026-11-03 20:41, MP co-op, 2 instances on 1 PC (host: Lesser Poland, client: Hungary), a new campaign with the same packs as the run below, through the end of turn 3. No desync, no drop-out.**
 - Logs: tracer `..._20261103_204100.log`, TWASE `twase-2026-11-03-20-38-49.log` / `...-20-38-51.log`.
 - **Turn 2 (DEC-UI-5/6) passed.**
