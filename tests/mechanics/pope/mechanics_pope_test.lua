@@ -88,6 +88,7 @@ local function listen_for_leaders(m, env)
 	env.Add_Pope_Favour_Listeners = function() end
 	env.Add_Crusade_Event_Listeners = function() end
 	env.Add_Pope_UI_Listeners = function() end
+	env.Add_Pope_UI_MP_Listeners = function() end
 	env.Add_Pope_Listeners()
 	for i = #m.log, 1, -1 do m.log[i] = nil end
 end

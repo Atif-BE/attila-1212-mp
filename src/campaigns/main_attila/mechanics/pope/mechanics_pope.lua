@@ -65,6 +65,7 @@ function Add_Pope_Listeners()
 		Add_Pope_UI_Listeners();
 	else
 		AUTOMATIC_POPE_SELECTION = true;
+		Add_Pope_UI_MP_Listeners();
 	end
 	
 	local faction = cm:model():world():faction_by_key(PAPAL_STATES_KEY);

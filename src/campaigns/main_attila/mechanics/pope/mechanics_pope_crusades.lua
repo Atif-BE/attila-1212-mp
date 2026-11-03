@@ -153,10 +153,51 @@ function Crusade_Join_MP_Eligible(faction_name)
 	return false;
 end
 
+function Crusade_Join_MP_Click_Path()
+	return MP_Send_Available ~= nil and MP_Send_Available();
+end
+
+function Crusade_Join_MP_Click_Allowed(faction_name, character)
+	if CRUSADE_ACTIVE ~= true or character == nil or character:is_null_interface() or character:faction():name() ~= faction_name
+		or not character:has_military_force() or HasValue(CHARACTERS_ON_CRUSADE, character:cqi()) then
+		return false;
+	end
+
+	local force = character:military_force();
+
+	if force:upkeep() <= 0 or force:unit_list():num_items() <= 1 then
+		return false;
+	end
+
+	if HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, faction_name) then
+		return character:faction():state_religion() == "att_rel_chr_catholic";
+	end
+
+	return Crusade_Join_MP_Eligible(faction_name);
+end
+
+function Crusade_Join_MP_Click(sender, data)
+	local character = cm:model():character_for_command_queue_index(tonumber(data.character) or -1);
+
+	if data.crusade == tostring(CURRENT_CRUSADE) and FACTION_TURN == sender and Crusade_Join_MP_Click_Allowed(sender, character) then
+		cm:apply_effect_bundle_to_characters_force("mk_bundle_army_crusade", character:cqi(), 0, true);
+
+		if not HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, sender) then
+			Crusade_Join_Faction(sender);
+		end
+
+		table.insert(CHARACTERS_ON_CRUSADE, character:cqi());
+	end
+
+	if sender == cm:get_local_faction() and LAST_CHARACTER_SELECTED and CharacterSelected_Pope_UI_MP then
+		CharacterSelected_Pope_UI_MP(LAST_CHARACTER_SELECTED);
+	end
+end
+
 function FactionTurnStart_Crusade_Join_MP(context)
 	local faction_name = context:faction():name();
 
-	if context:faction():is_human() and Crusade_Join_MP_Eligible(faction_name) then
+	if context:faction():is_human() and not Crusade_Join_MP_Click_Path() and Crusade_Join_MP_Eligible(faction_name) then
 		MP_Choice_Offer(faction_name, "mpfix_crusade_join_"..tostring(CURRENT_CRUSADE), {crusade = tostring(CURRENT_CRUSADE)});
 	end
 end
@@ -173,7 +214,16 @@ function Crusade_Join_MP(faction_name)
 
 	if leader:is_null_interface() == false and leader:has_military_force() then
 		cm:apply_effect_bundle_to_characters_force("mk_bundle_army_crusade", leader:cqi(), 0, true);
+		if CHARACTERS_ON_CRUSADE then
+			table.insert(CHARACTERS_ON_CRUSADE, leader:cqi());
+		end
 	end
+
+	Crusade_Join_Faction(faction_name);
+end
+
+function Crusade_Join_Faction(faction_name)
+	local faction = cm:model():world():faction_by_key(faction_name);
 
 	table.insert(CURRENT_CRUSADE_FACTIONS_JOINED, faction_name);
 
@@ -264,6 +314,10 @@ function Add_Crusade_Event_Listeners()
 
 		for i = CURRENT_CRUSADE_FIRST_MP, MAX_NUM_OF_CRUSADES do
 			MP_Choice_Register("mpfix_crusade_join_"..tostring(i), Crusade_Join_MP_Choice, CRUSADE_JOIN_MP_SNOOZES);
+		end
+
+		if MP_Send_Register then
+			MP_Send_Register("crusade_join", Crusade_Join_MP_Click);
 		end
 
 		if cm:is_new_game() == false and CRUSADE_ACTIVE ~= true and CURRENT_CRUSADE == 4 and NEXT_CRUSADE_START_TURN == -1 and SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE + 1)] then
@@ -786,6 +840,7 @@ end
 function Begin_Crusade(target, owner)
 	CRUSADE_ACTIVE = true;
 	CURRENT_CRUSADE_FACTIONS_JOINED = {};
+	CHARACTERS_ON_CRUSADE = {};
 	CURRENT_CRUSADE_TARGET = target;
 	CURRENT_CRUSADE_TARGET_OWNER = owner:name();
 	CURRENT_CRUSADE_TARGET_OWNED_REGIONS = {};
@@ -1087,6 +1142,7 @@ function End_Crusade(reason)
 		NEXT_CRUSADE_MESSAGE_TURN = -1;
 	end
 
+	CHARACTERS_ON_CRUSADE = {};
 	CRUSADE_ACTIVE = false;
 end
 

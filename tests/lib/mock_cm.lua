@@ -23,7 +23,8 @@
 -- These are read live, so a test can change them, or empty the lists, between turns.
 --
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
--- cm:model():character_for_command_queue_index finds governors (null interface otherwise);
+-- cm:model():character_for_command_queue_index finds governors and force generals (by forces[i].cqi; null interface
+-- otherwise);
 -- m.remove_character(cqi) makes one disappear (death). Attila has no cm:get_character_by_cqi.
 --
 -- Timers (T1): cm:add_time_trigger and cm:callback are logged and queued. Nothing fires on its own; a test calls
@@ -121,6 +122,7 @@ function Mock.new(opts)
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
 	local faction_by_cqi = {}
 	local characters_by_cqi = {}
+	local force_general_finders, removed_characters = {}, {}
 	-- relations[kind][a .. "|" .. b] = true, stored both ways.
 	local relations = { allied = {}, war = {} }
 	local function set_relation(kind, a, b, on)
@@ -160,10 +162,19 @@ function Mock.new(opts)
 			return list
 		end
 		local function build_force(fc)
+			local force
 			local general = strict("character", {
+				is_null_interface = function() return false end,
 				logical_position_x = function() return fc.x end,
 				logical_position_y = function() return fc.y end,
 				command_queue_index = function() return fc.cqi end,
+				cqi = function() return fc.cqi end,
+				faction = function() return faction end,
+				has_military_force = function() return true end,
+				military_force = function() return force end,
+				region = function()
+					return strict("region", { majority_religion = function() return fc.region_religion or "att_rel_chr_catholic" end })
+				end,
 			})
 			local units = {}
 			for _ = 1, (fc.units or 0) do table.insert(units, strict("unit", {})) end
@@ -173,7 +184,7 @@ function Mock.new(opts)
 					percentage_proportion_of_full_strength = function() return u.strength end,
 				}))
 			end
-			return strict("military_force", {
+			force = strict("military_force", {
 				command_queue_index = function() return fc.cqi end,
 				upkeep = function() return fc.upkeep or 100 end, -- 0 for a garrison, as in 1212's own checks
 				has_general = function() return true end,
@@ -181,12 +192,19 @@ function Mock.new(opts)
 				is_army = function() return fc.navy ~= true end,
 				unit_list = function() return list_of(units, "unit_list") end,
 			})
+			return force
 		end
 		local function current_forces()
 			local list = {}
 			for _, fc in ipairs(f.forces or {}) do table.insert(list, build_force(fc)) end
 			return list
 		end
+		-- A force's general is found by its cqi too (forces[i].cqi), built live from the faction's current forces.
+		table.insert(force_general_finders, function(cqi)
+			for _, fc in ipairs(f.forces or {}) do
+				if fc.cqi == cqi then return build_force(fc):general_character() end
+			end
+		end)
 		faction = strict("faction", {
 			is_null_interface = function() return false end,
 			name = function() return f.name end,
@@ -307,8 +325,16 @@ function Mock.new(opts)
 		})
 	end
 	function model:faction_for_command_queue_index(cqi) return faction_by_cqi[cqi] or null_interface end
-	function model:character_for_command_queue_index(cqi) return characters_by_cqi[cqi] or null_interface end
-	function m.remove_character(cqi) characters_by_cqi[cqi] = nil end
+	function model:character_for_command_queue_index(cqi)
+		if characters_by_cqi[cqi] then return characters_by_cqi[cqi] end
+		if removed_characters[cqi] then return null_interface end
+		for _, find in ipairs(force_general_finders) do
+			local general = find(cqi)
+			if general then return general end
+		end
+		return null_interface
+	end
+	function m.remove_character(cqi) characters_by_cqi[cqi] = nil removed_characters[cqi] = true end
 	function model:pending_battle()
 		return m.pending_battle or error("mock model: no pending battle set (m.pending_battle)", 2)
 	end
