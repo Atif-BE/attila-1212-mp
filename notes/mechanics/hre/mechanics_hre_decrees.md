@@ -26,12 +26,12 @@
 - What: `show_message_event(cm:get_local_faction(), ...)` runs only if the local faction is an HRE member. This is the same UNVERIFIED event-feed question as HRE-1.
 
 ### HRED-4 MEDIUM — Calls into the SP-only population system
-- **Status:** FIXED (2026-10-31) | Confidence: HIGH (Population is off in MP)
-- **Fix:** `Refresh_Region_Growths_Population` and reform 9's population block run in SP only.
-- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
+- **Status:** RESOLVED (2026-11-04) | Confidence: HIGH
+- **Fix:** from 2026-10-31, `Refresh_Region_Growths_Population` and reform 9's population block ran in SP only. Since Population slice B (2026-11-04) Population runs in MP, so both guards are gone and HRE calls Population as in SP (1212's own code again).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, "HRED-4": the decree refresh and reform 9's bundles run in MP. In-game: not yet.
 - Where: `:133`, `:159` call `Refresh_Region_Growths_Population(true)` (`mechanics/population/mechanics_population.lua:869`).
-- Why it matters: population is also SP-only (`mechanics/main.lua:37`). Enabling HRE in MP without population would run this on uninitialised population tables. UNVERIFIED whether that throws or silently does nothing.
-- Fix direction: guard it, or enable population first.
+- Why it mattered (before Population ran in MP): population was SP-only (`mechanics/main.lua:37`). Enabling HRE in MP without population would run this on uninitialised population tables. UNVERIFIED whether that throws or silently does nothing.
+- Fix direction (taken): enable population first.
 
 ### HRED-5 LOW — `Deactivate_Decree` removes the wrong bundle from the emperor
 - Where: `:139-140`. It checks `emperor_effect_bundle_key` but removes `member_effect_bundle_key` from the emperor. Deterministic bug, not MP-specific. The emperor bundle expires after its duration anyway.

@@ -322,7 +322,7 @@ function FactionTurnStart_Annex(context)
 				if FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] == 0 then
 					cm:grant_faction_handover(faction_name, vassalized_faction_name, cm:model():turn_number() - 1, cm:model():turn_number() - 1, context);
 
-					if POPULATION_REGIONS_POPULATIONS and cm:is_multiplayer() == false then
+					if POPULATION_REGIONS_POPULATIONS then
 						local regions = context:faction():region_list();
 			
 						for i = 0, regions:num_items() - 1 do

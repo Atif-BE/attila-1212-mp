@@ -535,22 +535,22 @@ test("Messages in SP still go to the local faction only", function()
 	eq(entries(m.log, "show_message_event")[1][2], "mk_fact_bavaria")
 end)
 
--- HRED-4: Population is off in MP.
+-- HRED-4: Population runs in MP since its slice B, so HRE calls it as in SP.
 
-test("HRED-4: the final reform leaves Population alone in MP", function()
+test("HRED-4: the final reform applies Population's bundles in MP, as in SP", function()
 	local m, env = machine()
 	env.POPULATION_REGIONS_POPULATIONS = {} -- always set at require time in game
 	env.Apply_Region_Economy_Factionwide = function() table.insert(m.log, { "Apply_Region_Economy_Factionwide" }) end
 	env.mkHRE:Pass_Reform(9)
-	eq(count(m.log, "Apply_Region_Economy_Factionwide"), 0)
-	eq(count(m.log, "apply_effect_bundle_to_region"), 0)
+	eq(count(m.log, "Apply_Region_Economy_Factionwide"), 1)
+	ok(count(m.log, "apply_effect_bundle_to_region") > 0)
 end)
 
-test("HRED-4: a decree leaves Population alone in MP, and refreshes it in SP", function()
+test("HRED-4: a decree refreshes Population in MP, as in SP", function()
 	local m, env = machine()
 	env.mkHRE:Activate_Decree("hre_decree_imperial_levies")
 	env.mkHRE:Deactivate_Decree("hre_decree_imperial_levies")
-	eq(count(m.log, "Refresh_Region_Growths_Population"), 0)
+	eq(count(m.log, "Refresh_Region_Growths_Population"), 2)
 	local sp, sp_env = machine({ multiplayer = false, humans = { mk_fact_bavaria = true } })
 	sp_env.mkHRE:Activate_Decree("hre_decree_imperial_levies")
 	eq(count(sp.log, "Refresh_Region_Growths_Population"), 1)

@@ -18,6 +18,7 @@
 - **Status:** FIXED (2026-10-30) | Confidence: HIGH
 - **Fix:** the handover's Population branch also requires SP (`cm:is_multiplayer() == false`), where Population runs. SP unchanged.
 - **Proof:** `tests/mechanics/mechanics_annex_vassals_test.lua` "ANNEX-2 MP: annexing runs no Population code"; the SP regression test still sees the Population calls.
+- **Update (2026-11-04, Population slice B):** Population runs in MP now, so the MP guard is gone and the handover runs Population's bundles as in SP (1212's code again). The test is now "ANNEX-2 MP: annexing runs Population's bundles, as in SP".
 - **Confidence reason:** a plain gate on a value that is the same on every machine.
 - **In-game:** not yet tested (test campaign turns 3-5, `notes/TEST_CAMPAIGN.md`).
 - Where: `:132-142`. `POPULATION_REGIONS_POPULATIONS` is initialised to `{}` at require time (`mechanics/population/mechanics_population.lua:48`), so the `if` is always true, and it calls `Apply_Region_Economy_Factionwide` (population).

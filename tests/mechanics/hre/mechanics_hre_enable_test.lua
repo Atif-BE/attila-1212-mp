@@ -64,7 +64,7 @@ local function machine(opts)
 	env.NAMES_TO_LOCALISATION = {}
 	env.FACTIONS_WITH_IMAGES = {}
 	env.FACTIONS_WITH_LEADER_IMAGES = {}
-	env.POPULATION_REGIONS_POPULATIONS = {} -- always set at require time in game, empty in MP
+	env.POPULATION_REGIONS_POPULATIONS = {} -- always set at require time in game
 	env.POPULATION_FACTION_TOTAL_POPULATIONS = {}
 	env.Round_Number_Text = tostring
 	env.Get_DFN_Localisation = function(key) return key end
@@ -73,6 +73,7 @@ local function machine(opts)
 	env.DFN_Disable_Forming_Kingdoms = function() end
 	env.DFN_Refresh_Faction_Name = function() end
 	env.Refresh_Region_Growths_Population = function() table.insert(m.log, { "Refresh_Region_Growths_Population" }) end
+	env.Apply_Region_Economy_Factionwide = function(f) table.insert(m.log, { "Apply_Region_Economy_Factionwide", f:name() }) end
 	return m, env
 end
 

@@ -216,7 +216,7 @@ function mkHRE:Pass_Reform(reform_number)
     end
 
     -- Final population and economy bundles
-    if POPULATION_REGIONS_POPULATIONS and cm:is_multiplayer() == false then
+    if POPULATION_REGIONS_POPULATIONS then
       for i = 0, faction:region_list():num_items() - 1 do
         local region = faction:region_list():item_at(i)
         cm:apply_effect_bundle_to_region(

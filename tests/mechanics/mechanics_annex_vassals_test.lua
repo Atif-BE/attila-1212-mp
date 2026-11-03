@@ -108,12 +108,14 @@ test("MP: 'Begin the annexation' starts it identically on every machine, and han
 		{ "trigger_dilemma", "mk_fact_hungary", CROATIA },
 		{ "apply_effect_bundle", "mk_bundle_annex_vassal_regions_2", "mk_fact_hungary", 0 },
 		{ "grant_faction_handover", "mk_fact_hungary", "mk_fact_croatia", 6, 6 }, -- 2 regions x 3 turns
+		{ "apply_effect_bundle_to_region", "mk_bundle_population_bundle_region", "r_h1", 0 },
+		{ "Apply_Region_Economy_Factionwide", "mk_fact_hungary" },
 		{ "show_message_event", "mk_fact_hungary", "message_event_text_text_mk_event_annexed_vassal_title", "factions_screen_name_mk_fact_croatia",
 			"message_event_text_text_mk_event_annexed_vassal_secondary", true, 704 },
 	})
 end)
 
-test("ANNEX-2 MP: annexing runs no Population code (Population is SP-only)", function()
+test("ANNEX-2 MP: annexing runs Population's bundles, as in SP (Population runs in MP since its slice B)", function()
 	local m = machine({ vassals = { mk_fact_hungary = { "mk_fact_croatia" } } })
 	turn_start(m, "mk_fact_hungary", 1)
 	choose(m, "mk_fact_hungary", CROATIA, 0)
@@ -122,7 +124,8 @@ test("ANNEX-2 MP: annexing runs no Population code (Population is SP-only)", fun
 	for _, e in ipairs(m.log) do
 		if e[1] == "Apply_Region_Economy_Factionwide" or e[1] == "apply_effect_bundle_to_region" then table.insert(population, e) end
 	end
-	eq(population, {})
+	eq(population[#population], { "Apply_Region_Economy_Factionwide", "mk_fact_hungary" })
+	ok(#population > 1)
 	eq(annex_log(m)[3][1], "grant_faction_handover")
 end)
 

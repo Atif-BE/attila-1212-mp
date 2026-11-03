@@ -11,6 +11,10 @@
 - Fix direction: no change needed here once the population mutators are synced (see POPUI-1..3).
 
 ### POPECON-2 MEDIUM — Errors on regions missing from the population table
+- **Status:** RESOLVED (2026-11-04, Population slice B) | Confidence: HIGH
+- **Fix:** none needed here. Population now runs in MP, and old MP saves are set up at load (POP-1), so the tables are filled wherever these callers run. HRE's and Annex's MP-only guards were removed (HRED-4, ANNEX-2).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua` (HRED-4) and `tests/mechanics/mechanics_annex_vassals_test.lua` (ANNEX-2) expect the population calls in MP.
+- **In-game:** not yet tested.
 - Where: `:68` -> `Get_Total_Population_Region` (`mechanics_population.lua:819-823`) indexes `POPULATION_REGIONS_POPULATIONS[region_name][1]`.
 - Why it matters: If called with empty tables (e.g. from `mechanics_hre_reforms.lua:202-210` / `mechanics_annex_vassals.lua:132-141`, whose guard `if POPULATION_REGIONS_POPULATIONS then` is always true), it errors. Deterministic, but it aborts those handlers when HRE/Annex are turned on in MP without Population.
 - Fix direction: callers should check that Population is active (or the region entry exists).

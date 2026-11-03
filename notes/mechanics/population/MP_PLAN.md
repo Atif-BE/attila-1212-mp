@@ -57,7 +57,9 @@ Nothing ships to players until C is done. Population stays off in MP until B.
 4. `Add_Population_Listeners` in the MP branch of `Mechanic_Initializer`.
 5. In MP the recruit, dequeue, disband and general-replacement clicks change no state (POPUI-1..4). The tooltip and cap code stays.
 6. The HRE decree, reform 9 and annex guards come off (H1 row above). The HRE and annex tests are updated for Population running in MP.
-7. Determinism tests: two machines through turns with growth, a siege, raiding, a battle, a research and a resettle. Logs and draws equal, local faction varied.
+7. Determinism tests: two machines through turns with growth, a siege, raiding, a research, a resettle, training and a garrison entry. Logs and draws are equal with the local faction varied. Battles are left out: the mock has no pending-battle cache, and `BattleCompleted` only clears recruitment entries, from the cache every PC shares (Q7).
+
+**Slice B done 2026-11-04** (`tests/mechanics/population/population_enable_test.lua`).
 
 **C. Clicks through TWASE.** `MP_SEND_PROTOCOL` goes up (bump-mp-send-protocol rule).
 8. `pop_recruit` and `pop_dequeue`.
