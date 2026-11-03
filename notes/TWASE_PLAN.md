@@ -52,6 +52,19 @@ With id 0, a PC without TWASE does nothing at all: no rename, no change to the m
 
 Limits: 255 UTF-16 code units per message, the marker and the sender included. Text is sent one byte per code unit (bytes 1-255 as is), so Lua gets back exactly the bytes it sent; NUL isn't allowed. Longer data would need several messages (phase 5, if needed). Untested so far: whether the engine sends a client's command at any moment, e.g. during another player's turn (phase 3 tests it).
 
+## Phase 3: send and a logging hook (code done 2026-11-03; rig test with phase 4)
+
+Fork branch `script-messages`, commit `c44ea8d`:
+
+- `src/core/ScriptMessageFormat.hpp`: the command's bytes. `Encode(hash, sender, text)` gives `u16 length | u32 hash (BE) | 0 | 0x88 00000000 | 0x0D n | n UTF-16LE units` for the text `twase1|<sender>|<text>`, one code unit per byte (1-255). It refuses NUL, an empty sender or one with `|`, and anything over 255 units. `Decode(data, start, length, cursor)` does the reverse, bounds-checked against the command's end, and returns nothing unless it's unit 0, the text tag, all units ≤ 0xFF and our marker.
+- `src/platform/win32/dll/Hooks/ScriptMessages.cpp`:
+  - `Send(text)` reads the sender from `Campaign_LocalFaction` → `Faction_Record` key and the hash from `0x24694A8`, and resolves the queue chain with `SafeRead` on every call. It appends the encoded command and advances the cursor, keeping 0x400 bytes free for the engine's next command.
+  - The Detours hook on `0xAE55C0` decodes the command before calling the original handler (which renames nothing for unit 0), then logs `[ScriptMessages] ran: from <sender>, <n> bytes: <text>` to the TWASE log and the console.
+  - It's attached in its own transaction after the main hooks. It is skipped on a build without the addresses (GOG: 0).
+- `twase.send(text)` in `LuaApi.cpp` (flag `TWASE_HAS_SCRIPT_MESSAGES`: 1 on Windows, 0 on Mac). It raises a Lua error with the reason when a send fails.
+- Tests: `tests/script_message_format.cpp`, an `xmake` target `tests` that isn't in the default build (`xmake build tests; xmake run tests`). They cover the exact bytes, round trips (at an offset, all bytes 1-255), the 255 limit, refusals, and that nothing of the engine's (a real unit, another tag, no marker, wide units, truncated or malformed commands) decodes. All pass.
+- Review (separate agent): no bugs. Fixed from it: the 0x400 headroom (the engine's begin writer has no bounds check, so a nearly full queue could break the player's next command), more edge tests, `TWASE_THISCALL`. Still noted: the sender is self-reported (fine for co-op), and the existing `Hook::Detach` sets its flag the wrong way round (upstream code, not ours, harmless here).
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
