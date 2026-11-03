@@ -135,7 +135,11 @@ function Add_Dynamic_Faction_Names_Listeners()
 		end
 	end
 
-	Global_DFN_Check();
+	if cm:is_new_game() or cm:is_multiplayer() == false then
+		Global_DFN_Check();
+	else
+		DFN_MP_Panel_Sync();
+	end
 end
 
 function DFN_MP_Panel_Sync()
