@@ -143,7 +143,7 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Att
 
 - Each message ran once per PC, at the same turn, from the same treasury, with the same result, and the handler ran without errors.
 - One PC only: a two-PC Steam session must confirm it (phase 7).
-- Not yet known: whether a send made outside the sender's turn runs at once, and whether a desync shows later.
+- The client's send was made during the host's turn and ran at once on both PCs (user). There was no desync afterwards (user). So a client can act at any moment, not only in its own turn.
 
 Status: phases 0-4 done. Next: phase 5 (`MP_Send` in our pack, with the TWASE check and the dilemma fallback).
 
