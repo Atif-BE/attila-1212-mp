@@ -50,8 +50,17 @@
 - Not fixed (it would change SP; needs a decision). The MP offer is its own listener (`FactionTurnStart_Annex_MP`), so it still runs on that turn. Tests use one vassal per master where a handover happens, because the mock does not contain listener errors.
 
 ### ANNEX-6 LOW: a vassal key that is not in the world would error at the master's turn start (same on every machine, reachability unknown)
-- Where: `src/campaigns/main_attila/mechanics/mechanics_annex_vassals.lua:144-145`, `Annex_Vassal_MP_Ready`: `is_human()` on `faction_by_key`'s result, and `FactionIsAlive`, are not null-safe.
-- What: 1212's vassal lists can hold a key that is not in the world (the test pack hit this for a master on 2026-10-31), and `ANNEX_MP_VASSAL_FACTIONS` includes keys absent from that session's faction list. A tracked vassal with such a key and delay 0 would error in `FactionTurnStart_Annex_MP`. EH-1 contains it, and it is the same on both PCs. Whether it can happen is not established. Not fixed.
+- **Status:** FIXED (2026-11-03, user's go-ahead) | Confidence: HIGH
+- **Fix:** a vassal whose key `faction_by_key` answers with a null interface is skipped, in four places (`src/campaigns/main_attila/mechanics/mechanics_annex_vassals.lua`):
+  - `Annex_Vassal_MP_Ready` (the MP offer and its answer) and `Annex_Vassal_MP_Apply` (the TWASE click) check `Annex_Vassal_In_World` before `FactionIsAlive`;
+  - 1212's `FactionTurnStart_Annex` loop no longer reads `region_list()` of a missing vassal (any master), nor `is_human()` of it in the AI-master branch. The annexing branch (`has_home_region()`) is assumed unreachable for it: every start path now skips a missing vassal, SP's button only offers factions in the world, and factions do not leave the world, so no save should hold one as annexing.
+  - Still unguarded, out of scope: `AnnexVassalsSetup` on a new game, if 1212's start lists ever named a missing key.
+- **SP change, deliberate (bug fix):** 1212's loop raised on such a vassal, which ended that master's turn-start processing, so any vassal after it in the list lost its countdown, handover or (AI master) its annexation start that turn. Now it is skipped and the rest run.
+- **Proof:** `tests/mechanics/mechanics_annex_vassals_test.lua`, "ANNEX-6": MP offer skips the missing vassal and offers the next ready one; the click path ignores it; SP: the next vassal's annexation still hands over; an AI master (SP and MP) still starts annexing the next vassal. Each fails against the previous code with a null-interface error (the AI-master one at the `is_human()` read, found in review).
+- **Confidence reason:** the guards read only model state (`is_null_interface`), the same on every PC; the mock answers missing keys with a null interface that raises on any other method, as the game does. The annexing branch rests on the assumption above.
+- **In-game:** not yet tested (whether such a vassal ever occurs is still unknown)
+- Where: our MP code (`Annex_Vassal_MP_Ready`, `Annex_Vassal_MP_Apply`): `is_human()` on `faction_by_key`'s result, and `FactionIsAlive`, were not null-safe. 1212's own loop, `original/campaigns/main_attila/mechanics/mechanics_annex_vassals.lua:117-118` (`region_list()`) and `:197` (`is_human()`), raises on the same key.
+- What: 1212's vassal lists can hold a key that is not in the world (the test pack hit this for a master on 2026-10-31), and `ANNEX_MP_VASSAL_FACTIONS` includes keys absent from that session's faction list. A tracked vassal with such a key would error at its master's turn start. EH-1 contains it, and it is the same on both PCs. Whether it can happen is not established.
 
 ### ANNEX-7 — the diplomacy-panel button acts in MP through TWASE (TWASE_PLAN phase 6, step 2)
 - **Plan:** SP is the baseline. When `MP_Send_Available()` (every human runs our TWASE build, `notes/common/mk1212_mp_send.md`):

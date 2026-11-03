@@ -136,8 +136,13 @@ function Annex_Vassal_MP_Ready(master_faction_name, vassalized_faction_name)
 		and FACTIONS_VASSALIZED_DELAYS[vassalized_faction_name] == 0
 		and FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] ~= true
 		and not Get_Vassal_Currently_Annexing(master_faction_name)
+		and Annex_Vassal_In_World(vassalized_faction_name)
 		and FactionIsAlive(vassalized_faction_name)
 		and cm:model():world():faction_by_key(vassalized_faction_name):is_human() == false;
+end
+
+function Annex_Vassal_In_World(faction_name)
+	return not cm:model():world():faction_by_key(faction_name):is_null_interface();
 end
 
 function FactionTurnStart_Annex_MP(context)
@@ -190,6 +195,7 @@ end
 function Annex_Vassal_MP_Apply(sender, vassalized_faction_name)
 	if not vassalized_faction_name or FACTION_TURN ~= sender or not FACTIONS_TO_FACTIONS_VASSALIZED[sender]
 		or not HasValue(FACTIONS_TO_FACTIONS_VASSALIZED[sender], vassalized_faction_name)
+		or not Annex_Vassal_In_World(vassalized_faction_name)
 		or not FactionIsAlive(vassalized_faction_name) or Annex_Vassal_Is_Human(vassalized_faction_name) then
 		return;
 	end
@@ -301,7 +307,7 @@ function FactionTurnStart_Annex(context)
 		local vassalized_faction_name = FACTIONS_TO_FACTIONS_VASSALIZED[faction_name][i];
 		local vassal_faction = cm:model():world():faction_by_key(vassalized_faction_name);
 
-		if FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] == nil or FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] == false then
+		if vassal_faction:is_null_interface() == false and (FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] == nil or FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] == false) then
 			FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] = vassal_faction:region_list():num_items() * ANNEX_TURNS_PER_REGION;
 		end
 
@@ -381,7 +387,7 @@ function FactionTurnStart_Annex(context)
 
 				Stop_Annexing_Vassal(faction_name, vassalized_faction_name);
 			end
-		elseif not faction_is_human and not vassal_faction:is_human() then
+		elseif not faction_is_human and vassal_faction:is_null_interface() == false and not vassal_faction:is_human() then
 			if FACTIONS_VASSALIZED_DELAYS[vassalized_faction_name] == 0 and not Get_Vassal_Currently_Annexing(faction_name) then
 				-- Todo: Add personality check?
 
