@@ -42,6 +42,18 @@ If the game desyncs at any point, note the turn and what was happening, and whet
 
 ## Session log
 
+**2026-11-03 20:41, MP co-op, 2 instances on 1 PC (host: Lesser Poland, client: Hungary), a new campaign with the same packs as the run below, through the end of turn 3. No desync, no drop-out.**
+- Logs: tracer `..._20261103_204100.log`, TWASE `twase-2026-11-03-20-38-49.log` / `...-20-38-51.log`.
+- **Turn 2 (DEC-UI-5/6) passed.**
+  - The handshake ran identically.
+  - Hungary's `accept_decision=ask_pope_for_money` (20:42:08) and Lesser Poland's `accept_decision=form_kingdom_poland` (20:42:22) ran on both PCs in the same order.
+  - `treasury_mod mk_fact_hungary,5000` and Lesser Poland's `set_faction_name_override` are on both PCs.
+  - No dilemma came for either decision.
+- Through turn 3:
+  - All 7,280 model lines (E, D, S, R, X, A) and 42,264 game commands are identical, and the human turn hashes match on every turn.
+  - The engine logs show no tick-data error, though the rig still starved (14-15 heap and starvation warnings per PC).
+  - 26 identical `SERR` lines on each PC. They are the known ones, plus CRUS-13: 1212 calls `allied_with` on a character in `CharacterCompletedBattle_Crusades`, which fails the same way on every PC.
+
 **2026-11-03 20:26, MP co-op, 2 instances on 1 PC (host: Lesser Poland, client: Hungary), TWASE build `script-messages`, fixes pack `2ed00e0`, tracer v13.**
 - Logs:
   - tracer `MK1212_mptrace_mk_fact_lesserpoland_20261103_202634.log` / `..._mk_fact_hungary_...`

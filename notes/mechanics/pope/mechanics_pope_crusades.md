@@ -88,6 +88,12 @@
 - Where: `original/.../mechanics_pope_favour.lua:562-563`: `CURRENT_CRUSADE_TARGET_OWNER` keeps its value after a crusade, so that faction turning Catholic later calls `End_Crusade("aborted")` again: a false message, and `NEXT_CRUSADE_START_TURN` re-rolled. The same on every PC.
 - Status: FIXED in MP (`CRUSADE_ACTIVE` required). SP keeps 1212's behaviour.
 
+### CRUS-13 LOW — 1212 calls `allied_with` on a character, so the crusade battle trait check fails (the same on every PC)
+- **Status:** OPEN, not a desync (seen 2026-11-03 in MP, 2 instances, 1 PC: 6 identical `SERR` lines on each PC on turn 3, for battles of the Golden Horde, the Latin Empire and Trebizond).
+- **Where:** `original/campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua:404`, in `CharacterCompletedBattle_Crusades`, also reached from `CharacterParticipatedAsSecondaryGeneralInBattle`. It's unchanged in `src`, line 647 of commit `2ed00e0`.
+- **What:** `character:allied_with(...)`. `allied_with` is a faction method, so the call raises "attempt to call method 'allied_with' (a nil value)" whenever a battle reaches that branch: the character isn't the target owner, and none of the earlier branches matched. The listener stops there, so crusade battle traits (`Check_Trait_Crusade_Battle_Victory`) aren't given in those battles. EH-1 keeps the error from stopping other listeners.
+- **Fix direction:** `character:faction():allied_with(...)`. This changes gameplay (traits would be awarded, in SP too), so it needs a decision and an SP regression test. Not urgent: the same on every PC.
+
 ### CRUS-11 MEDIUM — The owned-target dilemma can fire outside its faction's turn
 - Where: `original/.../mechanics_pope_crusades.lua:802` (`End_Crusade`).
 - What: the win can be noticed at another human's turn start (`:211-213`). In SP the only human is the one whose turn it is. In MP the dilemma would reach a player outside their turn.
