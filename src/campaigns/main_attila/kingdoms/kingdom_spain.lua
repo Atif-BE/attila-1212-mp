@@ -14,11 +14,10 @@ SPANISH_KINGDOM_MISSION_TURN = 4;
 
 SPANISH_KINGDOM_FACTION = "NIL";
 SPANISH_KINGDOM_REGIONS_OWNED = false;
-SPANISH_KINGDOM_CANDIDATES = {ARAGON_KEY, CASTILE_KEY, NAVARRE_KEY}; -- MP fixes submod (KSPA-2): the factions that hold the decision
+SPANISH_KINGDOM_CANDIDATES = {ARAGON_KEY, CASTILE_KEY, NAVARRE_KEY};
 
 function Add_Kingdom_Spain_Listeners()
-	-- MP fixes submod (KSPA-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_kingdom_spain", Spanish_Kingdom_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_form_kingdom_spain", Spanish_Kingdom_MP_Choice, true);
 
 	if SPANISH_KINGDOM_FACTION == "NIL" then
 		cm:add_listener(
@@ -37,7 +36,6 @@ function Add_Kingdom_Spain_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip and map are UI only).
 	Register_Decision(
 		"form_kingdom_spain", 
 		function() 	
@@ -72,8 +70,6 @@ function Add_Kingdom_Spain_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for every human Aragon, Castile or Navarre from model data, so every machine
-		-- holds the same list. Run on every load (Add_Decision skips duplicates), so MP saves from before the panel get it.
 		if SPANISH_KINGDOM_FACTION == "NIL" then
 			for i = 1, #SPANISH_KINGDOM_CANDIDATES do
 				local candidate = cm:model():world():faction_by_key(SPANISH_KINGDOM_CANDIDATES[i]);
@@ -113,16 +109,11 @@ function Spanish_Regions_Check(context, turn_start)
 			Spanish_Kingdom_Formed(faction_name);
 		elseif not mkHRE or faction_name ~= mkHRE.emperor_key then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (KSPA-2): as in SP, the decision is Aragon's, Castile's or Navarre's. It is asked
-				-- through a synced dilemma instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1),
-				-- and a capture only asks when it completes the regions (as KPOL-2).
 				if HasValue(SPANISH_KINGDOM_CANDIDATES, faction_name) then
 					Enable_Decision("form_kingdom_spain", faction_name);
 
-					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
-					-- overwrite it; its own turn start has just refreshed it.
 					if turn_start ~= true and had_regions ~= true then
-						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_kingdom_spain"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_kingdom_spain");
 					end
 
 					if turn_start == true or had_regions ~= true then
@@ -136,7 +127,6 @@ function Spanish_Regions_Check(context, turn_start)
 	end
 end
 
--- MP fixes submod (KSPA-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = proclaim the kingdom.
 function Spanish_Kingdom_MP_Choice(faction_name, choice, data)
 	if choice == 0 and SPANISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_SPAIN_NO_PORTUGAL) then
 		Spanish_Kingdom_Formed(faction_name);
@@ -152,7 +142,6 @@ function Spanish_Kingdom_Formed(faction_name)
 		Remove_Decision("form_kingdom_spain");
 		Add_Decision("found_an_empire", faction_name, false, false);
 	else
-		-- MP fixes submod (DEC-1): every Spanish faction's, whoever formed it.
 		for i = 1, #SPANISH_KINGDOM_CANDIDATES do
 			Remove_Decision("form_kingdom_spain", SPANISH_KINGDOM_CANDIDATES[i]);
 		end

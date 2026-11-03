@@ -11,7 +11,6 @@ LUCKY_NATIONS_ENABLED = false;
 
 function Add_Lucky_Nations_Listeners()
 	if cm:is_multiplayer() then
-		-- MP: the frontend option lives in each machine's local registry, so it could differ per machine.
 		LUCKY_NATIONS_ENABLED = false;
 		return;
 	end

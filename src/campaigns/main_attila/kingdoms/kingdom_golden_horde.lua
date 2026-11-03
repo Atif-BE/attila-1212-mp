@@ -12,8 +12,7 @@ GOLDEN_HORDE_FACTION = "NIL";
 GOLDEN_HORDE_REGIONS_OWNED = false;
 
 function Add_Kingdom_Golden_Horde_Listeners()
-	-- MP fixes submod (KGH-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_empire_golden_horde", Golden_Horde_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_form_empire_golden_horde", Golden_Horde_MP_Choice, true);
 
 	if GOLDEN_HORDE_FACTION == "NIL" then
 		cm:add_listener(
@@ -32,7 +31,6 @@ function Add_Kingdom_Golden_Horde_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip and map are UI only).
 	Register_Decision(
 		"form_empire_golden_horde", 
 		function() 	
@@ -65,8 +63,6 @@ function Add_Kingdom_Golden_Horde_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for a human Ulus of Jochi from model data, as a priority decision like SP's, so every
-		-- machine holds the same list. Run on every load (Add_Decision skips duplicates), so MP saves from before the panel get it.
 		local candidate = cm:model():world():faction_by_key(JOCHI_KEY);
 
 		if GOLDEN_HORDE_FACTION == "NIL" and not candidate:is_null_interface() and candidate:is_human() then
@@ -102,16 +98,11 @@ function Golden_Horde_Regions_Check(context, turn_start)
 			Golden_Horde_Formed(faction_name);
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (KGH-2): as in SP, the decision is Ulus of Jochi's. It is asked through a synced dilemma
-				-- instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and a capture only asks when
-				-- it completes the regions (as KPOL-2).
 				if faction_name == JOCHI_KEY then
 					Enable_Decision("form_empire_golden_horde", faction_name);
 
-					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
-					-- overwrite it; its own turn start has just refreshed it.
 					if turn_start ~= true and had_regions ~= true then
-						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_golden_horde"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_empire_golden_horde");
 					end
 
 					if turn_start == true or had_regions ~= true then
@@ -125,7 +116,6 @@ function Golden_Horde_Regions_Check(context, turn_start)
 	end
 end
 
--- MP fixes submod (KGH-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = proclaim the empire.
 function Golden_Horde_MP_Choice(faction_name, choice, data)
 	if choice == 0 and GOLDEN_HORDE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_GOLDEN_HORDE) then
 		Golden_Horde_Formed(faction_name);
@@ -140,7 +130,7 @@ function Golden_Horde_Formed(faction_name)
 	if cm:is_multiplayer() == false then
 		Remove_Decision("form_empire_golden_horde");
 	else
-		Remove_Decision("form_empire_golden_horde", JOCHI_KEY); -- MP fixes submod (DEC-1): Ulus of Jochi's, whoever formed it
+		Remove_Decision("form_empire_golden_horde", JOCHI_KEY);
 	end
 
 	cm:show_message_event(

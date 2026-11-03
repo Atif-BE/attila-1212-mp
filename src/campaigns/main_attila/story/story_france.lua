@@ -188,7 +188,6 @@ function DilemmaChoiceMadeEvent_France(context)
 
 			cm:force_make_peace(FRANCE_KEY, ENGLAND_KEY);
 
-			-- FRA-1: these were undefined here (locals of other functions), so the loop always errored.
 			local england = cm:model():world():faction_by_key(ENGLAND_KEY);
 			local faction_list = cm:model():world():faction_list();
 

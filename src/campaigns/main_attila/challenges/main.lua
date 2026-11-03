@@ -19,7 +19,6 @@ CHALLENGES_ENABLED = {
 
 function Challenge_Initializer()
 	if cm:is_multiplayer() then
-		-- MP: the frontend options live in each machine's local registry, so they could differ per machine.
 		for k, v in pairs(CHALLENGES_ENABLED) do
 			CHALLENGES_ENABLED[k] = false;
 		end

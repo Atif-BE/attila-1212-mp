@@ -335,7 +335,7 @@ end
 
 function SpawnMongolArmyInZone(faction_name, unit_list, region, zone)
 	local turn_number = cm:model():turn_number();
-	local x = cm:random_number(zone.x2, zone.x1); -- synced model RNG (MP), was math.random
+	local x = cm:random_number(zone.x2, zone.x1);
 	local y = cm:random_number(zone.y1, zone.y2);
 
 	cm:create_force(

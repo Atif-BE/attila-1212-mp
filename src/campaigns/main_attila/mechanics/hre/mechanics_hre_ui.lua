@@ -9,7 +9,7 @@
 
 local hre_panel_open = false;
 local hre_faction_selected = nil;
-local MP_HRE_CHOICE_TOOLTIP = "You will be asked at the start of your turn."; -- MP fixes submod (HREU-1): the panel is view only in MP.
+local MP_HRE_CHOICE_TOOLTIP = "You will be asked at the start of your turn.";
 
 function mkHRE:Add_UI_Listeners()
 	if not self.destroyed and self.current_reform < 9 then
@@ -207,7 +207,7 @@ function OnComponentMouseOn_HRE_UI(context)
 				local population_text = UI_LOCALISATION["hre_region_tooltip_pt2"]..population;
 
 				if cm:is_multiplayer() then
-					population_text = ""; -- MP fixes submod: Population is off in MP.
+					population_text = "";
 				end
 
 				UIComponent(context.component):SetTooltipText(UI_LOCALISATION["hre_region_tooltip_pt1"]..REGIONS_NAMES_LOCALISATION[region_name]..population_text..UI_LOCALISATION["hre_region_tooltip_pt3"]..Get_DFN_Localisation(owning_faction_name)..in_hre..state);
@@ -231,7 +231,6 @@ function OnComponentLClickUp_HRE_UI(context)
 				mkHRE:CloseHREPanel(false);
 			end
 		elseif cm:is_multiplayer() and (context.string == "button_vote" or context.string == "button_back_candidate" or string.find(context.string, "button_decree_") or string.find(context.string, "_Reform_Button")) then
-			-- MP fixes submod (HREU-1): a click only runs on this machine, so it changes nothing. These choices are dilemmas in MP.
 		elseif context.string == "button_vote" then
 			local root = cm:ui_root();
 
@@ -296,7 +295,6 @@ function OnComponentLClickUp_HRE_UI(context)
 end
 
 function FactionTurnEnd_HRE_UI(context)
-	-- MP fixes submod (HREU-2): only this machine's own player ending their turn closes the panel.
 	if context:faction():is_human() and (cm:is_multiplayer() == false or context:faction():name() == cm:get_local_faction()) then
 		mkHRE:CloseHREPanel(false);
 
@@ -385,7 +383,7 @@ function mkHRE:OpenHREPanel()
 		if self.emperors_names_numbers[hre_pretender_forename] then
 			pretender_number = self.emperors_roman_numerals[self.emperors_names_numbers[hre_pretender_forename]];
 		else
-			if cm:is_multiplayer() == false then -- MP fixes submod (HREU-3): the panel runs on one machine.
+			if cm:is_multiplayer() == false then
 				self.emperors_names_numbers[hre_pretender_forename] = 1;
 			end
 
@@ -412,7 +410,7 @@ function mkHRE:OpenHREPanel()
 	if self.emperors_names_numbers[hre_emperor_forename] then
 		emperor_number = self.emperors_roman_numerals[self.emperors_names_numbers[hre_emperor_forename]];
 	else
-		if cm:is_multiplayer() == false then -- MP fixes submod (HREU-3): the panel runs on one machine.
+		if cm:is_multiplayer() == false then
 			self.emperors_names_numbers[hre_emperor_forename] = 1;
 		end
 
@@ -837,7 +835,6 @@ function mkHRE:Setup_Faction_Info_UI(root, faction_name)
 		end
 
 		if cm:is_multiplayer() then
-			-- MP fixes submod: Population is off in MP.
 			tx_population_uic:SetStateText("");
 			dy_population_uic:SetStateText("");
 		else

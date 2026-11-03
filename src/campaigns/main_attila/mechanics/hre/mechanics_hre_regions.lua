@@ -43,7 +43,7 @@ end
 
 function FactionTurnStart_HRE_Regions(context)
 	if not mkHRE.destroyed and mkHRE.current_reform < 9 then
-		if context:faction():is_human() and MP_Once_Per_Round("hre_regions") then -- MP fixes submod (HREG-1).
+		if context:faction():is_human() and MP_Once_Per_Round("hre_regions") then
 			mkHRE:Check_Regions_In_Empire();
 		end
 	end

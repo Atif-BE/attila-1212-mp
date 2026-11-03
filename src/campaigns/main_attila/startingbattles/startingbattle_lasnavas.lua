@@ -112,11 +112,7 @@ function Las_Navas_Setup(faction_name)
 		)
 	);
 
-	-- MP (NAV-1): the only human-vs-human pairing is the Almohads attacking Castile. Co-op partners
-	-- (allied humans) can't fight each other, so skip the battle; head-to-head keeps it.
 	if cm:is_multiplayer() and faction_name == ALMOHADS_KEY and castile:is_human() == true and almohads:allied_with(castile) then
-		-- No Las Navas in this campaign: close it like BattleCompleted_Las_Navas does, so a later
-		-- unrelated battle is not taken for it.
 		BATTLE_LAS_NAVAS_OCCURED = true;
 		cm:remove_listener("BattleCompleted_Las_Navas");
 		cm:remove_listener("OnComponentLClickUp_Las_Navas_UI");

@@ -29,23 +29,14 @@ local function __clear_temp_immortality(cqi)
     return
   end
 
-  -- Removed first, so an engine error can never leave it pending to fail again every turn.
   __PENDING_IMMORTALITY_CLEAR[cqi] = nil
 
-  -- COM-6: Attila has no cm:get_character_by_cqi (the original call always errored, so these
-  -- governors stayed immortal for good); this is the lookup the rest of 1212 uses.
   local char = cm:model():character_for_command_queue_index(cqi)
   if char and not char:is_null_interface() then
     cm:set_character_immortality("character_cqi:"..cqi, false)
   end
 end
 
--- COM-6: clears pending governor immortality at a model event (sorted cqis). In MP this replaces
--- the real-time callback. In SP the callback stays in charge, and this only clears entries
--- restored from a save (marked "loaded"), whose callback was lost with the session.
--- Runs first in FactionTurnStart_Global/FactionTurnEnd_Global, so a transfer made later in that
--- event waits for the next one. A listener registered before common that transferred during
--- those events would be cleared in the same event; none does today.
 local function __clear_all_pending_immortality()
   local cqis = {}
 
@@ -156,9 +147,6 @@ function Add_MK1212_Common_Listeners()
 	end
 end
 
--- MP fixes submod (COM-2, POPE-2, MONG-4, TIM-3): 1212 runs some world-wide checks "on the human's
--- turn start", which with two humans in MP runs them twice per round. In MP, returns true only the
--- first time it is asked for a given check in a turn (round). Always true in SP. Saved.
 MP_ROUND_CHECKS = {};
 
 function MP_Once_Per_Round(check_name)
@@ -369,7 +357,6 @@ end
 function CreateCivilWarArmy(region, culture, rebel_faction_name, army_id, x, y)
 	local difficulty = cm:model():difficulty_level();
 
-	-- MP (DIFF-1): each machine may report its own player's difficulty, so MP always uses Normal.
 	if cm:is_multiplayer() then
 		difficulty = 0;
 	end
@@ -613,7 +600,6 @@ function Transfer_Region_To_Faction(region_name, faction_name)
 
     cm:transfer_region_to_faction(region_name, faction_name)
 
-    -- MP (COM-6): cleared at the next FactionTurnStart/End instead of after a real-time 0.1 s.
     if cm:is_multiplayer() == false then
       cm:callback(function()
         __clear_temp_immortality(gov_cqi)
@@ -768,7 +754,6 @@ cm:register_loading_game_callback(
 		SACKED_SETTLEMENTS2 = LoadTable(context, "SACKED_SETTLEMENTS2");
 		SACKED_SETTLEMENTS_TOTAL = LoadKeyPairTables(context, "SACKED_SETTLEMENTS_TOTAL");
 
-		-- COM-5/COM-6: missing in older saves, which then load with nothing pending.
 		local transfer_string = cm:load_value("REGION_TO_TRANSFER", "", context);
 
 		REGION_TO_TRANSFER = nil;
@@ -779,7 +764,7 @@ cm:register_loading_game_callback(
 			REGION_TO_TRANSFER = {transfer[1], transfer[2]};
 		end
 
-		MP_ROUND_CHECKS = LoadKeyPairTableNumbers(context, "MP_ROUND_CHECKS"); -- missing in older saves: empty
+		MP_ROUND_CHECKS = LoadKeyPairTableNumbers(context, "MP_ROUND_CHECKS");
 
 		__PENDING_IMMORTALITY_CLEAR = {};
 

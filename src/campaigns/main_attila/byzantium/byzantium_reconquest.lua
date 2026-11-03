@@ -21,8 +21,7 @@ LATIN_EMPIRE_DEAD = false;
 ROMAN_EMPIRE_RESTORED = false;
 
 function Add_Byzantium_Reconquest_Listeners()
-	-- MP fixes submod (BYZR-4): registered even once restored, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_restore_roman_empire", Roman_Empire_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_restore_roman_empire", Roman_Empire_MP_Choice, true);
 
 	if ROMAN_EMPIRE_RESTORED == false then
 		cm:add_listener(
@@ -41,8 +40,6 @@ function Add_Byzantium_Reconquest_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-4, BYZR-3): registered in MP too, so the view-only panel shows the conditions (tooltip is UI
-	-- only). In MP a human is asked through a synced dilemma (BYZR-4).
 	Register_Decision(
 		"restore_roman_empire", 
 		function() 
@@ -128,8 +125,6 @@ function Add_Byzantium_Reconquest_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (BYZR-3): a human Byzantine Empire holds the entry (from model and saved state, the same on every
-		-- machine), as SP adds it on the Byzantine restoration. Run on restoration and on every load; duplicates are skipped.
 		local byzantium = cm:model():world():faction_by_key(BYZANTINE_EMPIRE_FACTION);
 
 		if ROMAN_EMPIRE_RESTORED == false and not byzantium:is_null_interface() and byzantium:is_human() then
@@ -267,9 +262,6 @@ function Byzantium_Regions_Check(faction_name, turn_start)
 			Roman_Empire_Restored(faction_name);
 		elseif (not mkHRE or (mkHRE and HasValue(mkHRE.factions, faction_name) ~= true)) then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (BYZR-4): a choice, as the Byzantine restoration (user, 2026-10-30). Asked through a synced
-				-- dilemma at the Byzantine Empire's turn start; meeting the conditions mid-turn only enables the panel entry,
-				-- and "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1).
 				Enable_Decision("restore_roman_empire", faction_name);
 
 				if turn_start == true then
@@ -280,11 +272,10 @@ function Byzantium_Regions_Check(faction_name, turn_start)
 			end
 		end
 	elseif turn_start == true and cm:is_multiplayer() == true then
-		MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_roman_empire"); -- MPC-1: meeting them again asks even if snoozed ("Never" stays)
+		MP_Choice_Clear_Snooze(faction_name, "mpfix_restore_roman_empire");
 	end
 end
 
--- MP fixes submod (BYZR-4): the conditions Byzantium_Regions_Check tests, re-checked when the answer arrives.
 function Roman_Empire_Conditions_Met(faction_name)
 	local latins = cm:model():world():faction_by_key(LATIN_EMPIRE_KEY);
 	local latins_dead = LATIN_EMPIRE_DEAD;
@@ -301,7 +292,6 @@ function Roman_Empire_Conditions_Met(faction_name)
 		and Has_Required_Regions(faction_name, BYZ_REGIONS_ORIENS);
 end
 
--- MP fixes submod (BYZR-4): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = restore the Roman Empire.
 function Roman_Empire_MP_Choice(faction_name, choice, data)
 	if choice == 0 and ROMAN_EMPIRE_RESTORED == false and faction_name == BYZANTINE_EMPIRE_FACTION and Roman_Empire_Conditions_Met(faction_name) then
 		Roman_Empire_Restored(faction_name);
@@ -320,7 +310,7 @@ function Roman_Empire_Restored(faction_name)
 			Unlock_Achievement("achievement_basileia_rhomaion");
 		end
 	else
-		Remove_Decision("restore_roman_empire", BYZANTINE_EMPIRE_FACTION); -- MP fixes submod (BYZR-3)
+		Remove_Decision("restore_roman_empire", BYZANTINE_EMPIRE_FACTION);
 	end
 
 	cm:show_message_event(

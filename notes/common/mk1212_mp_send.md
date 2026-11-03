@@ -7,6 +7,13 @@
 - `MP_Send(action, data)` runs from the click, on the clicking PC only. It sends `action` and `data` through TWASE (`twase.send`, a synced script message: `TWASE_PLAN.md`), and returns true if it was sent.
 - The message runs on every PC at the same point of the model: `handler(sender_faction, data)` there.
 
+## Usage
+
+```lua
+MP_Send_Register("accept_decision", function(sender_faction, data) ... end); -- at load
+if not MP_Send("accept_decision", {decision = key}) then ... end;          -- in the click handler
+```
+
 ## Design rules
 
 - **Every PC must agree whether the path is on.** `MP_Send_Available()` is true only when every human faction in the world's faction list has announced itself with the same protocol and TWASE version. There's no "living" check: Attila's interface has no `is_dead`. A dead human whose PC has left would keep the path off, the same on every PC. Announcements are messages, so they run on every PC in the same order (a handshake, MPS-1):
@@ -20,7 +27,7 @@
 - **Receivers don't check whether the path is on.** A PC that has the handler set runs every message. Otherwise a click sent just before another PC's request reset the tables would run on the sender and be dropped elsewhere.
 - **Off means the feature keeps its other path.** `MP_Send` returns false and sends nothing. The feature then keeps its turn-start dilemma (`MP_Choice`) or its SP-only status. A feature must never act locally after a false.
 - **Decisions in model events may read `MP_Send_Available()`**, e.g. not to offer a turn-start dilemma when the panel button works. It's the same on every PC at every model point, except in the window described under Limits (a PC whose script state is new while the others' isn't). A feature that reads it in a model event takes that risk.
-- **`MP_SEND_PROTOCOL` must change whenever any handler's behaviour changes** (every release that touches one). Two pack versions with the same protocol would see the path on and run the same message differently. Receivers trust the protocol check of the announcements.
+- **`MP_SEND_PROTOCOL` must change whenever any handler's behaviour changes** (every release that touches one). History: `1` the handshake only; `2` adds `accept_decision` (DEC-UI-5). Two pack versions with the same protocol would see the path on and run the same message differently. Receivers trust the protocol check of the announcements.
 - **The handler decides from the message and the model only.** The sender comes from the message: the sending PC writes its own faction key (TWASE), so it is checked to be a human faction, and messages from anything else are dropped with a `script_error`. Handlers re-check their conditions, as with `MP_Choice`: the click was made on a UI that might be a moment out of date.
 - **`data` holds explicit keys only**, as in `MP_Choice`: string keys and values without `; | , =`, sorted when sent, so the text doesn't depend on `pairs` order. A message has at most 255 bytes, framing and the sender's key included. `MP_Send` raises an error for bad data and returns false (with a `script_error`) if TWASE refuses the send.
 - **Never send from a handler or a model event unless only one machine sends.** They run on every PC, so every PC would send its own copy. The handshake's reply and retry are gated to the PC whose local faction it is.

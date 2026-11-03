@@ -32,7 +32,6 @@ function Story_Initializer()
 		Add_Hungary_Story_Events_Listeners();
 		Add_Reconquista_Story_Events_Listeners();
 
-		-- MP fixes submod (STORY-HRE): on in MP with HRE itself (notes/mechanics/hre/MP_PLAN.md).
 		Add_HRE_Story_Events_Listeners();
 		Add_Sicily_Story_Events_Listeners();
 	end

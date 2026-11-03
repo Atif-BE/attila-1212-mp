@@ -134,7 +134,7 @@ function mkHRE:Activate_Decree(decree_key)
 	end
 
 	-- Some decrees increase population growth, so re-compute region growth.
-	if cm:is_multiplayer() == false then -- MP fixes submod (HRED-4): Population is off in MP.
+	if cm:is_multiplayer() == false then
 		Refresh_Region_Growths_Population(true);
 	end
 end
@@ -162,7 +162,7 @@ function mkHRE:Deactivate_Decree(decree_key)
 	end
 
 	-- Some decrees increase population growth, so re-compute region growth.
-	if cm:is_multiplayer() == false then -- MP fixes submod (HRED-4): Population is off in MP.
+	if cm:is_multiplayer() == false then
 		Refresh_Region_Growths_Population(true);
 	end
 end

@@ -12,8 +12,7 @@ POLISH_KINGDOM_FACTION = "NIL";
 POLISH_KINGDOM_REGIONS_OWNED = false;
 
 function Add_Kingdom_Poland_Listeners()
-	-- MP fixes submod (KPOL-2): registered even once formed, so a saved offer's answer is still handled.
-	MP_Choice_Register("mpfix_form_kingdom_poland", Polish_Kingdom_MP_Choice, true); -- MPC-1: snoozable
+	MP_Choice_Register("mpfix_form_kingdom_poland", Polish_Kingdom_MP_Choice, true);
 
 	if POLISH_KINGDOM_FACTION == "NIL" then
 		cm:add_listener(
@@ -32,7 +31,6 @@ function Add_Kingdom_Poland_Listeners()
 		);
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip and map are UI only).
 	Register_Decision(
 		"form_kingdom_poland", 
 		function() 	
@@ -67,8 +65,6 @@ function Add_Kingdom_Poland_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (DEC-1): added for a human Lesser Poland from model data, so every machine holds the same
-		-- list. Run on every load (Add_Decision skips duplicates), so MP saves from before the panel get it too.
 		local poland = cm:model():world():faction_by_key(POLAND_KEY);
 
 		if POLISH_KINGDOM_FACTION == "NIL" and not poland:is_null_interface() and poland:is_human() then
@@ -104,17 +100,11 @@ function Polish_Regions_Check(context, turn_start)
 			Polish_Kingdom_Formed(faction_name);
 		elseif not mkHRE or faction_name ~= mkHRE.emperor_key then
 			if cm:is_multiplayer() == true then
-				-- MP fixes submod (KPOL-2): as in SP, the decision is Lesser Poland's. It is asked through a
-				-- synced dilemma instead of a panel click; "Not yet" asks again next turn, "Not for 15 turns" after 15, "Never" never (MPC-1), and
-				-- a capture only asks when it completes the regions. The offer needs FACTION_TURN, which common's
-				-- FactionTurnStart listener sets first (Common_Initializer runs before Kingdom_Initializer).
 				if faction_name == POLAND_KEY then
 					Enable_Decision("form_kingdom_poland", faction_name);
 
-					-- Only its own capture: the tracker is shared, and other factions' checks (captures, other candidates' turn starts)
-					-- overwrite it; its own turn start has just refreshed it.
 					if turn_start ~= true and had_regions ~= true then
-						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_kingdom_poland"); -- MPC-1: newly completed, ask even if snoozed ("Never" stays)
+						MP_Choice_Clear_Snooze(faction_name, "mpfix_form_kingdom_poland");
 					end
 
 					if turn_start == true or had_regions ~= true then
@@ -128,7 +118,6 @@ function Polish_Regions_Check(context, turn_start)
 	end
 end
 
--- MP fixes submod (KPOL-2): the answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = proclaim the kingdom.
 function Polish_Kingdom_MP_Choice(faction_name, choice, data)
 	if choice == 0 and POLISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_POLAND) then
 		Polish_Kingdom_Formed(faction_name);
@@ -144,7 +133,7 @@ function Polish_Kingdom_Formed(faction_name)
 		Remove_Decision("form_kingdom_poland");
 		Add_Decision("found_an_empire", faction_name, false, false);
 	else
-		Remove_Decision("form_kingdom_poland", POLAND_KEY); -- MP fixes submod (DEC-1): Lesser Poland's, whoever formed it
+		Remove_Decision("form_kingdom_poland", POLAND_KEY);
 	end
 
 	cm:show_message_event(

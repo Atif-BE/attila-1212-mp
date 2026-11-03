@@ -15,9 +15,9 @@ local hre_events_min_turn = 1; -- First turn that an HRE event can occur.
 local hre_events_turns_between_dilemmas_max = 6;
 local hre_events_turns_between_dilemmas_min = 3;
 local hre_events_timer = -1;
-local hre_mp_event_turn = 0; -- MP fixes submod (HREV-3): the turn the unanswered event was triggered, 0 if none (saved).
-local hre_mp_listeners_added = false; -- MP fixes submod (HREV-4).
-local hre_mp_shown_event = ""; -- MP fixes submod (HREV-3): the dilemma this machine is showing. Text only, never state or saved.
+local hre_mp_event_turn = 0;
+local hre_mp_listeners_added = false;
+local hre_mp_shown_event = "";
 
 function mkHRE:Add_Event_Listeners(emperor_key)
 
@@ -35,7 +35,6 @@ function mkHRE:Add_Event_Listeners(emperor_key)
 
     local emperor_faction = cm:model():world():faction_by_key(emperor_key)
 
-    -- MP fixes submod (HREV-4): registered once, for any emperor. The turn-start handler checks for a human emperor.
     if hre_mp_listeners_added then
         return
     end
@@ -122,8 +121,6 @@ function FactionTurnStart_HRE_Events(context)
 		if faction_name == mkHRE.emperor_key then
 			local turn_number = cm:model():turn_number();
 
-			-- MP fixes submod (HREV-3): the engine can hold a dilemma for turns (MPC-2), and a second event would overwrite
-			-- the factions of the first. So the timer waits for the answer, or for the event to count as lost.
 			if hre_mp_event_turn > 0 then
 				if hre_mp_event_turn + MP_CHOICE_LOST_TURNS > turn_number then
 					return;
@@ -142,7 +139,6 @@ function FactionTurnStart_HRE_Events(context)
 end
 
 function DillemaOrIncidentStarted_HRE_Events(context)
-	-- MP fixes submod (HREV-3): this event is local to one machine, so in MP it only picks the panel text.
 	if cm:is_multiplayer() then
 		hre_mp_shown_event = context.string;
 		return;
@@ -154,7 +150,6 @@ end
 
 function DilemmaChoiceMadeEvent_HRE_Events(context)
 	if cm:is_multiplayer() and mkHRE.event_dilemmas[context:dilemma()] then
-		-- A late answer to an event already counted as lost: its factions are gone, so it changes nothing.
 		if hre_mp_event_turn == 0 or context:dilemma() ~= hre_current_event then
 			return;
 		end
@@ -216,7 +211,7 @@ function OnComponentMouseOnOrClick_HRE_Events(context)
 end
 
 function PanelOpenedCampaign_HRE_Events(context)
-    local hre_current_event = cm:is_multiplayer() and hre_mp_shown_event or hre_current_event; -- MP fixes submod (HREV-3).
+    local hre_current_event = cm:is_multiplayer() and hre_mp_shown_event or hre_current_event;
 
     DebugLog("PanelOpenedCampaign_HRE_Events");
     DebugLog("context.string: " .. context.string);
@@ -310,7 +305,7 @@ function PanelOpenedCampaign_HRE_Events(context)
 			local option2_effect2_text_uic = find_uicomponent_by_table(cm:ui_root(), {"panel_manager", "events", "event_dilemma", "dilemma2B_window", "dilemma2_template", "payload_window2", "effect2", "dy_payload"});
 
 			local description_text = string.gsub(bg_description_txt:GetStateText(), "faction1", Get_DFN_Localisation(hre_current_event_faction1));
-			local chance = cm:model():turn_number() % 2 + 1; -- MP fixes submod (HREV-2): runs on one machine, so no model RNG in MP.
+			local chance = cm:model():turn_number() % 2 + 1; -- runs on one machine, so no model RNG in MP
 
 			if cm:is_multiplayer() == false then
 				chance = cm:random_number(2);
@@ -409,7 +404,6 @@ function mkHRE:Event_Pick_Random_Event()
 end
 
 function mkHRE:Event_Trigger(dilemma_key)
-	-- MP fixes submod (HREV-3): set here on every machine, not from the local DillemaOrIncidentStarted.
 	if cm:is_multiplayer() then
 		hre_current_event = dilemma_key;
 		hre_mp_event_turn = cm:model():turn_number();

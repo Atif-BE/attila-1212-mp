@@ -5,56 +5,10 @@
 --
 --------------------------------------------------------------------------------------------------
 --------------------------------------------------------------------------------------------------
--- Forces what is still unseen in game early in a throwaway 8-turn test campaign (the last scenario runs on turn 6).
--- Unlike the tracer, this CHANGES the game: every player in an MP test must have the same version installed, or none.
--- Never give it to ordinary players.
--- A scenario leaves the pack once its result is recorded in notes/STATUS.md (the order and what each player does:
--- notes/TEST_CAMPAIGN.md).
---
--- Each scenario runs once per campaign, at the first human turn start of its turn unless noted. With the tracer
--- installed, each writes "A scenario <name> ..." lines; the game's own effects show as the tracer's usual C/E lines.
---
--- Moved dates, in a test campaign only: the Fifth Crusade's message to turn 2 and its start to turn 3 (from 7 and 11),
--- so 1212's own crusade code runs early.
---
---   Turn 2, kpol2_regions (DEC-UI-5): if Lesser Poland is human, the four Polish regions it lacks are given to it
---     (Transfer_Region_To_Faction; a region held by the other human is taken from it too), so "Form the Kingdom of
---     Poland" is enabled in its Decisions panel at its turn start. With TWASE on every PC its Accept forms the kingdom on
---     every PC at once (no dilemma, DEC-UI-6); without it the four-choice dilemma comes instead (MPC-1).
---   Turn 2, pfav7_favour (DEC-UI-5): every human Catholic faction's papal favour is set to 8 (1212's Update_Pope_Favour
---     applies its bundle), so "Ask the Pope for money" is enabled in its panel at its turn start. Accepting it gives 5000
---     gold and takes 3 favour, the same on every PC. Without TWASE it is asked as a dilemma instead (PFAV-7).
---   Turn 3, com6_transfer (COM-6): an AI-held region with a governor (London if it has one), whose owner keeps at least
---     one other region (so the governor survives the handover), goes to an AI faction via 1212's
---     Transfer_Region_To_Faction. Expect set_character_immortality true, the transfer, then false, and no script error.
---     This runs before 1212's own turn-start code, so the transfer may come just after the "done" note, and the "false"
---     may come in the same turn start.
---   Turn 3, annex1_vassal (ANNEX-1): each human gets an AI vassal (cm:force_make_vassal).
---   Turn 3, annex1_record (ANNEX-1), at the next AI turn start (on turn 4 if none is left): each forced vassal is recorded in 1212's tracking with
---     Faction_Vassalized, as 1212's Buffer States does. Recorded earlier, 1212's check of the master's own turn start or
---     end can run before the force lands and drop the vassal: this happened to the first human in the 2026-10-30
---     session, most likely because the two still counted as at war.
---   Turn 4, annex1_ready (ANNEX-1): each human's first AI vassal that 1212's tracking recorded gets its 20-turn annex
---     delay set to 0, so each human is asked "Annex Vassal: ..." at its own turn-4 start. That can be a vassal the
---     faction starts with (Hungary's Croatia), not the forced one. A "skipped no_tracked_vassal=..." note means 1212's
---     tracking did not see the forced vassal.
---   Turn 6, stop1_separatist_region (STOP-1), MP only: an AI faction's LAST region with a governor goes to the separatist
---     Cumans, so the governor goes with it (2026-10-29 session) and 1212's own stopgap has a character to kill. It uses
---     the raw transfer: 1212's Transfer_Region_To_Faction makes the governor immortal. Both logs must show the same
---     set_region_abandoned (tracer v10) and queued kill by the next human turn start. kept_faction_region=true in the
---     note means no such last region existed, so probably no kill runs. The regions go before the queued kill lands, so
---     this is also the first look at a kill landing on a dying faction.
 
--- Scenarios only use AI factions (human ones are skipped) except kpol2_regions, which needs a human Lesser Poland,
--- pfav7_favour, which sets the human Catholics' favour, and annex1_*, which give the humans vassals. Rule: one player plays Lesser Poland. (The Blocker 1 probes q14, q15_relay and
--- u1_click_dilemma left the pack on 2026-11-03: the synced click is TWASE's script message, notes/TWASE_PLAN.md.)
---
--- Safety: everything only runs in a campaign that had this pack from its first turn (saved flag set on
--- turn 1). Added to an existing campaign by mistake, the pack does nothing.
-
-MK1212_TESTTRIGGER_DONE = {}; -- scenario name -> true once run (saved)
-MK1212_TESTTRIGGER_ACTIVE = false; -- true once this campaign had the pack on turn 1 (saved)
-MK1212_TESTTRIGGER_ANNEX_PAIRS = ""; -- "master:vassal," forced by annex1_vassal, for annex1_record (saved)
+MK1212_TESTTRIGGER_DONE = {};
+MK1212_TESTTRIGGER_ACTIVE = false;
+MK1212_TESTTRIGGER_ANNEX_PAIRS = "";
 
 local TEST_CRUSADE_MESSAGE_TURN = 2;
 local TEST_CRUSADE_START_TURN = 3;
@@ -77,13 +31,11 @@ local function note(...)
 	end
 end
 
--- False for a key that is not in the world too: 1212's vassal lists can hold one, and its null interface has no is_human.
 local function is_human_key(key)
 	local faction = cm:model():world():faction_by_key(key);
 	return not faction:is_null_interface() and faction:is_human();
 end
 
--- An alive AI faction from the list (in list order), not excluded.
 local function pick_faction(keys, exclude)
 	local by_key = {};
 	local faction_list = cm:model():world():faction_list();
@@ -102,9 +54,6 @@ local function pick_faction(keys, exclude)
 	end
 end
 
--- An AI-held region with a governor, so the governor-immortality path runs, whose owner keeps another region
--- (a faction's last region took its governor with it in the 2026-10-29 session): London if it qualifies,
--- otherwise the first such region in the model's region list (the same order on every machine).
 local function pick_governed_region()
 	local region_manager = cm:model():world():region_manager();
 	local london = region_manager:region_by_key(LONDON_KEY);
@@ -151,7 +100,7 @@ local function Scenario_COM6_Transfer()
 	Transfer_Region_To_Faction(region:name(), target:name());
 end
 
-local context_faction_name; -- the faction whose turn start is running the scenarios
+local context_faction_name;
 
 local function Scenario_KPOL2_Regions()
 	local poland = cm:model():world():faction_by_key(POLAND_KEY_TT);
@@ -161,9 +110,6 @@ local function Scenario_KPOL2_Regions()
 		return;
 	end
 
-	-- This listener runs before 1212's FactionTurnStart_Global, so FACTION_TURN still names the faction whose turn
-	-- just ended. Set it now (1212 sets the same value next), or a region owned by that AI faction would be deferred
-	-- into 1212's single REGION_TO_TRANSFER slot and Poland would not hold all four at its turn start.
 	FACTION_TURN = context_faction_name;
 
 	for i = 1, #POLISH_REGIONS_TT do
@@ -179,8 +125,6 @@ local function Scenario_KPOL2_Regions()
 	end
 end
 
--- DEC-UI-5: each human Catholic faction (faction-list order, the same on every machine) gets papal favour 8, so its
--- "Ask the Pope for money" decision is enabled at its turn start (1212's own check runs after this listener).
 local function Scenario_PFAV7_Favour()
 	local faction_list = cm:model():world():faction_list();
 
@@ -198,7 +142,6 @@ local function Scenario_PFAV7_Favour()
 	end
 end
 
--- ANNEX-1: each human, in faction-list order (the same on every machine), gets its own AI vassal.
 local function Scenario_Annex1_Vassal()
 	local faction_list = cm:model():world():faction_list();
 	local used = {};
@@ -221,9 +164,6 @@ local function Scenario_Annex1_Vassal()
 	end
 end
 
--- ANNEX-1: 1212's tracking does not record a forced vassal by itself (vassal_tracking note, 2026-10-30): record it as
--- 1212's Buffer States does (mechanics_buffer_states.lua:123-127). Its FactionVassalized starts the 20-turn annex
--- delay, which annex1_ready ends.
 local function Scenario_Annex1_Record()
 	if not FACTIONS_TO_FACTIONS_VASSALIZED or not Faction_Vassalized then
 		note("annex1_record", "skipped", "no_vassal_tracking");
@@ -236,8 +176,6 @@ local function Scenario_Annex1_Record()
 	end
 end
 
--- ANNEX-1: after annex1_record (which starts the 20-turn delay), each
--- human's first AI vassal that 1212's tracking recorded is made ready to annex.
 local function Scenario_Annex1_Ready()
 	local faction_list = cm:model():world():faction_list();
 
@@ -264,8 +202,6 @@ local function Scenario_Annex1_Ready()
 	end
 end
 
--- An AI faction's last region, if it has a governor: he leaves with the region. Not a vassal of a human, or the
--- annexation may lose its vassal.
 local function pick_last_governed_region()
 	local region_list = cm:model():world():region_manager():region_list();
 	local human_vassal = {};
@@ -316,8 +252,6 @@ local function Is_Annex_Record_Turn(faction)
 	return not faction:is_human() and MK1212_TESTTRIGGER_DONE["annex1_vassal"] == true;
 end
 
--- when: whose turn start runs the scenario (the first one in that turn that matches). Default: a human's.
--- or_later: also runs on a later turn if its own turn's moment did not come.
 local SCENARIOS = {
 	{ turn = 2, name = "kpol2_regions", run = Scenario_KPOL2_Regions },
 	{ turn = 2, name = "pfav7_favour", run = Scenario_PFAV7_Favour },
@@ -328,7 +262,6 @@ local SCENARIOS = {
 	{ turn = 6, name = "stop1_separatist_region", run = Scenario_Stop1_Separatist_Region },
 };
 
--- 1212 saves this schedule itself, so it moves once, on turn 1.
 local function Move_Crusade()
 	if CURRENT_CRUSADE == 4 and NEXT_CRUSADE_MESSAGE_TURN and NEXT_CRUSADE_MESSAGE_TURN > TEST_CRUSADE_MESSAGE_TURN then
 		NEXT_CRUSADE_MESSAGE_TURN = TEST_CRUSADE_MESSAGE_TURN;
@@ -370,7 +303,6 @@ local function FactionTurnStart_TestTrigger(context)
 		return;
 	end
 
-	-- This listener runs before 1212's, which are added later.
 	Run_Scenarios(context:faction());
 end
 

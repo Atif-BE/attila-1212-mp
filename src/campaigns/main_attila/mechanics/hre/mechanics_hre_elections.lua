@@ -402,7 +402,6 @@ end
    
 function mkHRE:Add_New_Electors_HRE_Elections()
     -- First ensure player is included if they're in HRE
-    -- MP fixes submod (HREL-1): in MP, every human member, in self.factions order, never the local faction.
     local player_factions = {cm:get_local_faction()}
     if cm:is_multiplayer() then
         player_factions = {}

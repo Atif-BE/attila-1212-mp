@@ -66,7 +66,6 @@ function Add_War_Weariness_Listeners()
 	
 	local difficulty = cm:model():difficulty_level();
 
-	-- MP (WW-1): each machine may report its own player's difficulty, so MP always uses the Normal rate.
 	if cm:is_multiplayer() then
 		difficulty = 0;
 	end
@@ -216,7 +215,7 @@ function BattleCompleted_WW(context)
 	
 	if attacker:is_null_interface() == false then		
 		--if attacker:is_human() then
-			local ww_value = battle_result_values[attacker_result] or 0; -- WW-2: unknown results change nothing
+			local ww_value = battle_result_values[attacker_result] or 0;
 			
 			Add_War_Weariness(attacker:name(), ww_value);
 			Update_War_Weariness(attacker);
@@ -225,7 +224,7 @@ function BattleCompleted_WW(context)
 	
 	if defender:is_null_interface() == false then		
 		--if defender:is_human() then
-			local ww_value = battle_result_values[defender_result] or 0; -- WW-2: unknown results change nothing
+			local ww_value = battle_result_values[defender_result] or 0;
 
 			Add_War_Weariness(defender:name(), ww_value);
 			Update_War_Weariness(defender);

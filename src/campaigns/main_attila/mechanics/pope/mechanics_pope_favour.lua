@@ -17,7 +17,7 @@ PAPAL_FAVOUR_SYSTEM_ACTIVE = true; -- Disabled if Papal States faction does not 
 PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED = false; -- Papal favour will never restart even if the Papal States faction is alive.
 FACTION_POPE_FAVOUR = {};
 FACTION_EXCOMMUNICATED = {};
-POPE_MONEY_MP_ASKED = {}; -- MP fixes submod (PFAV-7): faction key -> true once asked in its current streak above favour 7 (saved)
+POPE_MONEY_MP_ASKED = {};
 MAX_POPE_FAVOUR = 10;
 MIN_POPE_FAVOUR = 0;
 AT_WAR_WITH_POPE = {};
@@ -36,7 +36,6 @@ function Add_Pope_Favour_Listeners()
 	);
 
 	if cm:is_multiplayer() == true then
-		-- MP fixes submod (PFAV-7): "Ask the Pope for money" as a synced choice, after the favour update above.
 		MP_Choice_Register("mpfix_ask_pope_for_money", Pope_Money_MP_Choice);
 		cm:add_listener(
 			"FactionTurnStart_Pope_Money_MP",
@@ -51,7 +50,6 @@ function Add_Pope_Favour_Listeners()
 		Activate_Papal_Favour_System();
 	end
 
-	-- MP fixes submod (DEC-UI-3): registered in MP too, so the view-only panel shows it (tooltip is UI only).
 	Register_Decision(
 		"ask_pope_for_money", 
 		function() 	
@@ -226,8 +224,6 @@ function Activate_Papal_Favour_System()
 	);
 
 	if cm:is_multiplayer() then
-		-- MP (PFAV-2): the post-battle debounce ends at the next battle, not after a real-time second.
-		-- Both unsaved post-battle flags start each battle cleared, so reloaded machines agree.
 		cm:add_listener(
 			"PendingBattle_Pope_Favour",
 			"PendingBattle",
@@ -388,7 +384,7 @@ function FactionTurnStart_Check_Catholic_Nations(context)
 		if context:faction():is_human() and cm:is_multiplayer() == false then
 			Remove_Decision("ask_pope_for_money");
 		elseif context:faction():is_human() then
-			Remove_Decision("ask_pope_for_money", faction_name); -- MP fixes submod (PFAV-7): per faction
+			Remove_Decision("ask_pope_for_money", faction_name);
 		end
 	end
 
@@ -591,7 +587,6 @@ function FactionReligionConverted_Pope(context)
 
 	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true then
 		if state_religion == "att_rel_chr_catholic" then
-			-- MP fixes submod: the owner's key outlives the crusade, and End_Crusade must not run twice (CRUS-12).
 			if faction_name == CURRENT_CRUSADE_TARGET_OWNER and (cm:is_multiplayer() == false or CRUSADE_ACTIVE == true) then
 				End_Crusade("aborted");
 			end
@@ -610,10 +605,9 @@ function FactionReligionConverted_Pope(context)
 				if cm:is_multiplayer() == false then
 					Remove_Decision("ask_pope_for_money");
 				else
-					Remove_Decision("ask_pope_for_money", faction_name); -- MP fixes submod (PFAV-7): per faction, at once
+					Remove_Decision("ask_pope_for_money", faction_name);
 				end
 
-				-- MP fixes submod: in MP the mission holder is not the only human.
 				if MISSION_TAKE_JERUSALEM_ACTIVE == true and (cm:is_multiplayer() == false or faction_name == MISSION_TAKE_JERUSALEM_FACTION) then
 					MISSION_TAKE_JERUSALEM_ACTIVE = false;
 					cm:remove_listener("CharacterEntersGarrison_Jerusalem");
@@ -723,8 +717,6 @@ function Update_Pope_Favour(faction)
 			Disable_Decision("ask_pope_for_money");
 		end
 	elseif faction:is_human() then
-		-- MP fixes submod (DEC-UI-5): the MP panel can take it, so its entry follows the favour at once, per faction,
-		-- as SP's does (model state only; the entry itself is added at the faction's turn start).
 		if Pope_Money_MP_Eligible(faction:name()) then
 			Enable_Decision("ask_pope_for_money", faction:name());
 		else
@@ -854,8 +846,6 @@ end
 
 function Remove_Excommunication(context)
 	-- This faction has a new leader, so lets remove their excommunication!
-	-- PFAV-3: CharacterBecomesFactionLeader is read through context:character() only, like every other
-	-- 1212 handler of this event (context:faction() may not exist on it).
 
 	if FACTION_EXCOMMUNICATED[context:character():faction():name()] == true then
 		FACTION_EXCOMMUNICATED[context:character():faction():name()] = false;
@@ -883,7 +873,6 @@ function Remove_Excommunication(context)
 				local current_faction = faction_list:item_at(i);
 
 				if current_faction:name() ~= context:character():faction():name() and current_faction:is_human() then
-					-- PFAV-3: FACTIONS_DFN_LEVEL is a table (was called as a function, which always errored).
 					local faction_string = "factions_screen_name_"..context:character():faction():name();
 
 					if FACTIONS_DFN_LEVEL[context:character():faction():name()] and FACTIONS_DFN_LEVEL[context:character():faction():name()] > 1 then
@@ -932,7 +921,6 @@ function Remove_Excommunication_Manual(faction_name)
 			local current_faction = faction_list:item_at(i);
 
 			if current_faction:name() ~= faction_name and current_faction:is_human() then
-				-- PFAV-3: FACTIONS_DFN_LEVEL is a table (was called as a function, which always errored).
 				local faction_string = "factions_screen_name_"..faction_name;
 
 				if FACTIONS_DFN_LEVEL[faction_name] and FACTIONS_DFN_LEVEL[faction_name] > 1 then
@@ -954,9 +942,6 @@ function Remove_Excommunication_Manual(faction_name)
 	end
 end
 
--- MP fixes submod (PFAV-7, blocker 1): in MP the decision is a synced dilemma asked at a human faction's turn start,
--- once per streak above favour 7: "Not now" (or no answer) is not asked again until the favour has been 7 or below at
--- one of its turn starts. The panel entry is kept per faction from the same model state (view only).
 function Pope_Money_MP_Eligible(faction_name)
 	local faction = cm:model():world():faction_by_key(faction_name);
 
@@ -993,8 +978,6 @@ function FactionTurnStart_Pope_Money_MP(context)
 	POPE_MONEY_MP_ASKED[faction_name] = nil;
 end
 
--- The answer arrives on every machine (DilemmaChoiceMadeEvent). 0 = ask for the money; re-checked, as the favour may
--- have changed since the offer.
 function Pope_Money_MP_Choice(faction_name, choice, data)
 	if choice == 0 and Pope_Money_MP_Eligible(faction_name) then
 		Decision_Pope_Money(faction_name);
@@ -1078,7 +1061,7 @@ cm:register_saving_game_callback(
 	function(context)
 		SaveKeyPairTable(context, FACTION_POPE_FAVOUR, "FACTION_POPE_FAVOUR");
 		SaveBooleanPairTable(context, FACTION_EXCOMMUNICATED, "FACTION_EXCOMMUNICATED");
-		SaveBooleanPairTable(context, POPE_MONEY_MP_ASKED, "POPE_MONEY_MP_ASKED"); -- MP fixes submod (PFAV-7)
+		SaveBooleanPairTable(context, POPE_MONEY_MP_ASKED, "POPE_MONEY_MP_ASKED");
 		cm:save_value("PAPAL_FAVOUR_SYSTEM_ACTIVE", PAPAL_FAVOUR_SYSTEM_ACTIVE, context);
 		cm:save_value("PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED", PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED, context);
 		cm:save_value("FAVOUR_LAST_ATTACKED_GARRISON", FAVOUR_LAST_ATTACKED_GARRISON, context);
@@ -1090,7 +1073,7 @@ cm:register_loading_game_callback(
 	function(context)
 		FACTION_POPE_FAVOUR = LoadKeyPairTableNumbers(context, "FACTION_POPE_FAVOUR");
 		FACTION_EXCOMMUNICATED = LoadBooleanPairTable(context, "FACTION_EXCOMMUNICATED");
-		POPE_MONEY_MP_ASKED = LoadBooleanPairTable(context, "POPE_MONEY_MP_ASKED"); -- MP fixes submod (PFAV-7); empty in older saves
+		POPE_MONEY_MP_ASKED = LoadBooleanPairTable(context, "POPE_MONEY_MP_ASKED");
 		PAPAL_FAVOUR_SYSTEM_ACTIVE = cm:load_value("PAPAL_FAVOUR_SYSTEM_ACTIVE", true, context);
 		PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED = cm:load_value("PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED", false, context);
 		FAVOUR_LAST_ATTACKED_GARRISON = cm:load_value("FAVOUR_LAST_ATTACKED_GARRISON", "", context);

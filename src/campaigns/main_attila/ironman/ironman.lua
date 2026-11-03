@@ -14,7 +14,6 @@ IRONMAN_TURN_ENDED = false; -- If turn ended, then force end turn if save is loa
 
 function Add_Ironman_Listeners()
 	if cm:is_multiplayer() then
-		-- MP: the frontend option lives in each machine's local registry, so it could differ per machine.
 		IRONMAN_ENABLED = false;
 		return;
 	end

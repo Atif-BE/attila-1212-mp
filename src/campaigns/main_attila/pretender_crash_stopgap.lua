@@ -38,7 +38,6 @@ function Add_Stopgap_Listeners()
 		true
 	);
 
-	-- STOP-1: in MP only at human turn starts, the one moment a queued kill is proven (PLAYBOOK K1).
 	if cm:is_multiplayer() == false then
 		Check_Pretender_Factions_Stopgap();
 	end
@@ -76,7 +75,7 @@ function Check_Pretender_Factions_Stopgap()
 				for k = 0, character_list:num_items() - 1 do
 					local character = character_list:item_at(k);
 
-					cm:kill_character("character_cqi:"..character:command_queue_index(), true, cm:is_multiplayer()); -- STOP-1: queued in MP (PLAYBOOK K1)
+					cm:kill_character("character_cqi:"..character:command_queue_index(), true, cm:is_multiplayer()); -- queued in MP
 				end
 
 				for j = 0, region_list:num_items() - 1 do
