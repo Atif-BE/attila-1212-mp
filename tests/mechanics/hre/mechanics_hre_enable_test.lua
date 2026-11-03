@@ -116,7 +116,7 @@ local function ui_machine(opts)
 	return m, env
 end
 
-local MP_TOOLTIP = "You will be asked at the start of your turn."
+local MP_TOOLTIP = "In multiplayer this needs TWASE on every player's PC."
 local REFORM_BUTTON = "hre_reform_kufursten_Reform_Button"
 
 -- HREU-1, HREL-3, HRED-1, HRER-1, HRER-2: clicks.
@@ -153,7 +153,7 @@ test("HREU-1: SP's buttons still act", function()
 	eq(env.mkHRE.current_reform, 1)
 end)
 
-test("HREU-1: in MP the buttons say the player will be asked at turn start, and decrees keep their effects text", function()
+test("HREU-1, HREU-4: in MP without TWASE the buttons say TWASE is needed, and decrees keep their effects text", function()
 	local m, env = ui_machine()
 	for _, name in ipairs({ "button_vote", "button_back_candidate", REFORM_BUTTON }) do
 		env.ui = {}

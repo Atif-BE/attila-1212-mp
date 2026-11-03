@@ -33,6 +33,10 @@ function Add_HRE_Listeners()
 			mkHRE:Add_Event_Listeners();
 			mkHRE:Add_Reform_Listeners();
 			mkHRE:Add_Region_Listeners();
+
+			if cm:is_multiplayer() and MP_Send_Register then
+				mkHRE:Add_MP_Send_Handlers();
+			end
 		end
 	end
 
@@ -42,6 +46,91 @@ function Add_HRE_Listeners()
 	mkHRE:Protected_UI("Add_UI_Listeners");
 	mkHRE:Intro_Message();
 	mkHRE:Button_Check();
+end
+
+function mkHRE:Add_MP_Send_Handlers()
+	MP_Send_Register("hre_vote", HRE_MP_Vote);
+	MP_Send_Register("hre_back", HRE_MP_Back);
+	MP_Send_Register("hre_decree", HRE_MP_Decree);
+	MP_Send_Register("hre_reform", HRE_MP_Reform);
+	MP_Send_Register("hre_reform_vote", HRE_MP_Reform_Vote);
+end
+
+function HRE_MP_Click_Path()
+	return MP_Send_Available ~= nil and MP_Send_Available();
+end
+
+function mkHRE:MP_Can_Act(sender)
+	return not self.destroyed and self.current_reform < 9 and FACTION_TURN == sender;
+end
+
+function mkHRE:MP_Can_Vote(sender)
+	return self.current_reform < 8 and HasValue(self.factions, sender) and (self.current_reform == 0 or HasValue(self.elector_factions, sender));
+end
+
+function mkHRE:MP_Next_Reform(data)
+	return data.reform == tostring(self.current_reform + 1) and self.reforms[self.current_reform + 1] ~= nil;
+end
+
+function HRE_MP_Vote(sender, data)
+	local candidate = data.candidate;
+
+	if mkHRE:MP_Can_Act(sender) and mkHRE:MP_Can_Vote(sender) and candidate and mkHRE.elector_votes[sender] ~= candidate
+		and (HasValue(mkHRE.factions, candidate) or candidate == mkHRE.emperor_pretender_key) and FactionIsAlive(candidate) then
+		mkHRE:Cast_Vote_For_Faction(sender, candidate);
+	end
+
+	mkHRE:Protected_UI("Refresh_Panel_UI");
+end
+
+function HRE_MP_Back(sender, data)
+	local supported = data.faction;
+	local candidate = supported and mkHRE.elector_votes[supported];
+
+	if mkHRE:MP_Can_Act(sender) and mkHRE:MP_Can_Vote(sender) and candidate and FactionIsAlive(candidate)
+		and supported ~= sender and supported ~= mkHRE.emperor_pretender_key and HasValue(mkHRE.factions, supported)
+		and mkHRE.elector_votes[candidate] ~= supported and mkHRE.elector_votes[sender] ~= candidate then
+		mkHRE:Cast_Vote_For_Factions_Candidate_HRE(sender, supported);
+	end
+
+	mkHRE:Protected_UI("Refresh_Panel_UI");
+end
+
+function HRE_MP_Decree(sender, data)
+	if mkHRE:MP_Can_Act(sender) and sender == mkHRE.emperor_key and mkHRE.active_decree == "nil" and mkHRE.active_decree_turns_left == 0 then
+		for i = 1, #mkHRE.decrees do
+			if mkHRE.decrees[i]["key"] == data.decree then
+				if mkHRE.decrees[i]["cost"] <= mkHRE.imperial_authority then
+					mkHRE:Activate_Decree(data.decree);
+				end
+
+				break;
+			end
+		end
+	end
+
+	mkHRE:Protected_UI("Refresh_Panel_UI");
+end
+
+function HRE_MP_Reform(sender, data)
+	if mkHRE:MP_Can_Act(sender) and mkHRE:MP_Next_Reform(data) and sender == mkHRE.emperor_key
+		and mkHRE.imperial_authority == mkHRE.reform_cost and #mkHRE.reforms_votes >= math.ceil((#mkHRE.factions - 1) / 2) then
+		mkHRE:Pass_Reform(mkHRE.current_reform + 1);
+	end
+
+	mkHRE:Protected_UI("Refresh_Panel_UI");
+end
+
+function HRE_MP_Reform_Vote(sender, data)
+	if mkHRE:MP_Can_Act(sender) and mkHRE:MP_Next_Reform(data) and sender ~= mkHRE.emperor_key and HasValue(mkHRE.factions, sender) then
+		if data.support == "yes" and not HasValue(mkHRE.reforms_votes, sender) then
+			mkHRE:Cast_Vote_Reform(sender);
+		elseif data.support == "no" then
+			mkHRE:Remove_Vote_Reform(sender);
+		end
+	end
+
+	mkHRE:Protected_UI("Refresh_Panel_UI");
 end
 
 function mkHRE:Protected_UI(method, ...)

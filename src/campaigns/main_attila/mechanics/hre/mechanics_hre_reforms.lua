@@ -192,9 +192,26 @@ function mkHRE:Pass_Reform(reform_number)
 
     -- Grant handover to every non-emperor state
     for _, faction_name in ipairs(self.factions) do
-      if self:Get_Faction_State(faction_name) ~= "emperor" then
+      if self:Get_Faction_State(faction_name) ~= "emperor"
+         and (cm:is_multiplayer() == false or cm:model():world():faction_by_key(faction_name):is_human() == false)
+      then
         cm:grant_faction_handover(self.emperor_key, faction_name,
                                  turn_number-1, turn_number-1, context)
+      end
+    end
+
+    if cm:is_multiplayer() then
+      for _, faction_name in ipairs(self.factions) do
+        for _, faction2_name in ipairs(self.factions) do
+          if faction_name ~= faction2_name
+             and faction_name ~= self.emperor_key
+             and faction2_name ~= self.emperor_key
+             and cm:model():world():faction_by_key(faction_name):is_human()
+             and cm:model():world():faction_by_key(faction2_name):is_human()
+          then
+            cm:force_diplomacy(faction_name, faction2_name, "war", true, true)
+          end
+        end
       end
     end
 

@@ -6,7 +6,7 @@
 
 ### HREU-1 HIGH — UI clicks change model state directly, with no sync
 - **Status:** FIXED (2026-10-31) | Confidence: HIGH (no click reaches state in MP)
-- **Fix:** In MP the panel's vote, back-candidate, decree and reform clicks change nothing, and their tooltips say the player will be asked at turn start. The dilemmas that replace them are slice C of `MP_PLAN.md`; until then a human has no say here.
+- **Fix:** In MP a click changes no state on the clicking machine. With TWASE on every PC it sends a synced message instead (HREU-4). Without TWASE, it does nothing and the tooltip says TWASE is needed.
 - **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `OnComponentLClickUp_HRE_UI` (`:203-277`):
   - `:221` `Cast_Vote_For_Faction(cm:get_local_faction(), hre_faction_selected)` (election vote)
@@ -32,6 +32,32 @@
 - **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
 - Where: `:365-369`, `:389-393`.
 - What: opening the panel stores `1` for an unseen forename. The model code at `mechanics_hre_factions.lua:887-891` increments the same table, so a machine that opened the panel gets a different count than one that did not. It only affects displayed regnal numbers, not model state. The table is not saved (HREF-5).
+
+### HREU-4 HIGH — Humans have no say in the HRE in MP (slice C, through TWASE)
+- **Status:** FIXED (2026-11-03) | Confidence: MEDIUM
+- **Fix:** with `MP_Send_Available()`, the panel's buttons send their action (`HRE_MP_Click`, `mechanics_hre_ui.lua`). An inactive button sends nothing. The five handlers are in `mechanics_hre.lua` (`HRE_MP_Vote`, `HRE_MP_Back`, `HRE_MP_Decree`, `HRE_MP_Reform`, `HRE_MP_Reform_Vote`). They are registered in MP while the empire stands. Every handler checks `MP_Can_Act` (not destroyed, reform < 9, the sender's turn) and then its button's SP rule. Rules:
+  - **Vote:** the sender can vote (`MP_Can_Vote`: a member, reform < 8, an elector after reform 1). The candidate is a member or the pretender, alive, and not already the sender's vote.
+  - **Back:** the backed faction is a member and not the pretender, and it isn't the sender. Its candidate is alive. That candidate doesn't vote for the backed faction, and the sender doesn't already vote for that candidate.
+  - **Decree:** the sender is the emperor, no decree is active, and the decree's cost is within authority.
+  - **Pass a reform:** the sender is the emperor, the authority equals the reform cost, and there are enough votes. The message must carry the next reform's number.
+  - **Reform vote:** the sender is a member and not the emperor. The message carries the next reform's number and the side ("yes" or "no").
+
+  Then 1212's own function runs. Any PC with the panel open refreshes it (`Refresh_Panel_UI`, through `Protected_UI`). Without the path the panel stays view only, and the tooltip says TWASE is needed (`MP_HRE_VIEW_ONLY_TOOLTIP`). `MP_SEND_PROTOCOL` went to 6.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_mp_send_test.lua`, 18 tests. They run host and client over the fake TWASE network:
+  - each action lands identically on both machines (log, draws, HRE state)
+  - the client as sender
+  - a repeated vote, reform vote or pass counts once
+  - 33 messages the model doesn't allow are dropped the same way on both machines
+  - an inactive button and a watching machine send nothing
+  - no TWASE: nothing is sent, and the tooltips are right with and without the path
+
+  The view-only tests in `mechanics_hre_enable_test.lua` still pass. Full suite 832.
+- **Confidence reason:** the handlers read only saved model state and the message's keys, and the path is proven on the rig for Decisions, Annex and crusades. MEDIUM because HRE as a whole waits on Q13 (`STATUS.md`), and none of this has been seen in game yet.
+- **Not matched on purpose:** SP hides the vote button for an elector looking at a member with no living candidate after reform 1. That comes from a scoping bug (`human_faction_name` is nil in that branch, `:1113` in `src/`). The handler allows that vote, which is the intended rule.
+- **In-game:** not yet tested.
+- Where: the HREU-1 fix leaves the panel view only in MP, so a human member never votes in an election or on a reform, and a human emperor never issues a decree or passes a reform. AI members do all of it. `STATUS.md` blocks release on this.
+- **Decision (user, 2026-11-03):** slice C goes through TWASE (`notes/TWASE_PLAN.md`), as Decisions (DEC-UI-5), Annex (ANNEX-7) and the crusade join button (PUI-5) did. Without TWASE on every PC the panel stays view only: the planned `mpfix_hre_*` turn-start dilemmas are dropped.
+- Fix direction: with `MP_Send_Available()`, each button sends its action with explicit keys in place of the per-machine `hre_faction_selected` and `cm:get_local_faction()` (blocker 2): `hre_vote{candidate}` (`:221`), `hre_back{faction}` (`:228`), `hre_decree{decree}` (`:235`), `hre_reform{reform}` (emperor passes, `:244`), `hre_reform_vote{reform, support}` (member, `:249, :253`). The reform messages carry the reform's number, and the vote carries the intended side rather than a toggle, so a stale or repeated click does nothing. On every PC the handler re-checks, from model state, the rules the SP panel uses to make each button active (`Setup_Elector_Faction_Info_UI` `:983-1043`, `Update_Active_Decrees_UI` `:602-650`, `Update_Reforms_UI` `:561-600`) plus the sender's turn (`FACTION_TURN`, as the other TWASE actions), then calls 1212's own function. The PC whose panel is open refreshes it.
 
 ## Safe local-only uses
 - `OnComponentMouseOn_HRE_UI` (`:97-201`): tooltips. Uses the local faction at `:125, :128`.

@@ -9,7 +9,7 @@
 
 local hre_panel_open = false;
 local hre_faction_selected = nil;
-local MP_HRE_CHOICE_TOOLTIP = "You will be asked at the start of your turn.";
+local MP_HRE_VIEW_ONLY_TOOLTIP = "In multiplayer this needs TWASE on every player's PC.";
 
 function mkHRE:Add_UI_Listeners()
 	if not self.destroyed and self.current_reform < 9 then
@@ -97,8 +97,8 @@ end
 
 function OnComponentMouseOn_HRE_UI(context)
 	if hre_panel_open == true then
-		if cm:is_multiplayer() and (context.string == "button_vote" or context.string == "button_back_candidate" or string.find(context.string, "_Reform_Button")) then
-			UIComponent(context.component):SetTooltipText(MP_HRE_CHOICE_TOOLTIP);
+		if cm:is_multiplayer() and not HRE_MP_Click_Path() and (context.string == "button_vote" or context.string == "button_back_candidate" or string.find(context.string, "_Reform_Button")) then
+			UIComponent(context.component):SetTooltipText(MP_HRE_VIEW_ONLY_TOOLTIP);
 		elseif context.string == "button_vote" then
 			UIComponent(context.component):SetTooltipText(UI_LOCALISATION["hre_button_vote_tooltip"]);
 		elseif context.string == "button_back_candidate" then
@@ -116,8 +116,8 @@ function OnComponentMouseOn_HRE_UI(context)
 			local decree_number = string.gsub(context.string, "button_decree_", "");
 			local decree_key = mkHRE.decrees[tonumber(decree_number)]["key"];
 
-			if cm:is_multiplayer() then
-				tltipDecree:SetTooltipText(Get_Decree_Tooltip(decree_key).."\n\n"..MP_HRE_CHOICE_TOOLTIP);
+			if cm:is_multiplayer() and not HRE_MP_Click_Path() then
+				tltipDecree:SetTooltipText(Get_Decree_Tooltip(decree_key).."\n\n"..MP_HRE_VIEW_ONLY_TOOLTIP);
 			else
 				tltipDecree:SetTooltipText(Get_Decree_Tooltip(decree_key));
 			end
@@ -231,6 +231,9 @@ function OnComponentLClickUp_HRE_UI(context)
 				mkHRE:CloseHREPanel(false);
 			end
 		elseif cm:is_multiplayer() and (context.string == "button_vote" or context.string == "button_back_candidate" or string.find(context.string, "button_decree_") or string.find(context.string, "_Reform_Button")) then
+			if HRE_MP_Click_Path() then
+				HRE_MP_Click(context);
+			end
 		elseif context.string == "button_vote" then
 			local root = cm:ui_root();
 
@@ -291,6 +294,63 @@ function OnComponentLClickUp_HRE_UI(context)
 				end
 			end
 		end
+	end
+end
+
+function HRE_MP_Click(context)
+	local local_faction = cm:get_local_faction();
+	local sent = false;
+
+	if UIComponent(context.component):CurrentState() == "inactive" then
+		return;
+	elseif context.string == "button_vote" or context.string == "button_back_candidate" then
+		if hre_faction_selected then
+			if context.string == "button_vote" then
+				sent = MP_Send("hre_vote", {candidate = hre_faction_selected});
+			else
+				sent = MP_Send("hre_back", {faction = hre_faction_selected});
+			end
+		end
+	elseif string.find(context.string, "button_decree_") then
+		local decree = mkHRE.decrees[tonumber((string.gsub(context.string, "button_decree_", "")))];
+
+		if decree then
+			sent = MP_Send("hre_decree", {decree = decree["key"]});
+		end
+	else
+		local reform = tostring(mkHRE.current_reform + 1);
+
+		if local_faction == mkHRE.emperor_key then
+			sent = MP_Send("hre_reform", {reform = reform});
+		elseif HasValue(mkHRE.reforms_votes, local_faction) then
+			sent = MP_Send("hre_reform_vote", {reform = reform, support = "no"});
+		else
+			sent = MP_Send("hre_reform_vote", {reform = reform, support = "yes"});
+		end
+	end
+
+	if sent and not string.find(context.string, "_Reform_Button") then
+		UIComponent(context.component):SetState("inactive");
+	end
+end
+
+function mkHRE:Refresh_Panel_UI()
+	if hre_panel_open ~= true then
+		return;
+	end
+
+	if self.destroyed or self.current_reform >= 9 then
+		self:CloseHREPanel(false);
+		return;
+	end
+
+	self:Update_Authority_UI();
+	self:Update_Active_Decrees_UI();
+	self:Update_Reforms_UI(false);
+
+	if hre_faction_selected and (HasValue(self.factions, hre_faction_selected) or hre_faction_selected == self.emperor_pretender_key) then
+		self:Update_State_UI(hre_faction_selected);
+		self:Setup_Elector_Faction_Info_UI(cm:ui_root(), hre_faction_selected);
 	end
 end
 
