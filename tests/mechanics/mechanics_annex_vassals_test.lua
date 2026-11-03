@@ -13,6 +13,7 @@ local SERBIA = "mpfix_annex_serbia"
 local function machine(opts)
 	opts = opts or {}
 	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction or "mk_fact_hungary", new_game = false,
+		missing_factions = opts.missing_factions,
 		factions = {
 			{ name = "mk_fact_hungary", human = true, regions = { "r_h1" } },
 			{ name = "mk_fact_france", human = true, regions = { "r_f1" } },
@@ -269,4 +270,54 @@ test("MP: the button's tooltip says a human vassal cannot be annexed (it is neve
 	m.fire("ComponentMouseOn", { string = "button_annex_vassal", component = "c" })
 	ok(tooltip and tooltip:find("cannot be annexed", 1, true), tostring(tooltip))
 	eq(annex_log(m), {})
+end)
+
+-- ANNEX-6: a tracked vassal whose key is not in this session's world (faction_by_key gives a null interface)
+-- must be skipped, not stop the master's turn start or the click path with an error.
+local GHOST = "mk_fact_abbasids"
+
+test("ANNEX-6 MP: a vassal missing from the world is skipped; the next ready vassal is still offered", function()
+	local m, env = machine({ missing_factions = { GHOST }, vassals = { mk_fact_hungary = { GHOST, "mk_fact_croatia" } },
+		delays = { [GHOST] = 0, mk_fact_croatia = 0, mk_fact_serbia = 1, mk_fact_bosnia = 1, mk_fact_france = 1 } })
+	env.FACTIONS_VASSALIZED_ANNEXING[GHOST] = false
+	turn_start(m, "mk_fact_hungary", 2)
+	eq(dilemmas(m), { { "mk_fact_hungary", CROATIA } })
+	eq(env.Annex_Vassal_MP_Ready("mk_fact_hungary", GHOST), false)
+end)
+
+test("ANNEX-6 SP: a vassal missing from the world no longer stops the next vassal's annexation at the master's turn start", function()
+	local m, env = machine({ multiplayer = false, missing_factions = { GHOST }, vassals = { mk_fact_hungary = { GHOST, "mk_fact_croatia" } },
+		delays = { [GHOST] = 0, mk_fact_croatia = 0 } })
+	env.FACTIONS_VASSALIZED_ANNEXING[GHOST] = false
+	env.FACTIONS_VASSALIZED_ANNEXING["mk_fact_croatia"] = true
+	env.FACTIONS_VASSALIZED_ANNEXATION_TIME = { mk_fact_croatia = 1 }
+	turn_start(m, "mk_fact_hungary", 2)
+	local handovers = {}
+	for _, e in ipairs(m.log) do
+		if e[1] == "grant_faction_handover" then table.insert(handovers, { e[2], e[3] }) end
+	end
+	eq(handovers, { { "mk_fact_hungary", "mk_fact_croatia" } })
+	eq(env.FACTIONS_TO_FACTIONS_VASSALIZED["mk_fact_hungary"], { GHOST })
+end)
+
+test("ANNEX-6: an AI master with a vassal missing from the world still starts annexing the next vassal", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local m, env = machine({ multiplayer = multiplayer, missing_factions = { GHOST }, vassals = { mk_fact_venice = { GHOST, "mk_fact_bosnia" } },
+			delays = { [GHOST] = 0, mk_fact_bosnia = 0 } })
+		env.FACTIONS_VASSALIZED_ANNEXING[GHOST] = false
+		turn_start(m, "mk_fact_venice", 2)
+		eq(env.FACTIONS_VASSALIZED_ANNEXING["mk_fact_bosnia"], true)
+		eq(env.FACTIONS_VASSALIZED_ANNEXING[GHOST], false)
+	end
+end)
+
+test("ANNEX-6 MP: the click path ignores a vassal missing from the world", function()
+	local m, env = machine({ missing_factions = { GHOST }, vassals = { mk_fact_hungary = { GHOST } },
+		delays = { [GHOST] = 0 } })
+	env.FACTIONS_VASSALIZED_ANNEXING[GHOST] = false
+	env.FACTION_TURN = "mk_fact_hungary"
+	m.log = {}
+	env.Annex_Vassal_MP_Apply("mk_fact_hungary", GHOST)
+	eq(annex_log(m), {})
+	eq(env.FACTIONS_VASSALIZED_ANNEXING[GHOST], false)
 end)
