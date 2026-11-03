@@ -178,6 +178,7 @@ function Mock.new(opts)
 				upkeep = function() return fc.upkeep or 100 end, -- 0 for a garrison, as in 1212's own checks
 				has_general = function() return true end,
 				general_character = function() return general end,
+				is_army = function() return fc.navy ~= true end,
 				unit_list = function() return list_of(units, "unit_list") end,
 			})
 		end

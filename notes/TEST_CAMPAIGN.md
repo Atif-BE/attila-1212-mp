@@ -26,24 +26,17 @@ One throwaway MP campaign that checks what is still unseen in game. The pack hol
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
-## Simulated click on a native button (`sim_click_recruit`, Blocker 1)
+## Queued command from a click (`q14_queued_click`, Blocker 1)
 
-Runs on turns 1-7, needs a new campaign with the test pack. It answers whether a simulated click on a native button goes to every PC as a synced command. If it does, any script button can reach every PC through the native event.
+Runs on turns 1-7, needs a new campaign with the test pack. It answers whether a queued script command sent by one PC reaches every PC. If it does, a script button can reach every PC with no native button and no player action. Each objectives click makes that PC alone spawn a 1-unit army at or next to its capital through the command queue. The army stays: disband it by hand afterwards (a scripted kill could hit the wrong army, because vanilla finds the new army by position only). The `simulated click` probes are answered and gone (`BLOCKER1.md`).
 
-1. **SP dry run (a minute).** Open an army's recruitment list, click the objectives button. A unit must join the queue. Click it again for the second call (`SimulateLClick`). No unit on either: check the log first. `skipped recruitment_list_closed`, or the objectives panel covering the list, means the probe's own button got in the way, not that the route failed. A `state=` other than `active` on the `sim_click_recruit` line means the card itself may not have been usable.
-2. **MP, first player.** During your own turn, recruit one unit by hand (the control). Then, with the recruitment list still open, click the objectives button: once if the dry run queued a unit on its first click, twice if only on its second (each PC's clicks start at `SimulateClick`, and a new session starts there again). Note whether a unit was queued.
-3. **Second player.** Same, in their turn, after the first.
-4. Play to the end of turn 2 or 3, without resyncing if nothing happens. Note any desync. Send both logs.
+1. **SP dry run.** Click the objectives button once. A 1-unit army appears at or next to your capital.
+2. **MP, Test 1 (the owner sends).** At the host's turn, the host clicks the objectives button once. Note whether Player 2 sees the new army.
+3. **MP, Test 2 (a PC that does not own the turn sends).** Still at the host's turn, Player 2 clicks the objectives button once.
+4. **MP, Test 3.** At Player 2's turn, Player 2 clicks it once.
+5. Play to the end of turn 2 without resyncing. Note any desync, and which test came before it. Send both logs.
 
-Read in the logs: `A scenario sim_click_event event=RecruitmentItemIssuedByPlayer` must appear in both logs for the hand recruitment (the control) and for the simulated one (the line after `sim_click_recruit clicked_by=`), with the same data. The hashes must stay equal. `methods=` lists what the event's context offers. A `skipped` note names why no click was made.
-
-## Scripted build and cancel (`sim_click_build`, Blocker 1)
-
-Runs on turns 1-7. It answers whether a script alone can raise the building event, which names a region on every PC, and take it back at no cost.
-
-1. **SP dry run, three times.** Note the treasury. Each time, with no recruitment list open: click the objectives button (this arms the probe), close the Objectives panel, click a settlement that can build or upgrade something, and wait 3 seconds. Use another settlement each time. **On the third click of a card, keep the mouse on a building that can be upgraded until the popup shows, and hold it there for 3 seconds:** the script clicks then. A `no_card` run does not count, so the log's `variant=` shows which way each run used. The treasury must end unchanged, and the queue empty.
-2. **Result in the log:** `sim_click_build built_by= ... variant=` (a card was clicked), `sim_click_event ... BuildingConstructionIssuedByPlayer residence_region=` (the game acted), `sim_click_build cancel slot=` (the cancel click). `skipped no_card` means the popup offered nothing affordable. `cancel skipped card_not_in_a_slot=` with a build event, or an `error` note, means the building may still be queued: cancel it by hand. `cancel skipped` with no build event means the click was ignored. `skipped already_running` means another settlement panel opened too soon and did nothing.
-3. **MP, if the dry run passes.** Each player does the same in their own turn, in different settlements, then play to turn 3. Compare `residence_region` and hashes in both logs.
+Read in the logs: each click writes `q14_queued_click sent_by= turn_owner= id=` on the clicking PC only. If the command reached a PC, that log has `q14_event event=ScriptedForceCreated` (with the event's data and accessors), and the new force in `D` lines. Pass: the same `ScriptedForceCreated` and force lines in both logs and equal hashes. A `ScriptedForceCreated` in the sender's log only, or a desync after it, means the queued command stayed on one PC. Test 2 is expected to do nothing on either PC.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.

@@ -39,18 +39,14 @@
 --     set_region_abandoned (tracer v10) and queued kill by the next human turn start. kept_faction_region=true in the
 --     note means no such last region existed, so probably no kill runs. The regions go before the queued kill lands, so
 --     this is also the first look at a kill landing on a dying faction.
---   Turns 1-7, sim_click_recruit (Blocker 1), also in SP as a dry run: during their own turn, with an army's recruitment
---     list open, a player clicks the objectives button (top bar). That PC alone then simulates a click on the first unit
---     card, in turn SimulateClick and SimulateLClick. It tests whether a simulated click on a native button is sent as a
---     native synced command. If so, RecruitmentItemIssuedByPlayer shows in both logs ("sim_click_event" notes, also written
---     for a hand-made recruitment, the control) and the game stays in sync, and that event can carry a click to every PC.
---     Each note names the event's data and accessors, which show what such a channel could carry. It is not saved.
---   Turns 1-7, sim_click_build (Blocker 1), also in SP: with no unit card to click, the objectives click arms this, because
---     it closes the settlement panel. The next settlement panel opened then runs it, once. That PC clicks the first
---     affordable card in the hidden popup_upgrades, which already holds the settlement's upgrades, and 1.5 seconds later
---     clicks the same card in its slot, which cancels it. Runs take turns through SIM_BUILD_VARIANTS: on the third the
---     player hovers a building slot for 3 seconds. BuildingConstructionIssuedByPlayer must show in both logs with the same
---     residence_region, and the treasury must end unchanged. "sim_click_build" notes name each step.
+--   Turns 1-7, q14_queued_click (Blocker 1), also in SP as a dry run: a player clicks the objectives button. That PC
+--     alone sends a queued create_force (1 land unit at its faction's capital, id "mpfix_q14_<faction>_<n>"). A kill
+--     reached only the turn's owner unqueued and every PC queued (POPE-6, Q11), so the test is whether a queued command
+--     sent by one PC reaches every PC. If so, both logs show ScriptedForceCreated ("q14_event" notes, with the event's
+--     data) and the new army, and the game stays in sync. The army is left for the player to disband by hand: vanilla's
+--     create_force callback finds its army by position only, so a scripted kill could hit an army already in the capital.
+--     The note names the turn's owner: a click at another player's turn tests a send by a PC that does not own the turn.
+--     Each click sends again. Not saved.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
 --     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
 --     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
@@ -73,30 +69,8 @@ local U1_CLICK_COMPONENT = "button_missions";
 local U1_DILEMMA = "mk_dilemma_story_england_war_with_france"; -- its choices only show text or apply a dummy payload
 local u1_clicked = false; -- per PC on purpose: the probe tests a click on one machine
 
-local SIM_CLICK_CALLS = { "SimulateClick", "SimulateLClick" };
-local sim_clicks = 0; -- per PC on purpose, like u1_clicked
-local sim_build; -- the scripted build in progress on this PC: { card_id, popup_shown }
-local sim_build_runs = 0; -- per PC on purpose, not saved
-local sim_build_armed = false; -- per PC on purpose, not saved
-local SIM_BUILD_MAX_SLOTS = 10; -- by name, as mk1212_slots.lua: a walk of the panel found none in game
-local SIM_BUILD_TREE_DEPTH = 5;
-local SIM_BUILD_TREE_LENGTH = 3000;
-local SIM_BUILD_START_TRIGGER = "MK1212_TT_Sim_Build_Start";
-local SIM_BUILD_CANCEL_TRIGGER = "MK1212_TT_Sim_Build_Cancel";
-local SIM_BUILD_START_SECONDS = 0.3; -- for the panel to fill in
--- A plain click on a hidden or shown card was ignored in game (2026-10-31), and a real click comes with the card hovered
--- and a slot hovered before it. The third way leaves 3 seconds for the player to hover a slot, which shows whether the hover
--- is what is missing.
-local SIM_BUILD_VARIANTS = {
-	{ hover = true, click = "SimulateClick" },
-	{ hover = true, show = true, click = "SimulateLClick" },
-	{ wait = 3, click = "SimulateClick" }
-};
-local SIM_BUILD_CANCEL_SECONDS = 1.5; -- for the card to reach the slot
--- Native player actions, from empire.retail.dll: is each sent to every PC, and what data does it carry?
-local SIM_CLICK_EVENTS = {
-	"RecruitmentItemIssuedByPlayer", "BuildingConstructionIssuedByPlayer", "ResearchStarted", "GovernorshipTaxRateChanged"
-};
+local Q14_FALLBACK_UNIT = "att_rom_cohors"; -- 1212's own fallback for a spawn (mechanics_buffer_states.lua:102)
+local q14_sent = 0; -- per PC on purpose: the probe tests a command sent from one machine
 
 local TEST_CRUSADE_MESSAGE_TURN = 2;
 local TEST_CRUSADE_START_TURN = 3;
@@ -396,255 +370,6 @@ local function FactionTurnStart_TestTrigger(context)
 	Run_Scenarios(context:faction());
 end
 
--- The first unit card in the open recruitment list, or nil and the reason.
-local function find_recruit_card()
-	local list_address = cm:ui_root():Find("recuitment_list");
-
-	if not list_address then
-		return nil, "no_recruitment_list";
-	end
-
-	local list_uic = UIComponent(list_address);
-
-	if not list_uic:Visible() then
-		return nil, "recruitment_list_closed";
-	end
-
-	local list_box_uic = UIComponent(list_uic:Find("list_box"));
-
-	for i = 0, list_box_uic:ChildCount() - 1 do
-		local card_uic = UIComponent(list_box_uic:Find(i));
-
-		if string.find(card_uic:Id(), "_recruitable") and card_uic:CurrentState() ~= "inactive" then
-			return card_uic;
-		end
-	end
-
-	return nil, "no_unit_card";
-end
-
--- The visible slots, or all of them if none reports as visible.
-local function visible_slots()
-	local slots, shown = {}, {};
-	local panel_address = cm:ui_root():Find("main_settlement_panel");
-
-	if panel_address then
-		local panel_uic = UIComponent(panel_address);
-
-		for i = 1, SIM_BUILD_MAX_SLOTS do
-			local slot_address = panel_uic:Find("building_slot_" .. i);
-
-			if slot_address then
-				table.insert(slots, UIComponent(slot_address));
-			end
-		end
-	end
-
-	for i = 1, #slots do
-		if slots[i]:Visible() then
-			table.insert(shown, slots[i]);
-		end
-	end
-
-	if #shown > 0 then
-		return shown;
-	end
-
-	return slots;
-end
-
--- "id:visible(children)", so the log shows the panel's real layout.
-local function ui_tree(uic, depth)
-	local text = uic:Id() .. ":" .. tostring(uic:Visible());
-
-	if depth >= SIM_BUILD_TREE_DEPTH or string.find(uic:Id(), "^building_slot_") or uic:ChildCount() == 0 then
-		return text;
-	end
-
-	local children = {};
-
-	for i = 0, uic:ChildCount() - 1 do
-		table.insert(children, ui_tree(UIComponent(uic:Find(i)), depth + 1));
-	end
-
-	return text .. "(" .. table.concat(children, ",") .. ")";
-end
-
-local function Note_Settlement_Panel()
-	local panel_address = cm:ui_root():Find("settlement_panel");
-
-	if panel_address then
-		note("sim_click_build", "ui=" .. string.sub(ui_tree(UIComponent(panel_address), 1), 1, SIM_BUILD_TREE_LENGTH));
-	end
-end
-
-local function next_sim_build_variant()
-	return sim_build_runs % #SIM_BUILD_VARIANTS + 1;
-end
-
-local function Note_Popup()
-	local popup_address = cm:ui_root():Find("popup_upgrades");
-
-	if not popup_address then
-		note("sim_click_build", "popup", "visible=missing");
-		return;
-	end
-
-	local popup_uic = UIComponent(popup_address);
-	local ids = {};
-
-	for i = 0, popup_uic:ChildCount() - 1 do
-		local child_uic = UIComponent(popup_uic:Find(i));
-		table.insert(ids, child_uic:Id() .. ":" .. tostring(child_uic:CurrentState()));
-	end
-
-	note("sim_click_build", "popup", "visible=" .. tostring(popup_uic:Visible()), "children=" .. #ids, table.concat(ids, "+"));
-end
-
--- The first affordable card. The hidden popup keeps cards from an earlier hover, but a click on them is ignored, and only a
--- player's real hover makes one work (2026-10-31, notes/BLOCKER1.md). Simulated hovers do not open it.
-local function find_upgrade_card()
-	local popup_address = cm:ui_root():Find("popup_upgrades");
-
-	if not popup_address then
-		return nil;
-	end
-
-	local popup_uic = UIComponent(popup_address);
-
-	for i = 0, popup_uic:ChildCount() - 1 do
-		local card_uic = UIComponent(popup_uic:Find(i));
-		local state = card_uic:CurrentState();
-
-		if string.find(card_uic:Id(), "_bld_") and state ~= "inactive" and state ~= "greyed" then
-			return card_uic, popup_uic;
-		end
-	end
-end
-
-local function Sim_Build_Click()
-	local card_uic, popup_uic = find_upgrade_card();
-
-	if not card_uic then
-		note("sim_click_build", "skipped", "no_card");
-		return;
-	end
-
-	local number = next_sim_build_variant();
-	local variant = SIM_BUILD_VARIANTS[number];
-	sim_build_runs = sim_build_runs + 1;
-	sim_build = { card_id = card_uic:Id(), popup_shown = variant.show };
-	note("sim_click_build", "built_by=" .. cm:get_local_faction(), "card=" .. sim_build.card_id, "state=" .. tostring(card_uic:CurrentState()), "variant=" .. number);
-
-	if variant.show then
-		popup_uic:SetVisible(true);
-	end
-
-	if variant.hover then
-		card_uic:SimulateMouseOn();
-	end
-
-	card_uic[variant.click](card_uic);
-	cm:add_time_trigger(SIM_BUILD_CANCEL_TRIGGER, SIM_BUILD_CANCEL_SECONDS);
-end
-
--- The card's upgrade lands in a slot the popup does not name, so every slot is searched. The first card with that id is
--- taken: if another slot holds the same building, the log's slot can be wrong, so check for a build event too.
-local function Sim_Build_Cancel()
-	local slots = visible_slots();
-	local card_id = sim_build.card_id;
-	local popup_shown = sim_build.popup_shown;
-	sim_build = nil;
-
-	if popup_shown then
-		UIComponent(cm:ui_root():Find("popup_upgrades")):SetVisible(false);
-	end
-
-	for i = 1, #slots do
-		for j = 0, slots[i]:ChildCount() - 1 do
-			local card_uic = UIComponent(slots[i]:Find(j));
-
-			if card_uic:Id() == card_id then
-				note("sim_click_build", "cancel", "slot=" .. slots[i]:Id(), "card=" .. card_id);
-				card_uic:SimulateClick();
-				return;
-			end
-		end
-	end
-
-	note("sim_click_build", "cancel", "skipped", "card_not_in_a_slot=" .. card_id);
-end
-
-local function Sim_Build_Start()
-	local faction_name = cm:get_local_faction();
-
-	Note_Settlement_Panel();
-
-	if sim_build then
-		note("sim_click_build", "skipped", "already_running");
-	elseif cm:model():turn_number() >= U1_CLICK_TURN then
-		note("sim_click_build", "skipped", "past_turn_7");
-	elseif context_faction_name and context_faction_name ~= faction_name then
-		note("sim_click_build", "skipped", "not_your_turn=" .. context_faction_name);
-	elseif #visible_slots() == 0 then
-		note("sim_click_build", "skipped", "no_building_slot");
-	else
-		Note_Popup();
-		Sim_Build_Click();
-	end
-end
-
--- The objectives click closes the settlement panel, so it only arms this (session of 2026-10-31).
-local function PanelOpenedCampaign_TestTrigger(context)
-	if sim_build_armed and context.string == "settlement_panel" then
-		sim_build_armed = false;
-		cm:add_time_trigger(SIM_BUILD_START_TRIGGER, SIM_BUILD_VARIANTS[next_sim_build_variant()].wait or SIM_BUILD_START_SECONDS);
-	end
-end
-
-local function TimeTrigger_TestTrigger(context)
-	local step;
-
-	if context.string == SIM_BUILD_START_TRIGGER then
-		step = Sim_Build_Start;
-	elseif context.string == SIM_BUILD_CANCEL_TRIGGER and sim_build then
-		step = Sim_Build_Cancel;
-	end
-
-	if step then
-		local ok, err = pcall(step);
-
-		if not ok then
-			sim_build = nil;
-			note("sim_click_build", "error", tostring(err));
-		end
-	end
-end
-
--- Blocker 1 probe: a simulated click on a native button, on one PC (see the header).
-local function Sim_Click_Recruit()
-	local faction_name = cm:get_local_faction();
-
-	if context_faction_name and context_faction_name ~= faction_name then
-		note("sim_click_recruit", "skipped", "not_your_turn=" .. context_faction_name);
-		return;
-	end
-
-	local card_uic, reason = find_recruit_card();
-
-	if not card_uic then
-		note("sim_click_recruit", "skipped", reason);
-		sim_build_armed = true;
-		note("sim_click_build", "armed");
-		return;
-	end
-
-	local call = SIM_CLICK_CALLS[sim_clicks % #SIM_CLICK_CALLS + 1];
-	sim_clicks = sim_clicks + 1;
-	note("sim_click_recruit", "clicked_by=" .. faction_name, "call=" .. call, "card=" .. card_uic:Id(), "state=" .. tostring(card_uic:CurrentState()));
-	card_uic[call](card_uic);
-end
-
 local function context_read(context, method, read)
 	local ok, value = pcall(function() return read(context[method](context)); end);
 
@@ -685,7 +410,8 @@ local function context_methods(context)
 	return table.concat(sorted, "+");
 end
 
-local function Sim_Click_Event(event, context)
+-- Read only, on every PC: what the event offers, to see what a queued command can carry.
+local function Note_Q14_Event(event, context)
 	if not MK1212_TESTTRIGGER_ACTIVE then
 		return;
 	end
@@ -700,11 +426,8 @@ local function Sim_Click_Event(event, context)
 
 	add("faction", context_read(context, "faction", function(faction) return faction:name(); end));
 	add("character", context_read(context, "character", function(character) return character:command_queue_index(); end));
+	add("military_force", context_read(context, "military_force", function(force) return force:command_queue_index(); end));
 	add("region", context_read(context, "region", function(region) return region:name(); end));
-	add("unit", context_read(context, "unit", function(unit) return unit:unit_key(); end));
-	add("building", context_read(context, "building", function(building) return building:name(); end));
-	add("residence_region", context_read(context, "garrison_residence", function(residence) return residence:region():name(); end));
-	add("type", context_read(context, "type", function(value) return value; end));
 
 	local ok, text = pcall(function() return context.string; end);
 
@@ -713,39 +436,54 @@ local function Sim_Click_Event(event, context)
 	end
 
 	local listed, methods = pcall(context_methods, context);
-	note("sim_click_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
+	note("q14_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
 end
 
--- Where a building card sits in the UI, so a script can find it: read only.
-local function Note_Building_Click(context)
-	local uic = UIComponent(context.component);
-	local path = uic:Id();
-	local state = uic:CurrentState();
+-- A land unit the faction already fields, so the spawn cannot fail on an unknown key or a ship.
+local function q14_unit_key(faction)
+	local forces = faction:military_force_list();
 
-	while uic:Id() ~= "root" do
-		uic = UIComponent(uic:Parent());
-		path = uic:Id() .. " > " .. path;
+	for i = 0, forces:num_items() - 1 do
+		local force = forces:item_at(i);
+		local units = force:unit_list();
+
+		if force:is_army() and units:num_items() > 0 then
+			return units:item_at(0):unit_key();
+		end
 	end
 
-	note("building_click", "path=" .. path, "state=" .. tostring(state));
+	return Q14_FALLBACK_UNIT;
 end
 
-local function ComponentLClickUp_TestTrigger(context)
-	if MK1212_TESTTRIGGER_ACTIVE and string.find(context.string, "_bld_") then
-		local ok, err = pcall(Note_Building_Click, context);
+-- Q14 probe: queued commands sent from a click, on one PC (see the header).
+local function Q14_Send()
+	local faction_name = cm:get_local_faction();
+	local faction = cm:model():world():faction_by_key(faction_name);
 
-		if not ok then
-			note("building_click", "error", tostring(err));
-		end
-
+	if not faction:has_home_region() then
+		note("q14_queued_click", "skipped", "no_home_region=" .. faction_name);
 		return;
 	end
 
+	local region = faction:home_region();
+	local x = region:settlement():logical_position_x();
+	local y = region:settlement():logical_position_y();
+	q14_sent = q14_sent + 1;
+
+	local id = "mpfix_q14_" .. faction_name .. "_" .. q14_sent;
+	note("q14_queued_click", "sent_by=" .. faction_name, "turn_owner=" .. tostring(context_faction_name), "id=" .. id,
+		"region=" .. region:name(), "at=" .. x .. "," .. y);
+
+	-- No callback: vanilla would pick the first army at this position, not necessarily the new one.
+	cm:create_force(faction_name, q14_unit_key(faction), region:name(), x, y, id, true, nil);
+end
+
+local function ComponentLClickUp_TestTrigger(context)
 	if MK1212_TESTTRIGGER_ACTIVE and context.string == U1_CLICK_COMPONENT and cm:model():turn_number() < U1_CLICK_TURN then
-		local ok, err = pcall(Sim_Click_Recruit);
+		local ok, err = pcall(Q14_Send);
 
 		if not ok then
-			note("sim_click_recruit", "error", tostring(err));
+			note("q14_queued_click", "error", tostring(err));
 		end
 
 		return;
@@ -773,32 +511,12 @@ cm:add_listener(
 );
 
 cm:add_listener(
-	"PanelOpenedCampaign_MK1212_TestTrigger",
-	"PanelOpenedCampaign",
+	"ScriptedForceCreated_MK1212_TestTrigger",
+	"ScriptedForceCreated",
 	true,
-	function(context) PanelOpenedCampaign_TestTrigger(context) end,
+	function(context) Note_Q14_Event("ScriptedForceCreated", context) end,
 	true
 );
-
-cm:add_listener(
-	"TimeTrigger_MK1212_TestTrigger",
-	"TimeTrigger",
-	true,
-	function(context) TimeTrigger_TestTrigger(context) end,
-	true
-);
-
-for i = 1, #SIM_CLICK_EVENTS do
-	local event = SIM_CLICK_EVENTS[i];
-
-	cm:add_listener(
-		event .. "_MK1212_TestTrigger",
-		event,
-		true,
-		function(context) Sim_Click_Event(event, context) end,
-		true
-	);
-end
 
 cm:add_listener(
 	"FactionTurnStart_MK1212_TestTrigger",

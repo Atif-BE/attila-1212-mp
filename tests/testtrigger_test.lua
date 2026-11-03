@@ -370,8 +370,8 @@ test("turn 8 in MP: the first objectives-button click issues the dilemma to the 
 	ok(has_note(m, "u1_click_dilemma", "clicked_by=mk_fact_hungary"), "no click note")
 end)
 
-test("the click does nothing on other turns, in SP, or in a campaign without the pack from turn 1", function()
-	for _, turn in ipairs({ 7, 9 }) do
+test("the click issues no dilemma on turn 9, in SP, or in a campaign without the pack from turn 1", function()
+	for _, turn in ipairs({ 9 }) do
 		local m = machine(turn, { local_faction = "mk_fact_hungary" })
 		click(m, "button_missions")
 		eq_log(state_calls(m), {})
@@ -390,356 +390,95 @@ test("turn 8 issues no dilemma without a click", function()
 	eq_log(state_calls(m), {})
 end)
 
--- Turns 1-7, sim_click_recruit (Blocker 1): with the recruitment list open, an objectives-button click simulates a
--- click on the first unit card. The clicks alternate SimulateClick and SimulateLClick. The result is whether the engine sends
--- it as a native command: the listeners below note the native events on every PC.
-local function sim_ui(m, env, cards, opts)
-	opts = opts or {}
-	local clicks = {}
-	local function card(id)
-		return { id = id, Id = function(self) return self.id end,
-			CurrentState = function(self) return (opts.inactive or {})[self.id] and "inactive" or "active" end,
-			SimulateClick = function(self) table.insert(clicks, { "SimulateClick", self.id }) end,
-			SimulateLClick = function(self) table.insert(clicks, { "SimulateLClick", self.id }) end }
+-- Turns 1-7, q14_queued_click (Blocker 1): an objectives click sends, from the clicking PC only, a queued create_force.
+-- The logs show whether a queued command sent by one PC reaches every PC.
+local Q14_WORLD = {
+	{ name = "mk_fact_france", human = true, regions = { "r_paris" },
+		forces = { { cqi = 10, x = 5, y = 6, navy = true, unit_details = { { key = "mk_fre_cog", strength = 100 } } },
+			{ cqi = 11, x = 5, y = 6, unit_details = { { key = "mk_fre_spearmen", strength = 100 } } } } },
+	{ name = "mk_fact_hungary", human = true, regions = { "r_buda" } },
+	{ name = "mk_fact_denmark", human = true },
+	{ name = "mk_fact_portugal", regions = { "r_por" } },
+}
+
+local function q14_calls(m)
+	local calls = {}
+	for _, e in ipairs(state_calls(m)) do
+		if e[1] == "create_force" then
+			table.insert(calls, { e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9] })
+		else
+			table.insert(calls, e)
+		end
 	end
-	local items = {}
-	for i, id in ipairs(cards) do items[i - 1] = card(id) end
-	local box = { ChildCount = function() return #cards end, Find = function(_, i) return items[i] end }
-	local list = { Visible = function() return opts.visible ~= false end, Find = function() return box end }
-	local root = { Find = function(_, name) if opts.closed or name ~= "recuitment_list" then return nil end return list end }
-	env.UIComponent = function(address) return address end
-	m.cm.ui_root = function() return root end
-	return clicks
+	return calls
 end
 
-test("turns 1-7: an objectives click simulates clicking the first recruitable card, alternating the two click calls", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local clicks = sim_ui(m, env, { "header", "unit_a_recruitable", "unit_b_recruitable" })
+test("turns 1-7 (Q14): an objectives click sends one queued create_force of an army's land unit, with no callback and no kill", function()
+	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
 	click(m, "button_end_turn")
 	click(m, "button_missions")
-	click(m, "button_missions")
-	eq(clicks, { { "SimulateClick", "unit_a_recruitable" }, { "SimulateLClick", "unit_a_recruitable" } })
-	eq_log(state_calls(m), {})
-	ok(has_note(m, "sim_click_recruit", "clicked_by=mk_fact_hungary", "call=SimulateClick", "card=unit_a_recruitable", "state=active"), "no click note")
+	eq(q14_calls(m), {
+		{ "create_force", "mk_fact_france", "mk_fre_spearmen", "r_paris", 1, 2, "mpfix_q14_mk_fact_france_1", true, nil },
+	})
+	ok(has_note(m, "q14_queued_click", "sent_by=mk_fact_france", "turn_owner=nil", "id=mpfix_q14_mk_fact_france_1", "region=r_paris", "at=1,2"), "no send note")
 end)
 
-test("sim_click_recruit skips an inactive card, which would queue nothing", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local clicks = sim_ui(m, env, { "unit_a_recruitable", "unit_b_recruitable" }, { inactive = { unit_a_recruitable = true } })
+test("turns 1-7 (Q14): a click at another player's turn still sends, and the note names the turn's owner", function()
+	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	turn_start(m, "mk_fact_hungary")
 	click(m, "button_missions")
-	eq(clicks, { { "SimulateClick", "unit_b_recruitable" } })
+	eq(q14_calls(m)[1][1], "create_force")
+	ok(has_note(m, "q14_queued_click", "sent_by=mk_fact_france", "turn_owner=mk_fact_hungary"), "no send note")
 end)
 
-test("sim_click_recruit also runs in SP, as a dry run", function()
-	local m, env = machine(2, { multiplayer = false, local_faction = "mk_fact_france" })
-	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
+test("turns 1-7 (Q14): each click sends again with a new id, also in SP, on turn 7 but not after", function()
+	local m = machine(7, { local_faction = "mk_fact_france", world = Q14_WORLD, multiplayer = false })
 	click(m, "button_missions")
-	eq(#clicks, 1)
-end)
-
-test("with the recruitment list closed, or no card, the click only notes why, and the next click still uses SimulateClick", function()
-	for _, case in ipairs({ { {}, { closed = true } }, { { "unit_a_recruitable" }, { visible = false } }, { { "header" }, {} } }) do
-		local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-		local clicks = sim_ui(m, env, case[1], case[2])
-		click(m, "button_missions")
-		eq(clicks, {})
-		ok(has_note(m, "sim_click_recruit", "skipped"), "no skip note")
-		sim_ui(m, env, { "unit_a_recruitable" })
-		local after = sim_ui(m, env, { "unit_a_recruitable" })
-		click(m, "button_missions")
-		eq(after, { { "SimulateClick", "unit_a_recruitable" } })
+	click(m, "button_missions")
+	local calls = q14_calls(m)
+	eq({ calls[1][7], calls[2][7] }, { "mpfix_q14_mk_fact_france_1", "mpfix_q14_mk_fact_france_2" })
+	for _, turn in ipairs({ 8, 9 }) do
+		local later = machine(turn, { local_faction = "mk_fact_france", world = Q14_WORLD })
+		click(later, "button_missions")
+		for _, e in ipairs(state_calls(later)) do ok(e[1] ~= "create_force", "sent on turn " .. turn) end
 	end
 end)
 
-test("sim_click_recruit does not run at another player's turn, on turn 8, or without the pack from turn 1", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
-	turn_start(m, "mk_fact_france")
+test("turns 1-7 (Q14): a faction with no army uses 1212's fallback unit, and one with no home region only notes it", function()
+	local m = machine(1, { local_faction = "mk_fact_hungary", world = Q14_WORLD })
 	click(m, "button_missions")
-	eq(clicks, {})
-	ok(has_note(m, "sim_click_recruit", "skipped", "not_your_turn=mk_fact_france"), "no skip note")
-
-	local m8, env8 = machine(8, { local_faction = "mk_fact_hungary" })
-	local clicks8 = sim_ui(m8, env8, { "unit_a_recruitable" })
-	click(m8, "button_missions")
-	eq(clicks8, {})
-
-	local m0, env0 = machine(1, { active = false, local_faction = "mk_fact_hungary" })
-	local clicks0 = sim_ui(m0, env0, { "unit_a_recruitable" })
-	click(m0, "button_missions")
-	eq(clicks0, {})
+	eq(q14_calls(m)[1][3], "att_rom_cohors")
+	local none = machine(1, { local_faction = "mk_fact_denmark", world = Q14_WORLD })
+	click(none, "button_missions")
+	eq_log(state_calls(none), {})
+	ok(has_note(none, "q14_queued_click", "skipped", "no_home_region=mk_fact_denmark"), "no skip note")
 end)
 
-test("native player-action events are noted with their data and accessor names, the same on every machine", function()
+test("turns 1-7 (Q14): nothing is sent in a campaign without the pack from turn 1, or for another button", function()
+	local m = machine(1, { active = false, local_faction = "mk_fact_france", world = Q14_WORLD })
+	click(m, "button_missions")
+	eq_log(m.log, {})
+	local other = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	click(other, "button_diplomacy")
+	eq_log(state_calls(other), {})
+end)
+
+test("Q14: ScriptedForceCreated is noted with its data and accessor names, the same on every PC, and changes nothing", function()
 	local function run(local_faction)
-		local m = machine(1, { local_faction = local_faction })
+		local m = machine(1, { local_faction = local_faction, world = Q14_WORLD })
 		local france = m.cm:model():world():faction_by_key("mk_fact_france")
-		local context = setmetatable({ string = "unit_a", faction = function() return france end },
-			{ __index = { unit_key = function() return "unit_a" end } })
-		m.fire("RecruitmentItemIssuedByPlayer", context)
-		m.fire("BuildingConstructionIssuedByPlayer", { faction = function() return france end })
-		m.fire("ResearchStarted", {})
-		m.fire("GovernorshipTaxRateChanged", {})
+		local context = setmetatable({ string = "mpfix_q14_mk_fact_france_1" }, { __index = { faction = function() return france end } })
+		m.fire("ScriptedForceCreated", context)
 		return m
 	end
 	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
 	eq_log(a.log, b.log)
 	eq_log(state_calls(a), {})
-	ok(has_note(a, "sim_click_event", "event=RecruitmentItemIssuedByPlayer", "faction=mk_fact_france;string=unit_a", "methods=faction+string+unit_key"), "no event note")
-	ok(has_note(a, "sim_click_event", "event=GovernorshipTaxRateChanged"), "tax event not listened to")
+	ok(has_note(a, "q14_event", "event=ScriptedForceCreated", "faction=mk_fact_france;string=mpfix_q14_mk_fact_france_1", "methods=faction+string"), "no event note")
 end)
 
-test("a native player-action event's type is noted", function()
-	local m = machine(1)
-	m.fire("RecruitmentItemIssuedByPlayer", { string = "", type = function() return "some_type" end })
-	ok(has_note(m, "sim_click_event", "event=RecruitmentItemIssuedByPlayer", "type=some_type;string="), "no type in the note")
-end)
-
-test("a building event's settlement is noted", function()
-	local m = machine(1)
-	local region = { name = function() return "r_sco" end }
-	local residence = { region = function() return region end }
-	m.fire("BuildingConstructionIssuedByPlayer", { string = "", garrison_residence = function() return residence end })
-	ok(has_note(m, "sim_click_event", "event=BuildingConstructionIssuedByPlayer", "residence_region=r_sco;string="), "no settlement in the note")
-end)
-
-test("a click on a building card notes its path in the UI, for the scripted build; other clicks do not", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local root = { Id = function() return "root" end }
-	local parent = { Id = function() return "building_browser" end, Parent = function() return root end }
-	local card = { Id = function() return "mk_bld_castle_2" end, Parent = function() return parent end, CurrentState = function() return "active" end }
-	env.UIComponent = function(address) return address end
-	m.fire("ComponentLClickUp", { string = "mk_bld_castle_2", component = card })
-	m.fire("ComponentLClickUp", { string = "button_end_turn", component = card })
-	eq_log(state_calls(m), {})
-	ok(has_note(m, "building_click", "path=root > building_browser > mk_bld_castle_2", "state=active"), "no path note")
-	local notes = 0
-	for _, e in ipairs(m.log) do if e[3] == "building_click" then notes = notes + 1 end end
-	eq(notes, 1)
-end)
-
-test("a click on a building card notes nothing in a campaign without the pack from turn 1", function()
+test("Q14: ScriptedForceCreated notes nothing in a campaign without the pack from turn 1", function()
 	local m = machine(3, { active = false })
-	m.fire("ComponentLClickUp", { string = "mk_bld_castle_2" })
-	eq_log(m.log, {})
-end)
-
--- sim_click_build (Blocker 1): the objectives click arms it, because it closes the settlement panel. The next settlement
--- panel clicks the first usable card in the hidden popup_upgrades, then the same card in its slot to cancel it. Runs take
--- turns through the ways to click (SIM_BUILD_VARIANTS). All of it is on the clicking PC; the logs show whether the build
--- event and the refund reach the other.
-local function build_ui(m, env, opts)
-	opts = opts or {}
-	local calls = {}
-	local function uic(id, children, extra)
-		local c = { id = id, children = children or {}, state = "normal", shown = true }
-		for k, v in pairs(extra or {}) do c[k] = v end
-		function c:Id() return self.id end
-		function c:Visible() return self.shown end
-		function c:SetVisible(shown) table.insert(calls, { "SetVisible", self.id, shown }) self.shown = shown end
-		function c:CurrentState() return self.state end
-		function c:ChildCount() return #self.children end
-		function c:Find(i)
-			if type(i) == "number" then return self.children[i + 1] end
-			for _, child in ipairs(self.children) do
-				if child.id == i then return child end
-				local found = child:Find(i)
-				if found then return found end
-			end
-			return false
-		end
-		function c:SimulateClick() table.insert(calls, { "SimulateClick", self.id }) if self.on_click then self.on_click() end end
-		function c:SimulateLClick() table.insert(calls, { "SimulateLClick", self.id }) if self.on_click then self.on_click() end end
-		function c:SimulateMouseOn() table.insert(calls, { "SimulateMouseOn", self.id }) end
-		return c
-	end
-	local slot_1 = uic("building_slot_1", { uic("mk_bld_city_1") })
-	local slot_2 = uic("building_slot_2", { uic("mk_bld_port_1") })
-	local queued = uic("mk_bld_market_1")
-	local card = uic("mk_bld_market_1", {}, { state = opts.card_state or "normal" })
-	if opts.queue ~= false then card.on_click = function() slot_2.children = { queued } end end
-	local popup = uic("popup_upgrades", { uic("button_raze", {}, { state = "active" }), uic("mk_bld_greyed_2", {}, { state = "greyed" }), card }, { shown = false })
-	local hidden = uic("building_slot_3", {}, { shown = false })
-	if opts.slots_hidden then slot_1.shown = false slot_2.shown = false end
-	local panel = uic("settlement_panel", { uic("main_settlement_panel", { uic("settlement_capital", { slot_1, hidden, slot_2 }, { shown = not opts.parent_hidden }) }) }, { shown = not opts.parent_hidden })
-	local root = { Find = function(_, name)
-		if opts.closed and name ~= "popup_upgrades" then return nil end
-		if name == "settlement_panel" then return panel end
-		if name == "main_settlement_panel" then return panel:Find(name) end
-		if name == "popup_upgrades" and not opts.no_popup then return popup end
-	end }
-	env.UIComponent = function(address) return address end
-	m.cm.ui_root = function() return root end
-	return calls
-end
-
-local function timer(m, name)
-	m.fire("TimeTrigger", { string = name })
-end
-
--- The objectives click closes the settlement panel, so it only arms the probe: the next settlement panel runs it.
-local function open_settlement(m)
-	m.fire("PanelOpenedCampaign", { string = "settlement_panel" })
-	timer(m, "MK1212_TT_Sim_Build_Start")
-end
-
-local function arm_and_open(m)
-	click(m, "button_missions")
-	open_settlement(m)
-end
-
-test("sim_click_build: the first run hovers the first usable hidden card and clicks it, then cancels it in its slot", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env)
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	eq(calls, { { "SimulateMouseOn", "mk_bld_market_1" }, { "SimulateClick", "mk_bld_market_1" }, { "SimulateClick", "mk_bld_market_1" } })
-	ok(has_note(m, "sim_click_build", "built_by=mk_fact_hungary", "card=mk_bld_market_1", "state=normal", "variant=1"), "no build note")
-	ok(has_note(m, "sim_click_build", "cancel", "slot=building_slot_2", "card=mk_bld_market_1"), "no cancel note")
-	for _, e in ipairs(state_calls(m)) do eq(e[1], "add_time_trigger") end
-end)
-
-test("sim_click_build: the second run also shows the popup and uses SimulateLClick, and hides it at the cancel", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	build_ui(m, env)
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	local calls = build_ui(m, env)
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	eq(calls, {
-		{ "SetVisible", "popup_upgrades", true },
-		{ "SimulateMouseOn", "mk_bld_market_1" },
-		{ "SimulateLClick", "mk_bld_market_1" },
-		{ "SetVisible", "popup_upgrades", false },
-		{ "SimulateClick", "mk_bld_market_1" },
-	})
-end)
-
-test("sim_click_build: the third run waits 3 seconds for the player's own hover, then only clicks", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	build_ui(m, env)
-	for _ = 1, 2 do
-		arm_and_open(m)
-		timer(m, "MK1212_TT_Sim_Build_Cancel")
-	end
-	local calls = build_ui(m, env)
-	local before = #state_calls(m)
-	click(m, "button_missions")
-	m.fire("PanelOpenedCampaign", { string = "settlement_panel" })
-	eq(state_calls(m)[before + 1], { "add_time_trigger", "MK1212_TT_Sim_Build_Start", 3 })
-	timer(m, "MK1212_TT_Sim_Build_Start")
-	eq(calls, { { "SimulateClick", "mk_bld_market_1" } })
-	ok(has_note(m, "sim_click_build", "built_by=mk_fact_hungary", "card=mk_bld_market_1", "state=normal", "variant=3"), "no build note")
-end)
-
-test("sim_click_build: no usable card, or no popup, only notes it", function()
-	for _, opts in ipairs({ { card_state = "inactive" }, { card_state = "greyed" }, { no_popup = true } }) do
-		local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-		local calls = build_ui(m, env, opts)
-		arm_and_open(m)
-		eq(calls, {})
-		ok(has_note(m, "sim_click_build", "skipped", "no_card"), "no skip note")
-	end
-end)
-
-test("sim_click_build: a card that never reached a slot only notes it", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env, { queue = false })
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	eq(#calls, 2)
-	ok(has_note(m, "sim_click_build", "cancel", "skipped", "card_not_in_a_slot=mk_bld_market_1"), "no skip note")
-end)
-
-test("sim_click_build: a second settlement panel while one runs changes nothing, so the card is still cancelled", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env)
-	arm_and_open(m)
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	eq(#calls, 3)
-	ok(has_note(m, "sim_click_build", "skipped", "already_running"), "no skip note")
-	ok(has_note(m, "sim_click_build", "cancel", "slot=building_slot_2", "card=mk_bld_market_1"), "no cancel note")
-end)
-
-test("sim_click_build: the objectives click only arms it, it runs once on the next settlement panel, and an unarmed panel does nothing", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env)
-	m.fire("PanelOpenedCampaign", { string = "settlement_panel" })
-	eq_log(state_calls(m), {})
-	click(m, "button_missions")
-	eq(calls, {})
-	ok(has_note(m, "sim_click_build", "armed"), "no armed note")
-	m.fire("PanelOpenedCampaign", { string = "units_panel" })
-	eq_log(state_calls(m), {})
-	m.fire("PanelOpenedCampaign", { string = "settlement_panel" })
-	eq_log(state_calls(m), { { "add_time_trigger", "MK1212_TT_Sim_Build_Start", 0.3 } })
-	timer(m, "MK1212_TT_Sim_Build_Start")
-	eq(#calls, 2)
-	local before = #state_calls(m)
-	m.fire("PanelOpenedCampaign", { string = "settlement_panel" })
-	eq(#state_calls(m), before)
-end)
-
-test("sim_click_build: notes the panel's UI tree and the popup's contents", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	build_ui(m, env, { parent_hidden = true })
-	arm_and_open(m)
-	ok(has_note(m, "sim_click_build", "ui=settlement_panel:false(main_settlement_panel:true(settlement_capital:false(building_slot_1:true,building_slot_3:false,building_slot_2:true)))"), "no UI tree note")
-	ok(has_note(m, "sim_click_build", "popup", "visible=false", "children=3", "button_raze:active+mk_bld_greyed_2:greyed+mk_bld_market_1:normal"), "no popup note")
-end)
-
-test("sim_click_build: the cancel finds its card in a slot that reports as not visible", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env, { slots_hidden = true })
-	arm_and_open(m)
-	timer(m, "MK1212_TT_Sim_Build_Cancel")
-	eq(#calls, 3)
-end)
-
-test("sim_click_build: armed on turn 7, it does not run on turn 8", function()
-	local m, env = machine(7, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env)
-	click(m, "button_missions")
-	m.set_turn(8)
-	open_settlement(m)
-	eq(calls, {})
-	ok(has_note(m, "sim_click_build", "skipped", "past_turn_7"), "no skip note")
-end)
-
-test("sim_click_build: at another player's turn, or with the panel closed, it only notes why", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m, env)
-	click(m, "button_missions")
-	turn_start(m, "mk_fact_france")
-	open_settlement(m)
-	eq(calls, {})
-	ok(has_note(m, "sim_click_build", "skipped", "not_your_turn=mk_fact_france"), "no skip note")
-
-	local m2, env2 = machine(1, { local_faction = "mk_fact_hungary" })
-	build_ui(m2, env2, { closed = true })
-	arm_and_open(m2)
-	ok(has_note(m2, "sim_click_build", "skipped", "no_building_slot"), "no skip note")
-end)
-
-test("sim_click_build: an open recruitment list wins, a closed settlement panel notes why, stray timers do nothing", function()
-	local m, env = machine(1, { local_faction = "mk_fact_hungary" })
-	local clicks = sim_ui(m, env, { "unit_a_recruitable" })
-	click(m, "button_missions")
-	eq(clicks, { { "SimulateClick", "unit_a_recruitable" } })
-
-	local m2, env2 = machine(1, { local_faction = "mk_fact_hungary" })
-	local calls = build_ui(m2, env2, { closed = true })
-	click(m2, "button_missions")
-	timer(m2, "MK1212_TT_Sim_Build_Cancel")
-	eq(calls, {})
-	eq_log(state_calls(m2), {})
-	ok(has_note(m2, "sim_click_recruit", "skipped", "no_recruitment_list"), "no skip note")
-end)
-
-test("native player-action events note nothing in a campaign without the pack from turn 1", function()
-	local m = machine(3, { active = false })
-	m.fire("RecruitmentItemIssuedByPlayer", {})
+	m.fire("ScriptedForceCreated", { string = "x" })
 	eq_log(m.log, {})
 end)
