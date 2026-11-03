@@ -117,7 +117,7 @@ function Golden_Horde_Regions_Check(context, turn_start)
 end
 
 function Golden_Horde_MP_Choice(faction_name, choice, data)
-	if choice == 0 and GOLDEN_HORDE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_GOLDEN_HORDE) then
+	if choice == 0 and GOLDEN_HORDE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_GOLDEN_HORDE) and (not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true) then
 		Golden_Horde_Formed(faction_name);
 	end
 end

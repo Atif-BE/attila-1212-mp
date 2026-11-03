@@ -125,7 +125,7 @@ function Persian_Empire_Regions_Check(context, turn_start)
 end
 
 function Persian_Empire_MP_Choice(faction_name, choice, data)
-	if choice == 0 and PERSIAN_EMPIRE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_PERSIA) then
+	if choice == 0 and PERSIAN_EMPIRE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_PERSIA) and (not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true) then
 		Persian_Empire_Formed(faction_name);
 	end
 end

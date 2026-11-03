@@ -293,7 +293,7 @@ function Roman_Empire_Conditions_Met(faction_name)
 end
 
 function Roman_Empire_MP_Choice(faction_name, choice, data)
-	if choice == 0 and ROMAN_EMPIRE_RESTORED == false and faction_name == BYZANTINE_EMPIRE_FACTION and Roman_Empire_Conditions_Met(faction_name) then
+	if choice == 0 and ROMAN_EMPIRE_RESTORED == false and faction_name == BYZANTINE_EMPIRE_FACTION and Roman_Empire_Conditions_Met(faction_name) and (not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true) then
 		Roman_Empire_Restored(faction_name);
 	end
 end

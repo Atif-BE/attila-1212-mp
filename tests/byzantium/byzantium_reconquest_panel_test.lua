@@ -149,6 +149,14 @@ test("MP: the answer re-checks the conditions", function()
 	eq(env.ROMAN_EMPIRE_RESTORED, false)
 end)
 
+test("MP: the answer re-checks the HRE: a faction that joined the Holy Roman Empire before answering forms nothing", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_nicaea")
+	env.mkHRE = { emperor_key = "mk_fact_hre", factions = { "mk_fact_hre", "mk_fact_nicaea" } }
+	choose(m, "mk_fact_nicaea", 0)
+	eq(rome_log(m), { ASKED })
+end)
+
 test("MP: the answer re-checks Constantinople and the Latin Empire's fall", function()
 	local m, env = machine()
 	turn_start(m, "mk_fact_nicaea")

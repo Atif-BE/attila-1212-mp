@@ -51,13 +51,13 @@ Nothing ships to players until C is done. HRE stays off in MP until B.
 
 Also done in B: 1212's HRE and Sicily story on in MP (STORY-HRE; Sicily's crusade dilemma stays SP-only, as `mpfix_crusade_*` already asks), one pretender offer at a time (HREF-9), abandoned regions (HREG-5).
 
-**C. Human choices, through TWASE (user, 2026-11-03). Done 2026-11-03, apart from item 16 (HREU-4, HRER-6).** This replaces the `MP_Choice` design in the decisions table above: the panel's own buttons act, as in SP, through `MP_Send` (HREU-4), like Decisions, Annex and the crusade join button. Without TWASE on every PC the panel stays view only; no `mpfix_hre_*` dilemmas are built.
+**C. Human choices, through TWASE (user, 2026-11-03). Done 2026-11-03 (HREU-4, HRER-6, HREF-11).** This replaces the `MP_Choice` design in the decisions table above: the panel's own buttons act, as in SP, through `MP_Send` (HREU-4), like Decisions, Annex and the crusade join button. Without TWASE on every PC the panel stays view only; no `mpfix_hre_*` dilemmas are built.
 11. Reform votes and passing a reform (`hre_reform_vote`, `hre_reform`).
 12. Election vote and backing a candidate (`hre_vote`, `hre_back`).
 13. Decrees (`hre_decree`): the six buttons, as in SP, so no decree pages.
 14. Reform 9 leaves humans out (HRER-6).
 15. *Dropped: the generated dilemmas.*
-16. The 9 kingdom and Rome handlers re-check the HRE gate at the answer: a human elected emperor while a form-kingdom dilemma is queued must not form it. Separate change, still open.
+16. The 9 kingdom and Rome handlers re-check the HRE gate at the answer: a human elected emperor while a form-kingdom dilemma is queued must not form it. Done 2026-11-03 (HREF-11).
 
 **D. In game.** Test-trigger scenarios for a forced election, decree, reform and pretender, on the rig. Include Frankfurt's transfer to a new emperor: it lands at a turn end, a moment no script transfer has been seen at in MP. HRE stays MEDIUM at best until seen.
 

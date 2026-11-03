@@ -120,7 +120,7 @@ function Armenian_Regions_Check(context, turn_start)
 end
 
 function Armenian_Kingdom_MP_Choice(faction_name, choice, data)
-	if choice == 0 and ARMENIAN_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ARMENIA) then
+	if choice == 0 and ARMENIAN_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ARMENIA) and (not mkHRE or faction_name ~= mkHRE.emperor_key) then
 		Armenian_Kingdom_Formed(faction_name);
 	end
 end

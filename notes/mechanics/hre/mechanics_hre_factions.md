@@ -73,6 +73,17 @@
 - Where: `src/.../mechanics_hre_factions.lua`, the `override_mission_succeeded_status` calls. A human Sicily on a save past turn 2 never got its story mission.
 - Status: OPEN, accepted: SP does the same for a pretender who came through the nomination dilemma, which has no mission, and it runs alike on every machine.
 
+### HREF-11 MEDIUM — A queued kingdom question ignores the HRE at the answer (MP_PLAN item 16)
+- **Status:** FIXED (2026-11-03) | Confidence: HIGH
+- Where: the MP answer handlers `Polish_Kingdom_MP_Choice`, `Armenian_Kingdom_MP_Choice`, `Spanish_Kingdom_MP_Choice`, `Italian_Kingdom_MP_Choice`, `Golden_Horde_MP_Choice`, `Ilkhanate_MP_Choice`, `Persian_Empire_MP_Choice`, `Byzantine_Empire_MP_Choice` (`src/.../kingdoms/`) and `Roman_Empire_MP_Choice` (`src/.../byzantium/byzantium_reconquest.lua`).
+- What: each offer checks 1212's HRE rule. Poland, Armenia, Spain and Italy require "not the Holy Roman Emperor". The other five require "not an HRE member". The answer re-checked only the regions and whether the title was taken. A question can wait turns in the engine (MPC-2), and the TWASE panel's Accept (DEC-UI-5) calls the same handler, so a faction elected emperor, or one that joined the HRE, meanwhile still formed the title. SP can't reach this: there the decision callback runs at once.
+- Not a desync: every PC ran the same handler with the same state. It is a rule break that HRE now being on in MP makes reachable.
+- **Fix:** each handler adds its offer's own HRE condition, unchanged (`(not mkHRE or faction_name ~= mkHRE.emperor_key)` or `(not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true)`). `MP_SEND_PROTOCOL` went to 7, because `accept_decision` reaches these handlers.
+- **Proof:** one test per handler, "MP: the answer re-checks the HRE: ...", in `tests/kingdoms/kingdom_*_test.lua` (8) and `tests/byzantium/byzantium_reconquest_panel_test.lua`: the faction becomes emperor or a member between the offer and the answer, and nothing forms. All nine failed before the fix.
+- **Confidence reason:** the same condition as each offer, moved to the answer, on saved state.
+- **Left as is:** the MP panel keeps such a decision enabled until the next check. Clicking it then does nothing.
+- **In-game:** not yet tested.
+
 ## Safe local-only uses
 - `Button_Check()` calls (`:206, :291, :916, :945`): button visibility only.
 - `is_human()` branches (`:148, :171, :184-187, :856-874`): `is_human` is model data and returns the same on every machine, so these are deterministic. Note: with 2+ humans, `Assign_New_Pretender(true)` excludes every human, not just "the player" (`:856-860`).

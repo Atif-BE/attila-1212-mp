@@ -119,7 +119,7 @@ function Polish_Regions_Check(context, turn_start)
 end
 
 function Polish_Kingdom_MP_Choice(faction_name, choice, data)
-	if choice == 0 and POLISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_POLAND) then
+	if choice == 0 and POLISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_POLAND) and (not mkHRE or faction_name ~= mkHRE.emperor_key) then
 		Polish_Kingdom_Formed(faction_name);
 	end
 end

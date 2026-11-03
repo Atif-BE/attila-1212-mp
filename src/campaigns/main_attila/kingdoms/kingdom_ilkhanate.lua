@@ -117,7 +117,7 @@ function Ilkhanate_Regions_Check(context, turn_start)
 end
 
 function Ilkhanate_MP_Choice(faction_name, choice, data)
-	if choice == 0 and ILKHANATE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ILKHANATE) then
+	if choice == 0 and ILKHANATE_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ILKHANATE) and (not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true) then
 		Ilkhanate_Formed(faction_name);
 	end
 end

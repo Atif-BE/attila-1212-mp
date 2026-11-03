@@ -111,6 +111,14 @@ test("MP: the answer re-checks that the Ilkhanate has not formed meanwhile", fun
 	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_ilkhanate", DILEMMA } })
 end)
 
+test("MP: the answer re-checks the HRE: a faction that joined the Holy Roman Empire before answering forms nothing", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_ilkhanate")
+	env.mkHRE = { emperor_key = "mk_fact_hre", factions = { "mk_fact_hre", "mk_fact_ilkhanate" } }
+	choose(m, "mk_fact_ilkhanate", 0)
+	eq(empire_log(m), { { "trigger_dilemma", "mk_fact_ilkhanate", DILEMMA } })
+end)
+
 test("MP: a pending offer is answered after a save and load", function()
 	local m = machine()
 	turn_start(m, "mk_fact_ilkhanate")

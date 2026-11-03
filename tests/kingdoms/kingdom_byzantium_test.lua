@@ -138,6 +138,14 @@ test("MP: the answer re-checks that the empire has not been restored meanwhile",
 	eq(byz_log(m), ASKED)
 end)
 
+test("MP: the answer re-checks the HRE: a faction that joined the Holy Roman Empire before answering forms nothing", function()
+	local m, env = machine({ city_owner = "mk_fact_epirus" })
+	turn_start(m, "mk_fact_epirus")
+	env.mkHRE = { emperor_key = "mk_fact_hre", factions = { "mk_fact_hre", "mk_fact_epirus" } }
+	choose(m, "mk_fact_epirus", 0)
+	eq(byz_log(m), ASKED)
+end)
+
 test("MP: the answer re-checks that Constantinople is still held", function()
 	local m, env = machine({ city_owner = "mk_fact_epirus" })
 	turn_start(m, "mk_fact_epirus")

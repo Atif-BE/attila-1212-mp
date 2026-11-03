@@ -144,7 +144,7 @@ end
 function Byzantine_Empire_MP_Choice(faction_name, choice, data)
 	local region = cm:model():world():region_manager():region_by_key("att_reg_thracia_constantinopolis");
 
-	if choice == 0 and BYZANTINE_EMPIRE_FACTION == "NIL" and region:owning_faction():name() == faction_name then
+	if choice == 0 and BYZANTINE_EMPIRE_FACTION == "NIL" and region:owning_faction():name() == faction_name and (not mkHRE or HasValue(mkHRE.factions, faction_name) ~= true) then
 		Byzantine_Empire_Restored(faction_name);
 	end
 end

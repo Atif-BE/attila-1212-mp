@@ -329,7 +329,7 @@ function HRE_MP_Click(context)
 		end
 	end
 
-	if sent and not string.find(context.string, "_Reform_Button") then
+	if sent then
 		UIComponent(context.component):SetState("inactive");
 	end
 end
@@ -351,6 +351,21 @@ function mkHRE:Refresh_Panel_UI()
 	if hre_faction_selected and (HasValue(self.factions, hre_faction_selected) or hre_faction_selected == self.emperor_pretender_key) then
 		self:Update_State_UI(hre_faction_selected);
 		self:Setup_Elector_Faction_Info_UI(cm:ui_root(), hre_faction_selected);
+	end
+
+	local local_faction = cm:get_local_faction();
+
+	if local_faction ~= self.emperor_key and HasValue(self.factions, local_faction) then
+		local panHRE = UIComponent(cm:ui_root():Find("HRE_Panel"));
+		local btnHREPolicies_tab_child_uic = UIComponent(UIComponent(panHRE:Find("hre_policies")):Find("tab_child"));
+		local panReformsView = UIComponent(btnHREPolicies_tab_child_uic:Find("Reforms_Panel_View"));
+		local btnReform = UIComponent(panReformsView:Find(self.reforms[self.current_reform + 1]["key"].."_Reform_Button"));
+
+		if HasValue(self.reforms_votes, local_faction) then
+			btnReform:SetTooltipText(UI_LOCALISATION["hre_reform_tooltip_retract_vote"]);
+		else
+			btnReform:SetTooltipText(UI_LOCALISATION["hre_reform_tooltip_vote"]);
+		end
 	end
 end
 

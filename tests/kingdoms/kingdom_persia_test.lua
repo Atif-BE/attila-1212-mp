@@ -112,6 +112,14 @@ test("MP: the answer re-checks that Persia has not formed meanwhile", function()
 	eq(persia_log(m), { { "trigger_dilemma", "mk_fact_ghurids", DILEMMA } })
 end)
 
+test("MP: the answer re-checks the HRE: a faction that joined the Holy Roman Empire before answering forms nothing", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_ghurids")
+	env.mkHRE = { emperor_key = "mk_fact_hre", factions = { "mk_fact_hre", "mk_fact_ghurids" } }
+	choose(m, "mk_fact_ghurids", 0)
+	eq(persia_log(m), { { "trigger_dilemma", "mk_fact_ghurids", DILEMMA } })
+end)
+
 test("MP: a pending offer is answered after a save and load", function()
 	local m = machine()
 	turn_start(m, "mk_fact_ghurids")

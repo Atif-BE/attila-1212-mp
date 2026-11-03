@@ -126,6 +126,22 @@ test("MP: the answer re-checks that Italy has not formed meanwhile", function()
 	eq(italy_log(m), { { "trigger_dilemma", "mk_fact_genoa", DILEMMA } })
 end)
 
+test("MP: the answer re-checks the HRE: a faction made Holy Roman Emperor before answering forms nothing", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_genoa")
+	env.mkHRE = { emperor_key = "mk_fact_genoa", factions = { "mk_fact_genoa" } }
+	choose(m, "mk_fact_genoa", 0)
+	eq(italy_log(m), { { "trigger_dilemma", "mk_fact_genoa", DILEMMA } })
+end)
+
+test("MP: an HRE member that is not the emperor still forms it at the answer", function()
+	local m, env = machine()
+	turn_start(m, "mk_fact_genoa")
+	env.mkHRE = { emperor_key = "mk_fact_hre", factions = { "mk_fact_hre", "mk_fact_genoa" } }
+	choose(m, "mk_fact_genoa", 0)
+	ok(#italy_log(m) > 1, "nothing formed")
+end)
+
 test("MP: a pending offer is answered after a save and load", function()
 	local m = machine()
 	turn_start(m, "mk_fact_genoa")

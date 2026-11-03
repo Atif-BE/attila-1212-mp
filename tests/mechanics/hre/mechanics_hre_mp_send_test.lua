@@ -245,6 +245,31 @@ test("HREU-4: a pass click sent twice passes one reform", function()
 	same_everywhere(hm, henv, cm_, cenv)
 end)
 
+test("HREU-5: the reform button greys out at the click; when the vote lands it offers to retract, and after a withdrawal to vote", function()
+	local net, hm, henv = session({ setup = function(env) env.mkHRE.reforms_votes = {} end })
+	henv.ui = {}
+	click(hm, REFORM_BUTTON)
+	eq(henv.ui, { { "SetState", "inactive" } })
+	henv.ui = {}
+	net.deliver()
+	ok(has(henv.ui, "SetTooltipText", "hre_reform_tooltip_retract_vote"), "no retract tooltip once the vote landed")
+	ok(not has(henv.ui, "SetTooltipText", "hre_reform_tooltip_vote"), "vote tooltip while the vote stands")
+	henv.ui = {}
+	click(hm, REFORM_BUTTON)
+	net.deliver()
+	ok(has(henv.ui, "SetTooltipText", "hre_reform_tooltip_vote"), "no vote tooltip after the withdrawal")
+	eq(henv.mkHRE.reforms_votes, {})
+end)
+
+test("HREU-5: the other machine's reform button tooltip follows its own player, not the sender", function()
+	local net, hm, henv, cm_, cenv = session({ setup = function(env) env.mkHRE.reforms_votes = {} end })
+	click(hm, REFORM_BUTTON)
+	cenv.ui = {}
+	net.deliver()
+	ok(not has(cenv.ui, "SetTooltipText", "hre_reform_tooltip_retract_vote"), "the client was offered to retract the host's vote")
+	ok(has(cenv.ui, "SetTooltipText", "hre_reform_tooltip_vote"), "the client's own tooltip was not refreshed")
+end)
+
 -- The model re-check.
 
 test("HREU-4: a message the model doesn't allow is dropped the same way on every machine", function()

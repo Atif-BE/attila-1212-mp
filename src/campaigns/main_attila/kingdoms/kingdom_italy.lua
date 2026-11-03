@@ -134,7 +134,7 @@ function Italian_Regions_Check(context, turn_start)
 end
 
 function Italian_Kingdom_MP_Choice(faction_name, choice, data)
-	if choice == 0 and ITALIAN_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ITALY) then
+	if choice == 0 and ITALIAN_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_ITALY) and (not mkHRE or faction_name ~= mkHRE.emperor_key) then
 		Italian_Kingdom_Formed(faction_name);
 	end
 end

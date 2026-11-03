@@ -128,7 +128,7 @@ function Spanish_Regions_Check(context, turn_start)
 end
 
 function Spanish_Kingdom_MP_Choice(faction_name, choice, data)
-	if choice == 0 and SPANISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_SPAIN_NO_PORTUGAL) then
+	if choice == 0 and SPANISH_KINGDOM_FACTION == "NIL" and Has_Required_Regions(faction_name, REGIONS_SPAIN_NO_PORTUGAL) and (not mkHRE or faction_name ~= mkHRE.emperor_key) then
 		Spanish_Kingdom_Formed(faction_name);
 	end
 end
