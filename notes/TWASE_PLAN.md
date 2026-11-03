@@ -132,6 +132,21 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Att
 - Phase 4 was not proven. The test mod's handler failed on both PCs at its first line: `out` is a table in Attila's campaign (its log function is `output`). So the gold messages changed nothing anywhere, and nothing reached Lua beyond the call. The failure was the same on both PCs, which shows the handler was called on both. Fixed in the fork (`7d4e410`): the mod logs with `output` and to its own `twase_msgtest.log` in each game folder, because TWASE writes the game's Lua output only at `debug` level. Deployed to both instances.
 - Still to note from the user: which turns the sends were made in (c and d of the procedure), and whether a desync came later.
 
+### Rig test 2 (2026-11-03, same session, the fixed test mod; the campaign reloaded at 19:34:26)
+
+**Phase 4 passes (2 instances, 1 PC): a message changed the campaign the same way on both PCs.** From `twase_msgtest.log` in each game folder:
+
+| Sent by | Host | Player2 |
+|---|---|---|
+| host, `gold:10` (19:35:38) | ran turn 1, Sicily 14000 → 14010 | ran turn 1, Sicily 14000 → 14010 |
+| client, `gold:10` (19:35:57) | ran turn 1, Genoa 6000 → 6010 | ran turn 1, Genoa 6000 → 6010 |
+
+- Each message ran once per PC, at the same turn, from the same treasury, with the same result, and the handler ran without errors.
+- One PC only: a two-PC Steam session must confirm it (phase 7).
+- Not yet known: whether a send made outside the sender's turn runs at once, and whether a desync shows later.
+
+Status: phases 0-4 done. Next: phase 5 (`MP_Send` in our pack, with the TWASE check and the dilemma fallback).
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
@@ -152,5 +167,6 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Att
 - 2026-11-03: plan agreed. Fork created and cloned. TWASE v1.4.0 release installed on both rig instances (`winmm.dll`, `TWASE\TWASE.dll`), not yet started. Next: phase 0 (user), Ghidra for phase 2 (the user's go-ahead asked).
 - 2026-11-03: phase 0 done (the user reports both rig instances start TWASE). Next: phase 1.
 - 2026-11-03: phases 2-4 done in code and reviewed (sections above), our build and the test mod deployed to the rig. Next: the user's rig test (above), then phase 5.
+- 2026-11-03: rig tests 1-2 passed. Phases 1, 3 and 4 are confirmed on 2 instances, 1 PC: messages from the host and the client ran on both PCs in order, and changed the treasury identically. Next: phase 5.
 - 2026-11-03: phase 1 build done. xmake v3.1.2 (latest stable, checksum checked) in `C:\Tools\xmake`. In the fork: `xmake f -p windows -a x86 -m release --disable_copy=y -y`, then `xmake -y` (without `-p windows` xmake picks Git's MinGW and builds nothing). Output `build\windows\x86\release\{winmm,TWASE}.dll`, both v1.4.0, built with VS 2026. Release DLLs backed up to `C:\AttilaTest\twase-release-1.4.0\`. Left: put our build on both rig instances (games closed) and check it behaves like the release.
 - 2026-11-03: the user approved Ghidra for phase 2 (run headless, reading `empire.retail.dll` only, no game changes).
