@@ -4,6 +4,8 @@
 
 ## Findings
 ### ACH-1 MEDIUM — local file I/O at campaign start in MP
+- **Status:** RESOLVED by START-1 (2026-11-03 review), no change | Confidence: HIGH
+- **Reason:** each area initializer now runs protected (START-1), so a file error here stops only the ironman area on that PC, not later initializers. The achievement table itself only feeds UI and the local file (ACH-2, SILK-1), never model state.
 - Where: `original/campaigns/main_attila/ironman/ironman_achievements.lua:53-82` (`util.fileExists`, `dev.writeAchievements`, `dev.readAchievements`, `dev.changeAchievement` on "MK1212_achievements") runs on every machine, every load, with no flag or MP gate. `Unlock_Achievement` `:249-266` writes `os.date("%c")`.
 - Why it desyncs / breaks MP: `ACHIEVEMENTS[*].unlocked` differs per machine (each player's local file), but no model-changing code reads it (only the UI file and `Unlock_Achievement` use it), so this is not a desync. Risk: file errors at startup on one machine would abort `Ironman_Initializer` there before `Add_Ironman_Achievement_UI_Listeners`. Note that `Ironman_Initializer` runs before `Kingdom_Initializer` etc. in `mk1212_start.lua:65`, so an error here could stop later initializers on one machine only (UNVERIFIED whether the first-tick handler is pcall-protected).
 - Fix direction: skip achievement loading in MP, or wrap it in pcall.

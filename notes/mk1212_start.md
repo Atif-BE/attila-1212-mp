@@ -26,6 +26,8 @@
 - Fix direction: n/a (analysis only). Note that enabling needs both a require and the handler-name fix.
 
 ### START-3 LOW — Dev fog-of-war toggle reveals shroud for the local faction
+- **Status:** ACCEPTED, no change (2026-11-03) | Confidence: HIGH
+- **Reason:** `fow_disabled` is a `local` constant set to `false` in the file, so the branch never runs in a shipped pack and no test can reach it without restructuring the boot file for a dev cheat. Rule kept: never ship it on.
 - Where: `mk1212_start.lua:11`, `:81-89` (`cm:make_region_visible_in_shroud(cm:get_local_faction(), region_name)`)
 - What: dev-only (`fow_disabled = false`). If turned on in MP, each machine reveals the map for a different faction. Whether shroud state is part of the synced model is UNVERIFIED. Treat it as a desync risk and never ship it enabled.
 - Fix direction: keep off; if ever needed, apply to all human factions.

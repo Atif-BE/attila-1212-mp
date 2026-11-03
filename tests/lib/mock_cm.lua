@@ -53,6 +53,7 @@ local RECORDED = {
 	"kill_character", "force_add_trait", "force_remove_trait", "force_add_ancillary",
 	"show_message_event", "set_faction_name_override", "disable_saving_game", "end_turn",
 	"set_character_immortality", "shutdown", "instant_set_building_health_percent",
+	"add_event_restricted_unit_record_for_faction",
 	"cai_strategic_stance_manager_clear_all_promotions_between_factions",
 	"cai_strategic_stance_manager_clear_all_blocking_between_factions",
 	"cai_strategic_stance_manager_promote_specified_stance_towards_target_faction",

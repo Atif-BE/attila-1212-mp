@@ -521,7 +521,7 @@ function Generate_Unit_List(faction_name, number_of_units)
 		local unit_list = {};
 
 		for i = 1, number_of_units do
-			table.insert(unit_list, available_units[math.random(#available_units)]);
+			table.insert(unit_list, available_units[cm:random_number(#available_units)]);
 		end
 
 		return unit_list;
