@@ -29,6 +29,7 @@ CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES = {};
 CURRENT_CRUSADE_FACTIONS_JOINED = {};
 CURRENT_CRUSADE_RECRUITABLE_UNITS = {};
 CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS = {};
+MP_CRUSADE_RECRUITED = {};
 CRUSADE_DEFENSIVE_FORCES = {};
 MISSION_TAKE_JERUSALEM_ACTIVE = false;
 NEXT_CRUSADE_MESSAGE_TURN = -1;
@@ -194,6 +195,78 @@ function Crusade_Join_MP_Click(sender, data)
 	end
 end
 
+function Crusade_Recruit_Units_Left(unit_name, faction_name)
+	local cap = CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name];
+
+	if cm:is_multiplayer() == false or cap == nil then
+		return cap;
+	end
+
+	return cap - ((MP_CRUSADE_RECRUITED[faction_name] or {})[unit_name] or 0);
+end
+
+function Crusade_Recruit_MP_Click(sender, data)
+	local unit_name = data.unit;
+	local character = cm:model():character_for_command_queue_index(tonumber(data.character) or -1);
+
+	if data.crusade == tostring(CURRENT_CRUSADE) and CRUSADE_ACTIVE == true and FACTION_TURN == sender and unit_name
+		and HasValue(CURRENT_CRUSADE_RECRUITABLE_UNITS, unit_name) and not character:is_null_interface()
+		and character:faction():name() == sender and character:has_military_force()
+		and character:faction():state_religion() == "att_rel_chr_catholic" and character:military_force():unit_list():num_items() > 1
+		and CHARACTERS_ON_CRUSADE and HasValue(CHARACTERS_ON_CRUSADE, character:cqi())
+		and character:has_region() and character:region():majority_religion() == "att_rel_chr_catholic"
+		and character:military_force():unit_list():num_items() < 20
+		and (Crusade_Recruit_Units_Left(unit_name, sender) or 0) > 0 then
+		cm:add_unit_to_force(unit_name, character:military_force():command_queue_index());
+		MP_CRUSADE_RECRUITED[sender] = MP_CRUSADE_RECRUITED[sender] or {};
+		MP_CRUSADE_RECRUITED[sender][unit_name] = (MP_CRUSADE_RECRUITED[sender][unit_name] or 0) + 1;
+	end
+
+	if sender == cm:get_local_faction() then
+		cm:add_time_trigger("Crusader_Recruit_MP_Refresh", 0.0);
+	end
+end
+
+function Save_MP_Crusade_Recruited(context)
+	local factions = {};
+	local savestring = "";
+
+	for faction_name, _ in pairs(MP_CRUSADE_RECRUITED) do
+		table.insert(factions, faction_name);
+	end
+
+	table.sort(factions);
+
+	for i = 1, #factions do
+		local units = {};
+
+		for unit_name, _ in pairs(MP_CRUSADE_RECRUITED[factions[i]]) do
+			table.insert(units, unit_name);
+		end
+
+		table.sort(units);
+
+		for j = 1, #units do
+			savestring = savestring..factions[i].."|"..units[j].."|"..tostring(MP_CRUSADE_RECRUITED[factions[i]][units[j]])..";";
+		end
+	end
+
+	cm:save_value("MP_CRUSADE_RECRUITED", savestring, context);
+end
+
+function Load_MP_Crusade_Recruited(context)
+	MP_CRUSADE_RECRUITED = {};
+
+	for entry in string.gmatch(cm:load_value("MP_CRUSADE_RECRUITED", "", context), "[^;]+") do
+		local faction_name, unit_name, count = string.match(entry, "^([^|]+)|([^|]+)|(%d+)$");
+
+		if faction_name then
+			MP_CRUSADE_RECRUITED[faction_name] = MP_CRUSADE_RECRUITED[faction_name] or {};
+			MP_CRUSADE_RECRUITED[faction_name][unit_name] = tonumber(count);
+		end
+	end
+end
+
 function FactionTurnStart_Crusade_Join_MP(context)
 	local faction_name = context:faction():name();
 
@@ -318,6 +391,7 @@ function Add_Crusade_Event_Listeners()
 
 		if MP_Send_Register then
 			MP_Send_Register("crusade_join", Crusade_Join_MP_Click);
+			MP_Send_Register("crusade_recruit", Crusade_Recruit_MP_Click);
 		end
 
 		if cm:is_new_game() == false and CRUSADE_ACTIVE ~= true and CURRENT_CRUSADE == 4 and NEXT_CRUSADE_START_TURN == -1 and SCRIPTED_CRUSADES_LIST[tostring(CURRENT_CRUSADE + 1)] then
@@ -847,6 +921,7 @@ function Begin_Crusade(target, owner)
 	CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES = {};
 	CURRENT_CRUSADE_RECRUITABLE_UNITS = {};
 	CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS = {};
+	MP_CRUSADE_RECRUITED = {};
 	CURRENT_CRUSADE_DEFENSE_MISSION_KEY = "nil";
 
 	local faction_list = cm:model():world():faction_list();
@@ -1372,6 +1447,7 @@ cm:register_saving_game_callback(
 		SaveTable(context, CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES, "CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES");
 		SaveTable(context, CURRENT_CRUSADE_RECRUITABLE_UNITS, "CURRENT_CRUSADE_RECRUITABLE_UNITS");
 		SaveKeyPairTable(context, CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS, "CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS");
+		Save_MP_Crusade_Recruited(context);
 	end
 );
 
@@ -1398,5 +1474,6 @@ cm:register_loading_game_callback(
 		CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES = LoadTable(context, "CURRENT_CRUSADE_TARGET_PREEXISTING_ENEMIES");
 		CURRENT_CRUSADE_RECRUITABLE_UNITS = LoadTable(context, "CURRENT_CRUSADE_RECRUITABLE_UNITS");
 		CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS = LoadKeyPairTableNumbers(context, "CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS");
+		Load_MP_Crusade_Recruited(context);
 	end
 );

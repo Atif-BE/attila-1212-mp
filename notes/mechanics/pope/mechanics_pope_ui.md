@@ -67,7 +67,40 @@
 - Where: `:369-447`. `cm:add_unit_to_force` at `:379`, the cap decrement `CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name]` at `:387` (saved at `mechanics_pope_crusades.lua:1038`), plus `TriggerShortcut("auto_merge_units")` (`:413`) and `SimulateClick` (`:435`, `:442`, `:547`, `:551`) driven by `TimeTrigger` (`:516-567`).
 - Why it desyncs: The unit is added and the cap decremented only on the clicking machine. The caps table then diverges and is saved differently on each machine.
 - Fix direction: use a synced UI-trigger event for the recruit action, and keep the caps per faction in synced state.
-- **Status:** OPEN, off in MP by decision (user, 2026-10-30). It could return if the turn-13 click-issued dilemma probe works.
+- **Status:** DONE with TWASE (2026-11-03), still off in MP without it | Confidence: MEDIUM. The same proven pattern as Decisions (passed in game), with every check from model state and caps per faction. Not seen in game yet. Before: OPEN, off in MP by decision (user, 2026-10-30).
+- **Plan (user, 2026-11-03; TWASE_PLAN phase 6, step 4):** with TWASE on every PC (`MP_Send_Available()`), recruitment works in MP as in SP.
+  - **Separate caps per faction** (user: "obviously they should have separate caps because they are separate factions"). The new saved table `MP_CRUSADE_RECRUITED` (faction → unit → number recruited this crusade, save key `MP_CRUSADE_RECRUITED`, `faction|unit|n;`) is reset when a crusade begins. A faction has 1212's cap for the crusade (`CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS`, which MP never decrements) minus what it has recruited. `Crusade_Recruit_Units_Left(unit, faction)` gives that. In SP it returns 1212's single table, so SP is unchanged.
+  - **The click** on a unit card in the crusader panel sends `MP_Send("crusade_recruit", {character, unit, crusade})`. The click changes no state.
+  - **On every PC, `Crusade_Recruit_MP_Click(sender, data)`** (`mechanics_pope_crusades.lua`) checks from model and saved state that:
+    - it's the current crusade, active, and the sender's turn
+    - the character is the sender's and leads an army that is in `CHARACTERS_ON_CRUSADE` and stands in a region of Catholic majority (when SP's `button_crusaders` shows)
+    - the army has fewer than 20 units
+    - the unit is one of this crusade's, and the sender has some left
+
+    Then it does SP's part, `cm:add_unit_to_force(unit, force cqi)`, and counts it for the sender.
+  - **UI:**
+    - `Add_Pope_UI_MP_Listeners` also creates SP's panel and shows `button_crusaders` for an army on crusade in a Catholic region. The panel's open, close, cards and counts are SP's own functions, reading the local faction's units left. All UI only.
+    - After a recruit, the handler queues a 0 s timer on the sending PC only. Through it, the panel's counts and the army's unit list are refreshed outside the command processing.
+    - **One deliberate difference:** SP refreshes the army list either by firing the "auto merge" shortcut, which issues a real merge command, or by re-selecting the army's row. MP always re-selects the row (UI only), so the script never puts a command of its own into the queue. The SP code is moved into `Crusader_Recruitment_Refresh_Army_UI(allow_merge)` unchanged, and SP calls it with the merge allowed.
+  - Without the path, nothing changes (off in MP).
+  - `MP_SEND_PROTOCOL` goes to 5.
+  - **SP parity (found in review):** as SP shows `button_crusaders` only then, the button and the handler also require a Catholic faction and an army of more than one unit. SP's excommunication check (`HasValue` on a table keyed by faction) never blocks anything in SP, so MP doesn't add one.
+  - **The rest of SP's panel UI in MP:** the panel closes when another panel opens, and refreshes after a disband (UI only).
+- **Fix:**
+  - `mechanics_pope_crusades.lua`: `MP_CRUSADE_RECRUITED` with `Save_MP_Crusade_Recruited` / `Load_MP_Crusade_Recruited` (keys sorted), `Crusade_Recruit_Units_Left`, and `Crusade_Recruit_MP_Click`, registered as `crusade_recruit` in MP. Reset in `Begin_Crusade`.
+  - `mechanics_pope_ui.lua`: the MP listeners for the crusaders button, the cards, panel close, the refresh timer (`TimeTrigger_Pope_UI_MP`), panel opened and unit disbanded. The cap reads go through `Crusade_Recruit_Units_Left`. `Crusader_Recruitment_Refresh_Army_UI` is SP's refresh, moved unchanged.
+  - The mock adds `has_region` and unit strength (real API).
+- **Proof:** `tests/mechanics/pope/crusade_recruit_mp_send_test.lua`, 9 tests:
+  - a recruit on both machines with equal saves, the shared cap untouched in MP
+  - caps per faction: one faction using a unit up leaves the other's
+  - dropped alike on every machine: not on crusade, 20 units, non-Catholic region, another faction's army, not the sender's turn, no crusade, a foreign unit, a faction no longer Catholic, an old crusade
+  - save and load, old saves, reset at a new crusade
+  - path off: nothing sent; the refresh queued on the sending PC only
+  - the button's visibility, including a lone general
+  - the refresh never fires auto-merge in MP and fires it once in SP
+  - SP unchanged
+- **Review (separate agent):** no desync, no SP change, no save change. Fixed from it: the Catholic and army-size parity (MEDIUM), the panel-open and disband UI, the merge test. Accepted: near 20 units, two messages in flight could both pass the check before the engine updates the unit list. The result is the same on every PC (LOW).
+- **In-game:** not yet tested (`TEST_CAMPAIGN.md` turn 3).
 
 ### PUI-3 MEDIUM — UI handler clears a saved crusade flag
 - Where: `:458-484`, where `CRUSADE_END_EVENT_OPEN = false` is set at `:484`.

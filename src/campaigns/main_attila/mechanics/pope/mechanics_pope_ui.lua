@@ -94,17 +94,47 @@ function Add_Pope_UI_MP_Listeners()
 	cm:add_listener(
 		"OnComponentMouseOn_Pope_UI_MP",
 		"ComponentMouseOn",
-		function(context) return context.string == "button_join_crusade" end,
+		function(context) return context.string == "button_join_crusade" or (CRUSADER_RECRUITMENT_PANEL_OPEN == true and string.find(context.string, "_crusader") ~= nil) end,
 		function(context) OnComponentMouseOn_Pope_UI(context) end,
 		true
 	);
 	cm:add_listener(
 		"OnComponentLClickUp_Pope_UI_MP",
 		"ComponentLClickUp",
-		function(context) return context.string == "button_join_crusade" end,
+		true,
 		function(context) OnComponentLClickUp_Pope_UI_MP(context) end,
 		true
 	);
+	cm:add_listener(
+		"OnPanelClosedCampaign_Pope_UI_MP",
+		"PanelClosedCampaign",
+		true,
+		function(context) OnPanelClosedCampaign_Pope_UI(context) end,
+		true
+	);
+	cm:add_listener(
+		"TimeTrigger_Pope_UI_MP",
+		"TimeTrigger",
+		true,
+		function(context) TimeTrigger_Pope_UI_MP(context) end,
+		true
+	);
+	cm:add_listener(
+		"OnPanelOpenedCampaign_Pope_UI_MP",
+		"PanelOpenedCampaign",
+		true,
+		function(context) CloseCrusaderRecruitmentPanel(false) end,
+		true
+	);
+	cm:add_listener(
+		"UnitDisbanded_Pope_UI_MP",
+		"UnitDisbanded",
+		true,
+		function(context) UnitDisbanded_Pope_UI(context) end,
+		true
+	);
+
+	CreateCrusaderRecruitmentPanel();
 end
 
 function CharacterSelected_Pope_UI_MP(character)
@@ -113,13 +143,21 @@ function CharacterSelected_Pope_UI_MP(character)
 	local button_join_crusade_uic = UIComponent(root:Find("button_join_crusade"));
 	local faction_name = cm:get_local_faction();
 
-	button_crusaders_uic:SetVisible(false);
-	button_join_crusade_uic:SetState("inactive");
+	if CRUSADER_RECRUITMENT_PANEL_OPEN == true then
+		CloseCrusaderRecruitmentPanel(false);
+	end
 
 	if not Crusade_Join_MP_Click_Path() or CRUSADE_ACTIVE ~= true or character:is_null_interface() or character:faction():name() ~= faction_name then
+		button_crusaders_uic:SetVisible(false);
+		button_join_crusade_uic:SetState("inactive");
 		button_join_crusade_uic:SetVisible(false);
 		return;
 	end
+
+	button_crusaders_uic:SetVisible(character:has_military_force() and HasValue(CHARACTERS_ON_CRUSADE, character:cqi())
+		and character:faction():state_religion() == "att_rel_chr_catholic" and character:military_force():unit_list():num_items() > 1
+		and character:has_region() and character:region():majority_religion() == "att_rel_chr_catholic");
+	button_join_crusade_uic:SetState("inactive");
 
 	if Crusade_Join_MP_Click_Allowed(faction_name, character) then
 		button_join_crusade_uic:SetVisible(true);
@@ -130,10 +168,41 @@ function CharacterSelected_Pope_UI_MP(character)
 end
 
 function OnComponentLClickUp_Pope_UI_MP(context)
-	if Crusade_Join_MP_Click_Path() and UIComponent(context.component):CurrentState() == "active"
-		and LAST_CHARACTER_SELECTED and not LAST_CHARACTER_SELECTED:is_null_interface()
-		and MP_Send("crusade_join", {character = tostring(LAST_CHARACTER_SELECTED:cqi()), crusade = tostring(CURRENT_CRUSADE)}) then
-		UIComponent(context.component):SetState("inactive");
+	if not Crusade_Join_MP_Click_Path() then
+		return;
+	end
+
+	if context.string == "button_join_crusade" then
+		if UIComponent(context.component):CurrentState() == "active" and LAST_CHARACTER_SELECTED and not LAST_CHARACTER_SELECTED:is_null_interface()
+			and MP_Send("crusade_join", {character = tostring(LAST_CHARACTER_SELECTED:cqi()), crusade = tostring(CURRENT_CRUSADE)}) then
+			UIComponent(context.component):SetState("inactive");
+		end
+	elseif context.string == "button_crusaders" then
+		if CRUSADER_RECRUITMENT_PANEL_OPEN == false then
+			PopulateCrusaderRecruitmentPanel();
+			OpenCrusaderRecruitmentPanel();
+		else
+			CloseCrusaderRecruitmentPanel(true);
+		end
+	elseif CRUSADER_RECRUITMENT_PANEL_OPEN == true then
+		if context.string == "button_minimise" or context.string == "button_recruitment" or context.string == "button_mercenaries" or context.string == "root" then
+			CloseCrusaderRecruitmentPanel(false);
+		elseif string.find(context.string, "_crusader") and UIComponent(context.component):CurrentState() == "active"
+			and LAST_CHARACTER_SELECTED and not LAST_CHARACTER_SELECTED:is_null_interface() then
+			MP_Send("crusade_recruit", {character = tostring(LAST_CHARACTER_SELECTED:cqi()), crusade = tostring(CURRENT_CRUSADE), unit = string.gsub(context.string, "_crusader", "")});
+		end
+	end
+end
+
+function TimeTrigger_Pope_UI_MP(context)
+	if context.string == "Crusader_Recruit_MP_Refresh" then
+		if CRUSADER_RECRUITMENT_PANEL_OPEN == true and LAST_CHARACTER_SELECTED and not LAST_CHARACTER_SELECTED:is_null_interface() then
+			PopulateCrusaderRecruitmentPanel();
+			RefreshCrusaderRecruitmentPanel(true, false);
+			Crusader_Recruitment_Refresh_Army_UI(false);
+		end
+	else
+		TimeTrigger_Pope_UI(context);
 	end
 end
 
@@ -440,63 +509,7 @@ function OnComponentLClickUp_Pope_UI(context)
 
 					CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name] = unit_num_left - 1;
 
-					-- Refresh the units panel so the recruited crusader units show. The army unit list UI does not update on its own.
-					-- This is about to get really janky :(
-
-					-- First we want to try the auto-merge shortcut as that refreshes the unit list, but if any units are damaged we can't do that.
-					local root = cm:ui_root();
-					local army_full_strength = true;
-					local unit_list = LAST_CHARACTER_SELECTED:military_force():unit_list();
-
-					for i = 0, unit_list:num_items() - 1 do
-						local unit = unit_list:item_at(i);
-
-						if unit:percentage_proportion_of_full_strength() ~= 100 then
-							army_full_strength = false;
-							break;
-						end
-					end
-
-					if army_full_strength == true then
-						-- Army has no units that can be merged, so it's safe to use auto_merge_units.
-						local units_panel_uic = UIComponent(root:Find("units_panel"));
-						local main_units_panel_uic = UIComponent(units_panel_uic:Find("main_units_panel"));
-						local button_group_unit_uic = UIComponent(main_units_panel_uic:Find("button_group_unit"));
-						local button_merge_uic = UIComponent(button_group_unit_uic:Find("button_merge"));
-
-						button_merge_uic:TriggerShortcut("auto_merge_units");
-						RefreshCrusaderRecruitmentPanel(true, true);
-						cm:add_time_trigger("Reselect_Crusader_Recruitment_Button", 0.2);
-					else
-						-- Can't use auto_merge_units or else units will be inadvertently merged.
-						-- Instead we'll have to click on the army again to refresh its unit list.
-						-- This is done using the army dropdown panel in the top right, which has the unfortunate side effect of appearing for a split second and making noise. Oh well.
-						local layout_uic = UIComponent(root:Find("layout"));
-						local bar_small_top_uic = UIComponent(layout_uic:Find("bar_small_top"));
-						local tab_units_uic = UIComponent(bar_small_top_uic:Find("tab_units"));
-						local units_dropdown_uic = UIComponent(root:Find("units_dropdown"));
-
-						if tab_units_uic:CurrentState() == "selected" then
-							-- Good news, the unit dropdown panel is already open!
-							local character_cqi_str = tostring(LAST_CHARACTER_SELECTED:cqi());
-							local sortable_list_units_uic = UIComponent(units_dropdown_uic:Find("sortable_list_units"));
-							local list_box_uic = UIComponent(sortable_list_units_uic:Find("list_box"));
-
-							for i = 0, list_box_uic:ChildCount() - 1 do
-								local child = UIComponent(list_box_uic:Find(i));
-
-								if child:Id() == "character_row_"..character_cqi_str then
-									child:SimulateClick();
-								end
-							end
-
-							cm:add_time_trigger("Check_Army_Size", 0.0);
-						else
-							-- We'll need to open the unit dropdown panel and there's a delay from it opening and being able to click on the army button.
-							tab_units_uic:SimulateClick();
-							cm:add_time_trigger("Hide_Units_Dropdown", 0.0);
-						end
-					end
+					Crusader_Recruitment_Refresh_Army_UI(true);
 				end
 			end
 		end
@@ -754,6 +767,66 @@ function SetupCardinalTemplate(character_cqi, list_box_uic)
 	end
 end
 
+function Crusader_Recruitment_Refresh_Army_UI(allow_merge)
+	-- Refresh the units panel so the recruited crusader units show. The army unit list UI does not update on its own.
+	-- This is about to get really janky :(
+
+	-- First we want to try the auto-merge shortcut as that refreshes the unit list, but if any units are damaged we can't do that.
+	local root = cm:ui_root();
+	local army_full_strength = true;
+	local unit_list = LAST_CHARACTER_SELECTED:military_force():unit_list();
+
+	for i = 0, unit_list:num_items() - 1 do
+		local unit = unit_list:item_at(i);
+
+		if unit:percentage_proportion_of_full_strength() ~= 100 then
+			army_full_strength = false;
+			break;
+		end
+	end
+
+	if army_full_strength == true and allow_merge == true then
+		-- Army has no units that can be merged, so it's safe to use auto_merge_units.
+		local units_panel_uic = UIComponent(root:Find("units_panel"));
+		local main_units_panel_uic = UIComponent(units_panel_uic:Find("main_units_panel"));
+		local button_group_unit_uic = UIComponent(main_units_panel_uic:Find("button_group_unit"));
+		local button_merge_uic = UIComponent(button_group_unit_uic:Find("button_merge"));
+
+		button_merge_uic:TriggerShortcut("auto_merge_units");
+		RefreshCrusaderRecruitmentPanel(true, true);
+		cm:add_time_trigger("Reselect_Crusader_Recruitment_Button", 0.2);
+	else
+		-- Can't use auto_merge_units or else units will be inadvertently merged.
+		-- Instead we'll have to click on the army again to refresh its unit list.
+		-- This is done using the army dropdown panel in the top right, which has the unfortunate side effect of appearing for a split second and making noise. Oh well.
+		local layout_uic = UIComponent(root:Find("layout"));
+		local bar_small_top_uic = UIComponent(layout_uic:Find("bar_small_top"));
+		local tab_units_uic = UIComponent(bar_small_top_uic:Find("tab_units"));
+		local units_dropdown_uic = UIComponent(root:Find("units_dropdown"));
+
+		if tab_units_uic:CurrentState() == "selected" then
+			-- Good news, the unit dropdown panel is already open!
+			local character_cqi_str = tostring(LAST_CHARACTER_SELECTED:cqi());
+			local sortable_list_units_uic = UIComponent(units_dropdown_uic:Find("sortable_list_units"));
+			local list_box_uic = UIComponent(sortable_list_units_uic:Find("list_box"));
+
+			for i = 0, list_box_uic:ChildCount() - 1 do
+				local child = UIComponent(list_box_uic:Find(i));
+
+				if child:Id() == "character_row_"..character_cqi_str then
+					child:SimulateClick();
+				end
+			end
+
+			cm:add_time_trigger("Check_Army_Size", 0.0);
+		else
+			-- We'll need to open the unit dropdown panel and there's a delay from it opening and being able to click on the army button.
+			tab_units_uic:SimulateClick();
+			cm:add_time_trigger("Hide_Units_Dropdown", 0.0);
+		end
+	end
+end
+
 function OpenCrusaderRecruitmentPanel()
 	local root = cm:ui_root();
 	local crusader_recruitment_docker_uic = UIComponent(root:Find("recruitment_docker_crusaders"));
@@ -822,7 +895,7 @@ function PopulateCrusaderRecruitmentPanel()
 		unit_card_uic:SetMoveable(false);
 		unit_card_recruitment_cost_uic:SetVisible(false);
 		unit_card_max_units_uic:SetVisible(true);
-		unit_card_max_units_uic:SetStateText(tostring(CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name]));
+		unit_card_max_units_uic:SetStateText(tostring(Crusade_Recruit_Units_Left(unit_name, cm:get_local_faction())));
 		unit_card_merch_type_uic:SetVisible(true);
 		unit_card_merch_type_uic:SetState("crusader");
 	end
@@ -862,7 +935,7 @@ function RefreshCrusaderRecruitmentPanel(check_units, minus_one)
 				local unit_card_uic = UIComponent(crusader_list_box_uic:Find(i));
 				local unit_icon_uic = UIComponent(unit_card_uic:Find("unit_icon"));
 				local unit_name = string.gsub(unit_card_uic:Id(), "_crusader", "");
-				local unit_num_left = CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name];
+				local unit_num_left = Crusade_Recruit_Units_Left(unit_name, cm:get_local_faction());
 	
 				if unit_num_left == 0 then
 					unit_card_uic:SetDisabled(true);
@@ -878,7 +951,7 @@ function RefreshCrusaderRecruitmentPanel(check_units, minus_one)
 			local unit_card_uic = UIComponent(crusader_list_box_uic:Find(i));
 			local unit_icon_uic = UIComponent(unit_card_uic:Find("unit_icon"));
 			local unit_name = string.gsub(unit_card_uic:Id(), "_crusader", "");
-			local unit_num_left = CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_name];
+			local unit_num_left = Crusade_Recruit_Units_Left(unit_name, cm:get_local_faction());
 
 			if unit_num_left == 0 then
 				unit_card_uic:SetDisabled(true);

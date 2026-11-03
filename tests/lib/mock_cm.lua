@@ -172,12 +172,15 @@ function Mock.new(opts)
 				faction = function() return faction end,
 				has_military_force = function() return true end,
 				military_force = function() return force end,
+				has_region = function() return fc.at_sea ~= true end,
 				region = function()
 					return strict("region", { majority_religion = function() return fc.region_religion or "att_rel_chr_catholic" end })
 				end,
 			})
 			local units = {}
-			for _ = 1, (fc.units or 0) do table.insert(units, strict("unit", {})) end
+			for _ = 1, (fc.units or 0) do
+				table.insert(units, strict("unit", { percentage_proportion_of_full_strength = function() return 100 end }))
+			end
 			for _, u in ipairs(fc.unit_details or {}) do
 				table.insert(units, strict("unit", {
 					unit_key = function() return u.key end,
