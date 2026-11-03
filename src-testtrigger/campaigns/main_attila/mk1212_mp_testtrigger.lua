@@ -39,14 +39,18 @@
 --     set_region_abandoned (tracer v10) and queued kill by the next human turn start. kept_faction_region=true in the
 --     note means no such last region existed, so probably no kill runs. The regions go before the queued kill lands, so
 --     this is also the first look at a kill landing on a dying faction.
---   Turns 1-7, q14_queued_click (Blocker 1), also in SP as a dry run: a player clicks the objectives button. That PC
---     alone sends a queued create_force (1 land unit at its faction's capital, id "mpfix_q14_<faction>_<n>"). A kill
---     reached only the turn's owner unqueued and every PC queued (POPE-6, Q11), so the test is whether a queued command
---     sent by one PC reaches every PC. If so, both logs show ScriptedForceCreated ("q14_event" notes, with the event's
---     data) and the new army, and the game stays in sync. The army is left for the player to disband by hand: vanilla's
---     create_force callback finds its army by position only, so a scripted kill could hit an army already in the capital.
---     The note names the turn's owner: a click at another player's turn tests a send by a PC that does not own the turn.
---     Each click sends again. Not saved.
+--   Turns 1-7, q15_relay (Blocker 1), MP: a queued command sent by the host reaches every PC and one sent by a client
+--     runs nowhere (Q14, 2026-11-03). This tests the two missing parts:
+--     A. A request by chat. A player clicks the objectives button: that PC types "#mpfix_q15 <faction> <n>" into the MP
+--        chat and presses send. Every PC reads the chat list once a second, and for each new request sends a queued
+--        create_force for the requesting faction at its capital (unit att_rom_cohors, which no 1212 faction recruits, id
+--        "mpfix_q15_<faction>_<n>"). Only the host's send should run, so no PC needs to know which one is the host.
+--     B. Clean-up. At ScriptedForceCreated with such an id, every PC queues a kill of that faction's first army of at most
+--        2 units (the general's bodyguard and the marker) with att_rom_cohors that is not already targeted, so the army
+--        appears and goes again; again only the host's kill should run.
+--     The chat reads are local and per session: after a reload, requests still in the chat list are sent again, and the
+--     host's poll restarts at the next turn start (a click restarts the clicker's). A request's number follows the
+--     highest one in the chat for that faction.
 --   Turn 8, u1_click_dilemma (Blocker 1), MP only: each player clicks the objectives button (top bar) once, during their
 --     own turn: the clicking PC alone issues a dilemma to its own faction. Pick the SECOND option. The logs show whether
 --     the dilemma shows only on the clicker's screen and whether its DilemmaChoiceMadeEvent reaches the other PC. Once per
@@ -69,8 +73,20 @@ local U1_CLICK_COMPONENT = "button_missions";
 local U1_DILEMMA = "mk_dilemma_story_england_war_with_france"; -- its choices only show text or apply a dummy payload
 local u1_clicked = false; -- per PC on purpose: the probe tests a click on one machine
 
-local Q14_FALLBACK_UNIT = "att_rom_cohors"; -- 1212's own fallback for a spawn (mechanics_buffer_states.lua:102)
-local q14_sent = 0; -- per PC on purpose: the probe tests a command sent from one machine
+local Q15_TAG = "#mpfix_q15";
+local Q15_PATTERN = "#mpfix_q15 (mk_fact_[%w_]+) (%d+)";
+local Q15_ID_PATTERN = "^mpfix_q15_(mk_fact_[%w_]+)_%d+$";
+local Q15_MARKER_UNIT = "att_rom_cohors"; -- in 1212's main_units, recruited by no 1212 faction
+local Q15_POLL_TRIGGER = "MK1212_TT_Q15_Poll";
+local Q15_POLL_SECONDS = 1;
+local Q15_TREE_DEPTH = 6;
+local Q15_TREE_LENGTH = 3000;
+local q15_requests = 0; -- per PC on purpose: each PC numbers its own requests
+local q15_seen = {}; -- requests this PC has relayed, per session on purpose (a read of local UI)
+local q15_killed = {}; -- general cqis already targeted; set in the synced spawn event, so the same on every PC
+local q15_read_failed = false;
+local q15_polling = false;
+local Q15_Start_Polling; -- set below, called from the turn start
 
 local TEST_CRUSADE_MESSAGE_TURN = 2;
 local TEST_CRUSADE_START_TURN = 3;
@@ -366,6 +382,10 @@ local function FactionTurnStart_TestTrigger(context)
 		return;
 	end
 
+	if cm:model():turn_number() < U1_CLICK_TURN then
+		Q15_Start_Polling();
+	end
+
 	-- This listener runs before 1212's, which are added later.
 	Run_Scenarios(context:faction());
 end
@@ -439,52 +459,213 @@ local function Note_Q14_Event(event, context)
 	note("q14_event", "event=" .. event, table.concat(parts, ";"), "methods=" .. tostring(methods));
 end
 
--- A land unit the faction already fields, so the spawn cannot fail on an unknown key or a ship.
-local function q14_unit_key(faction)
-	local forces = faction:military_force_list();
+local function q15_find(name)
+	local address = cm:ui_root():Find(name);
 
-	for i = 0, forces:num_items() - 1 do
-		local force = forces:item_at(i);
-		local units = force:unit_list();
+	if address then
+		return UIComponent(address);
+	end
+end
 
-		if force:is_army() and units:num_items() > 0 then
-			return units:item_at(0):unit_key();
+-- "id:visible:text(children)", so the log shows the chat's real layout.
+local function q15_tree(uic, depth)
+	local text = uic:Id() .. ":" .. tostring(uic:Visible()) .. ":" .. tostring(uic:GetStateText());
+
+	if depth >= Q15_TREE_DEPTH or uic:ChildCount() == 0 then
+		return text;
+	end
+
+	local children = {};
+
+	for i = 0, uic:ChildCount() - 1 do
+		table.insert(children, q15_tree(UIComponent(uic:Find(i)), depth + 1));
+	end
+
+	return text .. "(" .. table.concat(children, ",") .. ")";
+end
+
+local q15_add_texts; -- defined below
+
+-- The highest request number already in the chat for a faction, so a reload does not reuse one.
+local function q15_highest_in_chat(faction_name)
+	local list_uic = q15_find("chat_listview");
+	local highest = 0;
+
+	if list_uic then
+		local texts = {};
+		q15_add_texts(list_uic, texts, 1);
+
+		for i = 1, #texts do
+			for found, number in string.gmatch(texts[i], Q15_PATTERN) do
+				if found == faction_name then
+					highest = math.max(highest, tonumber(number));
+				end
+			end
 		end
 	end
 
-	return Q14_FALLBACK_UNIT;
+	return highest;
 end
 
--- Q14 probe: queued commands sent from a click, on one PC (see the header).
-local function Q14_Send()
+-- A: this PC types its request into the MP chat.
+local function Q15_Request()
 	local faction_name = cm:get_local_faction();
+	local chat_uic = q15_find("multiplayer_chat");
+
+	if not chat_uic then
+		note("q15_relay", "request", "skipped", "no_chat");
+		return;
+	end
+
+	local tree_ok, tree = pcall(q15_tree, chat_uic, 1);
+	note("q15_relay", "chat", "read_ok=" .. tostring(tree_ok), "ui=" .. string.sub(tostring(tree), 1, Q15_TREE_LENGTH));
+
+	local box_address = chat_uic:Find("chat_input_box");
+
+	if not box_address then
+		note("q15_relay", "request", "skipped", "no_input_box");
+		return;
+	end
+
+	q15_requests = math.max(q15_requests, q15_highest_in_chat(faction_name)) + 1;
+
+	local text = Q15_TAG .. " " .. faction_name .. " " .. q15_requests;
+	local box_uic = UIComponent(box_address);
+	local send_address = chat_uic:Find("button_send_chat");
+
+	note("q15_relay", "request", "text=" .. text, "send_button=" .. tostring(send_address and true or false));
+	box_uic:SimulateClick();
+	box_uic:SetStateText(text);
+
+	if send_address then
+		UIComponent(send_address):SimulateClick();
+	end
+end
+
+q15_add_texts = function(uic, texts, depth)
+	local ok, text = pcall(function() return uic:GetStateText(); end);
+
+	if ok and type(text) == "string" and text ~= "" then
+		table.insert(texts, text);
+	end
+
+	if depth < Q15_TREE_DEPTH then
+		for i = 0, uic:ChildCount() - 1 do
+			q15_add_texts(UIComponent(uic:Find(i)), texts, depth + 1);
+		end
+	end
+end
+
+-- Every PC sends this; a queued command from a client runs nowhere (Q14), so only the host's send should run.
+local function Q15_Relay(faction_name, number)
+	local key = faction_name .. "_" .. number;
+
+	if q15_seen[key] then
+		return;
+	end
+
+	q15_seen[key] = true;
+
 	local faction = cm:model():world():faction_by_key(faction_name);
 
-	if not faction:has_home_region() then
-		note("q14_queued_click", "skipped", "no_home_region=" .. faction_name);
+	if faction:is_null_interface() or not faction:has_home_region() then
+		note("q15_relay", "relay", "skipped", "no_home_region=" .. key);
 		return;
 	end
 
 	local region = faction:home_region();
 	local x = region:settlement():logical_position_x();
 	local y = region:settlement():logical_position_y();
-	q14_sent = q14_sent + 1;
+	local id = "mpfix_q15_" .. key;
 
-	local id = "mpfix_q14_" .. faction_name .. "_" .. q14_sent;
-	note("q14_queued_click", "sent_by=" .. faction_name, "turn_owner=" .. tostring(context_faction_name), "id=" .. id,
-		"region=" .. region:name(), "at=" .. x .. "," .. y);
+	note("q15_relay", "relay", "request=" .. key, "by=" .. cm:get_local_faction(), "id=" .. id);
+	cm:create_force(faction_name, Q15_MARKER_UNIT, region:name(), x, y, id, true, nil);
+end
 
-	-- No callback: vanilla would pick the first army at this position, not necessarily the new one.
-	cm:create_force(faction_name, q14_unit_key(faction), region:name(), x, y, id, true, nil);
+-- A: every PC reads the chat list for requests. Local on purpose: what it reads only decides what this PC sends.
+local function Q15_Read_Chat()
+	local list_uic = q15_find("chat_listview");
+
+	if not list_uic then
+		return;
+	end
+
+	local texts = {};
+	q15_add_texts(list_uic, texts, 1);
+
+	for i = 1, #texts do
+		for faction_name, number in string.gmatch(texts[i], Q15_PATTERN) do
+			Q15_Relay(faction_name, number);
+		end
+	end
+end
+
+Q15_Start_Polling = function()
+	if not q15_polling then
+		q15_polling = true;
+		cm:add_time_trigger(Q15_POLL_TRIGGER, Q15_POLL_SECONDS);
+	end
+end
+
+local function TimeTrigger_TestTrigger(context)
+	if context.string ~= Q15_POLL_TRIGGER then
+		return;
+	end
+
+	if cm:model():turn_number() >= U1_CLICK_TURN then
+		q15_polling = false;
+		return;
+	end
+
+	local ok, err = pcall(Q15_Read_Chat);
+
+	if not ok and not q15_read_failed then
+		q15_read_failed = true; -- once: the poll runs every second
+		note("q15_relay", "read", "error", tostring(err));
+	end
+
+	cm:add_time_trigger(Q15_POLL_TRIGGER, Q15_POLL_SECONDS);
+end
+
+-- B: at the synced event, every PC finds the marker army the same way and queues its kill.
+local function Q15_Clean_Up(context)
+	local ok, id = pcall(function() return context.string; end);
+	local faction_name = ok and type(id) == "string" and string.match(id, Q15_ID_PATTERN);
+
+	if not faction_name then
+		return;
+	end
+
+	local forces = cm:model():world():faction_by_key(faction_name):military_force_list();
+
+	for i = 0, forces:num_items() - 1 do
+		local force = forces:item_at(i);
+		local units = force:unit_list();
+
+		for j = 0, units:num_items() - 1 do
+			if force:has_general() and units:num_items() <= 2 and units:item_at(j):unit_key() == Q15_MARKER_UNIT
+			and not q15_killed[force:general_character():command_queue_index()] then
+				local cqi = force:general_character():command_queue_index();
+				q15_killed[cqi] = true;
+				note("q15_cleanup", "id=" .. id, "general_cqi=" .. tostring(cqi));
+				cm:kill_character("character_cqi:" .. cqi, true, true);
+				return;
+			end
+		end
+	end
+
+	note("q15_cleanup", "id=" .. id, "skipped", "no_marker_army");
 end
 
 local function ComponentLClickUp_TestTrigger(context)
 	if MK1212_TESTTRIGGER_ACTIVE and context.string == U1_CLICK_COMPONENT and cm:model():turn_number() < U1_CLICK_TURN then
-		local ok, err = pcall(Q14_Send);
+		local ok, err = pcall(Q15_Request);
 
 		if not ok then
-			note("q14_queued_click", "error", tostring(err));
+			note("q15_relay", "request", "error", tostring(err));
 		end
+
+		Q15_Start_Polling();
 
 		return;
 	end
@@ -514,7 +695,25 @@ cm:add_listener(
 	"ScriptedForceCreated_MK1212_TestTrigger",
 	"ScriptedForceCreated",
 	true,
-	function(context) Note_Q14_Event("ScriptedForceCreated", context) end,
+	function(context)
+		Note_Q14_Event("ScriptedForceCreated", context);
+
+		if MK1212_TESTTRIGGER_ACTIVE then
+			local ok, err = pcall(Q15_Clean_Up, context);
+
+			if not ok then
+				note("q15_cleanup", "error", tostring(err));
+			end
+		end
+	end,
+	true
+);
+
+cm:add_listener(
+	"TimeTrigger_MK1212_TestTrigger",
+	"TimeTrigger",
+	true,
+	function(context) TimeTrigger_TestTrigger(context) end,
 	true
 );
 

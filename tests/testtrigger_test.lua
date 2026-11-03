@@ -40,10 +40,11 @@ local function turn_end(m, key)
 	m.fire("FactionTurnEnd", { faction = function() return f end })
 end
 
+-- Game state calls: not the tracer notes, and not q15's chat poll, a local timer.
 local function state_calls(m)
 	local calls = {}
 	for _, e in ipairs(m.log) do
-		if e[1] ~= "MK1212_MP_TRACER_NOTE" then table.insert(calls, e) end
+		if e[1] ~= "MK1212_MP_TRACER_NOTE" and not (e[1] == "add_time_trigger" and e[2] == "MK1212_TT_Q15_Poll") then table.insert(calls, e) end
 	end
 	return calls
 end
@@ -390,77 +391,203 @@ test("turn 8 issues no dilemma without a click", function()
 	eq_log(state_calls(m), {})
 end)
 
--- Turns 1-7, q14_queued_click (Blocker 1): an objectives click sends, from the clicking PC only, a queued create_force.
--- The logs show whether a queued command sent by one PC reaches every PC.
+-- Turns 1-7, q15_relay (Blocker 1): an objectives click types a request into the MP chat; every PC reads the chat and
+-- sends a queued create_force for each new request; at ScriptedForceCreated every PC queues the marker army's kill.
 local Q14_WORLD = {
 	{ name = "mk_fact_france", human = true, regions = { "r_paris" },
-		forces = { { cqi = 10, x = 5, y = 6, navy = true, unit_details = { { key = "mk_fre_cog", strength = 100 } } },
-			{ cqi = 11, x = 5, y = 6, unit_details = { { key = "mk_fre_spearmen", strength = 100 } } } } },
+		forces = { { cqi = 11, x = 5, y = 6, unit_details = { { key = "mk_fre_spearmen", strength = 100 } } },
+			{ cqi = 14, x = 5, y = 9, unit_details = { { key = "mk_fre_bodyguard", strength = 100 }, { key = "att_rom_cohors", strength = 100 }, { key = "mk_fre_spearmen", strength = 100 } } },
+			{ cqi = 12, x = 5, y = 7, unit_details = { { key = "mk_fre_bodyguard", strength = 100 }, { key = "att_rom_cohors", strength = 100 } } },
+			{ cqi = 13, x = 5, y = 8, unit_details = { { key = "att_rom_cohors", strength = 100 } } } } },
 	{ name = "mk_fact_hungary", human = true, regions = { "r_buda" } },
 	{ name = "mk_fact_denmark", human = true },
 	{ name = "mk_fact_portugal", regions = { "r_por" } },
 }
 
-local function q14_calls(m)
+local function chat_ui(m, env, opts)
+	opts = opts or {}
 	local calls = {}
-	for _, e in ipairs(state_calls(m)) do
-		if e[1] == "create_force" then
-			table.insert(calls, { e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9] })
-		else
-			table.insert(calls, e)
+	local function uic(id, children, text)
+		local c = { id = id, children = children or {}, text = text or "" }
+		function c:Id() return self.id end
+		function c:Visible() return true end
+		function c:GetStateText() return self.text end
+		function c:SetStateText(t) table.insert(calls, { "SetStateText", self.id, t }) self.text = t end
+		function c:ChildCount() return #self.children end
+		function c:Find(i)
+			if type(i) == "number" then return self.children[i + 1] end
+			for _, child in ipairs(self.children) do
+				if child.id == i then return child end
+				local found = child:Find(i)
+				if found then return found end
+			end
+			return false
 		end
+		function c:SimulateClick() table.insert(calls, { "SimulateClick", self.id }) end
+		return c
 	end
-	return calls
+	local list = uic("chat_listview", {})
+	local chat = uic("multiplayer_chat", { uic("chat_input_box"), uic(opts.no_button and "button_other" or "button_send_chat"), list })
+	local root = { Find = function(_, name)
+		if opts.no_chat then return nil end
+		if name == "multiplayer_chat" then return chat end
+		return chat:Find(name)
+	end }
+	env.UIComponent = function(address) return address end
+	m.cm.ui_root = function() return root end
+	local function add_line(text) table.insert(list.children, uic("line_" .. (#list.children + 1), {}, text)) end
+	return calls, add_line
 end
 
-test("turns 1-7 (Q14): an objectives click sends one queued create_force of an army's land unit, with no callback and no kill", function()
-	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+local function poll(m)
+	m.fire("TimeTrigger", { string = "MK1212_TT_Q15_Poll" })
+end
+
+local function sends(m)
+	local out = {}
+	for _, e in ipairs(state_calls(m)) do
+		if e[1] == "create_force" or e[1] == "kill_character" then
+			table.insert(out, { e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8] })
+		end
+	end
+	return out
+end
+
+test("Q15 A: an objectives click on turns 1-7 types the PC's request into the MP chat and presses send", function()
+	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local calls = chat_ui(m, env)
 	click(m, "button_end_turn")
 	click(m, "button_missions")
-	eq(q14_calls(m), {
-		{ "create_force", "mk_fact_france", "mk_fre_spearmen", "r_paris", 1, 2, "mpfix_q14_mk_fact_france_1", true, nil },
+	click(m, "button_missions")
+	eq(calls, {
+		{ "SimulateClick", "chat_input_box" }, { "SetStateText", "chat_input_box", "#mpfix_q15 mk_fact_france 1" }, { "SimulateClick", "button_send_chat" },
+		{ "SimulateClick", "chat_input_box" }, { "SetStateText", "chat_input_box", "#mpfix_q15 mk_fact_france 2" }, { "SimulateClick", "button_send_chat" },
 	})
-	ok(has_note(m, "q14_queued_click", "sent_by=mk_fact_france", "turn_owner=nil", "id=mpfix_q14_mk_fact_france_1", "region=r_paris", "at=1,2"), "no send note")
+	eq_log(state_calls(m), {})
+	ok(has_note(m, "q15_relay", "request", "text=#mpfix_q15 mk_fact_france 1", "send_button=true"), "no request note")
+	ok(has_note(m, "q15_relay", "chat"), "no chat layout note")
 end)
 
-test("turns 1-7 (Q14): a click at another player's turn still sends, and the note names the turn's owner", function()
-	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
-	turn_start(m, "mk_fact_hungary")
+test("Q15 A: with no chat, or no send button, it notes why; nothing is typed on turn 8, or without the pack from turn 1", function()
+	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local calls = chat_ui(m, env, { no_chat = true })
 	click(m, "button_missions")
-	eq(q14_calls(m)[1][1], "create_force")
-	ok(has_note(m, "q14_queued_click", "sent_by=mk_fact_france", "turn_owner=mk_fact_hungary"), "no send note")
-end)
+	eq(calls, {})
+	ok(has_note(m, "q15_relay", "request", "skipped", "no_chat"), "no skip note")
 
-test("turns 1-7 (Q14): each click sends again with a new id, also in SP, on turn 7 but not after", function()
-	local m = machine(7, { local_faction = "mk_fact_france", world = Q14_WORLD, multiplayer = false })
-	click(m, "button_missions")
-	click(m, "button_missions")
-	local calls = q14_calls(m)
-	eq({ calls[1][7], calls[2][7] }, { "mpfix_q14_mk_fact_france_1", "mpfix_q14_mk_fact_france_2" })
-	for _, turn in ipairs({ 8, 9 }) do
-		local later = machine(turn, { local_faction = "mk_fact_france", world = Q14_WORLD })
-		click(later, "button_missions")
-		for _, e in ipairs(state_calls(later)) do ok(e[1] ~= "create_force", "sent on turn " .. turn) end
+	local m2, env2 = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local calls2 = chat_ui(m2, env2, { no_button = true })
+	click(m2, "button_missions")
+	eq(#calls2, 2)
+	ok(has_note(m2, "q15_relay", "request", "text=#mpfix_q15 mk_fact_france 1", "send_button=false"), "no request note")
+
+	for _, opts in ipairs({ { turn = 8 }, { turn = 1, active = false } }) do
+		local m3, env3 = machine(opts.turn, { local_faction = "mk_fact_france", world = Q14_WORLD, active = opts.active })
+		local calls3 = chat_ui(m3, env3)
+		click(m3, "button_missions")
+		eq(calls3, {})
 	end
 end)
 
-test("turns 1-7 (Q14): a faction with no army uses 1212's fallback unit, and one with no home region only notes it", function()
-	local m = machine(1, { local_faction = "mk_fact_hungary", world = Q14_WORLD })
-	click(m, "button_missions")
-	eq(q14_calls(m)[1][3], "att_rom_cohors")
-	local none = machine(1, { local_faction = "mk_fact_denmark", world = Q14_WORLD })
-	click(none, "button_missions")
-	eq_log(state_calls(none), {})
-	ok(has_note(none, "q14_queued_click", "skipped", "no_home_region=mk_fact_denmark"), "no skip note")
+test("Q15 A: each PC reads the chat once a second and sends one queued create_force per new request, for the requester", function()
+	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local _, add_line = chat_ui(m, env)
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_hungary")
+	add_line("Hungary: hello")
+	add_line("Hungary: #mpfix_q15 mk_fact_hungary 1")
+	poll(m)
+	poll(m)
+	add_line("France: #mpfix_q15 mk_fact_france 1")
+	poll(m)
+	eq(sends(m), {
+		{ "create_force", "mk_fact_hungary", "att_rom_cohors", "r_buda", 1, 2, "mpfix_q15_mk_fact_hungary_1", true },
+		{ "create_force", "mk_fact_france", "att_rom_cohors", "r_paris", 1, 2, "mpfix_q15_mk_fact_france_1", true },
+	})
+	local triggers = 0
+	for _, e in ipairs(m.log) do if e[1] == "add_time_trigger" and e[2] == "MK1212_TT_Q15_Poll" then triggers = triggers + 1 end end
+	eq(triggers, 4)
+	ok(has_note(m, "q15_relay", "relay", "request=mk_fact_hungary_1", "by=mk_fact_france", "id=mpfix_q15_mk_fact_hungary_1"), "no relay note")
 end)
 
-test("turns 1-7 (Q14): nothing is sent in a campaign without the pack from turn 1, or for another button", function()
-	local m = machine(1, { active = false, local_faction = "mk_fact_france", world = Q14_WORLD })
+test("Q15 A: a request for a faction with no home region only notes it, and polling stops on turn 8", function()
+	local m, env = machine(7, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local _, add_line = chat_ui(m, env)
+	turn_start(m, "mk_fact_france")
+	add_line("#mpfix_q15 mk_fact_denmark 1")
+	poll(m)
+	eq(sends(m), {})
+	ok(has_note(m, "q15_relay", "relay", "skipped", "no_home_region=mk_fact_denmark_1"), "no skip note")
+	m.set_turn(8)
+	local before = #m.log
+	poll(m)
+	eq(#m.log, before)
+end)
+
+test("Q15 A: polling starts once, at a turn start of an active campaign before turn 8", function()
+	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	turn_start(m, "mk_fact_france")
+	turn_start(m, "mk_fact_hungary")
+	local polls = {}
+	for _, e in ipairs(m.log) do if e[2] == "MK1212_TT_Q15_Poll" then table.insert(polls, e) end end
+	eq_log(polls, { { "add_time_trigger", "MK1212_TT_Q15_Poll", 1 } })
+	local late = machine(8, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	turn_start(late, "mk_fact_france")
+	for _, e in ipairs(late.log) do ok(e[2] ~= "MK1212_TT_Q15_Poll", "polled on turn 8") end
+end)
+
+test("Q15 B: at ScriptedForceCreated with a q15 id, every PC queues the kill of that faction's first marker army, the same way", function()
+	local function run(local_faction)
+		local m = machine(1, { local_faction = local_faction, world = Q14_WORLD })
+		m.fire("ScriptedForceCreated", { string = "mk_fact_goldenhorde8954622" })
+		m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_france_1" })
+		m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_hungary_1" })
+		return m
+	end
+	local a, b = run("mk_fact_france"), run("mk_fact_hungary")
+	eq_log(a.log, b.log)
+	eq(sends(a), { { "kill_character", "character_cqi:12", true, true } })
+	ok(has_note(a, "q15_cleanup", "id=mpfix_q15_mk_fact_france_1", "general_cqi=12"), "no clean-up note")
+	ok(has_note(a, "q15_cleanup", "id=mpfix_q15_mk_fact_hungary_1", "skipped", "no_marker_army"), "no skip note")
+end)
+
+test("Q15 B: a second spawn event for the same faction kills the next marker army, not the one already targeted", function()
+	local m = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_france_1" })
+	m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_france_2" })
+	m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_france_3" })
+	eq(sends(m), { { "kill_character", "character_cqi:12", true, true }, { "kill_character", "character_cqi:13", true, true } })
+	ok(has_note(m, "q15_cleanup", "id=mpfix_q15_mk_fact_france_3", "skipped", "no_marker_army"), "no skip note")
+end)
+
+test("Q15 A: a request's number follows the highest one already in the chat, so a reload does not reuse it", function()
+	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	local calls, add_line = chat_ui(m, env)
+	add_line("France: #mpfix_q15 mk_fact_france 4")
+	add_line("Hungary: #mpfix_q15 mk_fact_hungary 9")
 	click(m, "button_missions")
+	eq(calls[2], { "SetStateText", "chat_input_box", "#mpfix_q15 mk_fact_france 5" })
+end)
+
+test("Q15 A: a click also starts this PC's chat poll, once", function()
+	local m, env = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
+	chat_ui(m, env)
+	local function polls()
+		local n = 0
+		for _, e in ipairs(m.log) do if e[2] == "MK1212_TT_Q15_Poll" then n = n + 1 end end
+		return n
+	end
+	click(m, "button_missions")
+	click(m, "button_missions")
+	eq(polls(), 1)
+	turn_start(m, "mk_fact_france")
+	eq(polls(), 1)
+end)
+
+test("Q15 B: no clean-up in a campaign without the pack from turn 1", function()
+	local m = machine(1, { active = false, world = Q14_WORLD })
+	m.fire("ScriptedForceCreated", { string = "mpfix_q15_mk_fact_france_1" })
 	eq_log(m.log, {})
-	local other = machine(1, { local_faction = "mk_fact_france", world = Q14_WORLD })
-	click(other, "button_diplomacy")
-	eq_log(state_calls(other), {})
 end)
 
 test("Q14: ScriptedForceCreated is noted with its data and accessor names, the same on every PC, and changes nothing", function()

@@ -26,17 +26,16 @@ One throwaway MP campaign that checks what is still unseen in game. The pack hol
 
 After a crash, reload the latest of those saves and carry on: a reload replays every probe after that save, so the latest save skips the ones already done. A desync with resync needs no reload. If a turn desyncs and you play on without a resync, say so: the later turns' logs can't be read then. If the same turn crashes again after a reload, stop there and send the logs.
 
-## Queued command from a click (`q14_queued_click`, Blocker 1)
+## Request by chat, relayed by the host (`q15_relay`, Blocker 1)
 
-Runs on turns 1-7, needs a new campaign with the test pack. It answers whether a queued script command sent by one PC reaches every PC. If it does, a script button can reach every PC with no native button and no player action. Each objectives click makes that PC alone spawn a 1-unit army at or next to its capital through the command queue. The army stays: disband it by hand afterwards (a scripted kill could hit the wrong army, because vanilla finds the new army by position only). The `simulated click` probes are answered and gone (`BLOCKER1.md`).
+MP only, turns 1-7, needs a new campaign with the test pack. Q14 showed that a queued command reaches every PC only when the host sends it. This tests the two parts still missing: (A) a client's request reaching the host through the MP chat, the host's script then sending it on, and (B) the army each send leaves being removed again. Each objectives click types `#mpfix_q15 <faction> <n>` into the chat and sends it. Every PC reads the chat once a second, and for each new request sends a queued spawn of one `att_rom_cohors` army at the requester's capital. At the spawn event every PC queues that army's kill. Only the host's commands should run, so each request should make one army appear at the requester's capital and go again.
 
-1. **SP dry run.** Click the objectives button once. A 1-unit army appears at or next to your capital.
-2. **MP, Test 1 (the owner sends).** At the host's turn, the host clicks the objectives button once. Note whether Player 2 sees the new army.
-3. **MP, Test 2 (a PC that does not own the turn sends).** Still at the host's turn, Player 2 clicks the objectives button once.
-4. **MP, Test 3.** At Player 2's turn, Player 2 clicks it once.
-5. Play to the end of turn 2 without resyncing. Note any desync, and which test came before it. Send both logs.
+1. **Test A (the host requests).** At the host's turn, the host clicks the objectives button once. The message should show in both chats. Note whether an army appears at the host's capital and goes again, on both PCs.
+2. **Test B (the client requests at its own turn).** At Player 2's turn, Player 2 clicks it once. The same at Player 2's capital.
+3. **Test C (the client requests at the host's turn).** At the host's turn, Player 2 clicks it once.
+4. Play to the end of turn 2 without resyncing. Note any desync and which test came before it. Send both logs.
 
-Read in the logs: each click writes `q14_queued_click sent_by= turn_owner= id=` on the clicking PC only. If the command reached a PC, that log has `q14_event event=ScriptedForceCreated` (with the event's data and accessors), and the new force in `D` lines. Pass: the same `ScriptedForceCreated` and force lines in both logs and equal hashes. A `ScriptedForceCreated` in the sender's log only, or a desync after it, means the queued command stayed on one PC. Test 2 is expected to do nothing on either PC.
+Read in the logs: `q15_relay chat ui=` is the chat's layout on the clicking PC, `q15_relay request text=` the request typed, and `q15_relay relay request=... by=` each PC that read it and sent the spawn. If the command ran, both logs have `q14_event event=ScriptedForceCreated string=mpfix_q15_<faction>_<n>`, then `q15_cleanup id=... general_cqi=` and the army `gone` in `D` lines. Pass: the same lines in both logs, equal hashes, and no `att_rom_cohors` army left. A request with no `relay` line on the host means the chat did not reach it, or the read found no text: the `chat ui=` layout shows where the text is. A message that never shows in the chat means the scripted send failed.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** P2 fights one battle against an AI (autoresolve is fine), ideally as a Catholic against Catholics, then releases or slaughters captives.
