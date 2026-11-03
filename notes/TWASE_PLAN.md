@@ -114,6 +114,24 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Att
      - There's no desync up to two turns later.
    - Note which sends never ran, or ran late (c and d test whether the engine sends a command outside the sender's turn).
 
+### Rig test 1 (2026-11-03, MP co-op, 2 instances, 1 PC; host Sicily, client Genoa)
+
+**Messages from both the host and the client ran on both PCs, in the same order, about 0.1-0.5 s after the send.** From the TWASE logs (`twase-2026-11-03-19-26-23.log` Host, `...-19-26-24.log` Player2):
+
+| Sent by | Text | Ran on Host | Ran on Player2 |
+|---|---|---|---|
+| host | `h2` | 19:28:56.088 | 19:28:55.940 |
+| client | `c1` | 19:29:30.905 | 19:29:30.821 |
+| client | `gold:10` | 19:29:51.617 | 19:29:51.540 |
+| host | `gold:10` | 19:30:16.522 | 19:30:16.497 |
+| client | `c2` | 19:30:52.553 | 19:30:52.832 |
+| host | `h1` | 19:31:02.930 | 19:31:03.232 |
+
+- Phase 1 passes. Both run our build: `The script messages hook was attached`, the Steam build ID, v1.4.0.
+- Phase 3 passes. A client's message reaches the host, so player commands carry what queued script commands couldn't (Q14). Nothing was renamed.
+- Phase 4 was not proven. The test mod's handler failed on both PCs at its first line: `out` is a table in Attila's campaign (its log function is `output`). So the gold messages changed nothing anywhere, and nothing reached Lua beyond the call. The failure was the same on both PCs, which shows the handler was called on both. Fixed in the fork (`7d4e410`): the mod logs with `output` and to its own `twase_msgtest.log` in each game folder, because TWASE writes the game's Lua output only at `debug` level. Deployed to both instances.
+- Still to note from the user: which turns the sends were made in (c and d of the procedure), and whether a desync came later.
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
