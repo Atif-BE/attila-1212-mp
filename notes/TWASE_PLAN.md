@@ -182,6 +182,21 @@ New library `src/campaigns/main_attila/common/mk1212_mp_send.lua`, loaded and se
 3. The tracer headers show `twase 1.4.0` and `twase_send true` on both.
 4. Optional: reload the save once and check step 2 again.
 
+**Result (2026-11-03, MP co-op, 2 instances, 1 PC; host Sicily, client Genoa): passed.**
+
+- `MP_Send_Available()` printed `true` on both (user).
+- TWASE logs (`twase-2026-11-03-19-59-34.log` Host, `...-19-59-36.log` Player2): both PCs ran the same four hellos in the same order, about 0.4 s apart:
+  1. Sicily's request (20:01:26.741 / .738)
+  2. Genoa's request (.742 / .739)
+  3. Sicily's reply (27.334 / 27.125)
+  4. Genoa's reply (.335 / .125)
+- Each reply was sent from inside the handler, within a millisecond of the request running, and ran on both. **A send during the model's command processing works**, which closes that review point.
+- Genoa's reply to Sicily's request ran after Genoa's own request had reset the tables: the "late reply" case, the same on both PCs.
+- Tracer v13 headers: `twase 1.4.0`, `twase_send true` on both.
+- The `SERR` lines were all known ones, the same on both: the startup errors and `CharacterEntersGarrison_Constantinople` (`kingdom_byzantium.lua:127`, `TEST_CAMPAIGN.md`).
+
+Phase 5 done. Next: phase 6, Decisions Accept through `MP_Send`.
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".

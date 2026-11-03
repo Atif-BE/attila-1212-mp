@@ -24,7 +24,7 @@
 - **The handler decides from the message and the model only.** The sender comes from the message: the sending PC writes its own faction key (TWASE), so it is checked to be a human faction, and messages from anything else are dropped with a `script_error`. Handlers re-check their conditions, as with `MP_Choice`: the click was made on a UI that might be a moment out of date.
 - **`data` holds explicit keys only**, as in `MP_Choice`: string keys and values without `; | , =`, sorted when sent, so the text doesn't depend on `pairs` order. A message has at most 255 bytes, framing and the sender's key included. `MP_Send` raises an error for bad data and returns false (with a `script_error`) if TWASE refuses the send.
 - **Never send from a handler or a model event unless only one machine sends.** They run on every PC, so every PC would send its own copy. The handshake's reply and retry are gated to the PC whose local faction it is.
-- **The reply is sent from inside the message handler**, during the model's command processing. TWASE writes into the UI queue, not the batch being run, so a refused send is caught and reported, the same on every PC. Whether the engine accepts such a send is the first rig check (TWASE_PLAN, phase 5 rig test).
+- **The reply is sent from inside the message handler**, during the model's command processing. TWASE writes into the UI queue, not the batch being run, so a refused send is caught and reported, the same on every PC. The engine accepts such a send: it was seen on the rig on 2026-11-03.
 - **A turn start can add one extra round:** a PC whose reply is still in flight when its own turn starts sends a request too. It converges the same way on every PC, with a moment of "off".
 - **Action names** must be non-empty strings without `; | , =`. `hello` is the library's own. An unknown action is dropped with a `script_error`. A handler error is reported with a `script_error` and doesn't stop later messages.
 - **One TWASE handler per campaign:** `Add_MP_Send_Listeners` sets ours, and a loose TWASE mod loaded later on one PC could replace it there. Every PC needs the same mods (TWASE's docs ask for this too).
@@ -69,4 +69,4 @@
 - **Fix:** the request/reply handshake above, and receivers that don't check the path.
 - **Proof:** the three MPS-1 tests above.
 - **Confidence reason:** MEDIUM. The tests drive every order the fake allows, but the fake can't show what Attila does between script load and first tick, or during a battle. The handshake has not run in game yet.
-- **In-game:** not yet tested.
+- **In-game:** the handshake passed on 2026-11-03 (MP co-op, 2 instances, 1 PC). Both PCs ran the same 4 hellos in the same order, the replies sent from inside the handler ran on both, and `MP_Send_Available()` was true on both (`TWASE_PLAN.md`). No click has gone through it yet (phase 6).
