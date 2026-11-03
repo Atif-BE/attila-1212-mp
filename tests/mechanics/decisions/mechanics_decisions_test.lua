@@ -244,8 +244,8 @@ local function initialized(multiplayer)
 	return called
 end
 
-test("DEC-UI-3, ANNEX-1, BUFF: MP turns the Decisions panel, Annex Vassals and Buffer States on, SP is unchanged", function()
-	eq(initialized(true), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague", "Pope", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
+test("DEC-UI-3, ANNEX-1, BUFF, RT: MP turns the Decisions panel, Annex Vassals, Buffer States and Region Trading on, SP is unchanged", function()
+	eq(initialized(true), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague", "Pope", "Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
 	eq(initialized(false), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
 		"Pope", "Population", "Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
 end)

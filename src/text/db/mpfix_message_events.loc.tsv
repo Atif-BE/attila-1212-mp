@@ -1,3 +1,6 @@
 key	text	tooltip
 message_event_text_text_mpfix_annexation_begun_title	Annexation Begun!	true
 message_event_text_text_mpfix_annexation_begun_secondary	The annexation of this vassal state has begun. It takes 3 turns for each region it holds, and our tax rate falls while it lasts. Clicking the annex button again aborts it.	true
+message_event_text_text_mpfix_region_trade_refused_title	Region Trade Refused	true
+message_event_text_text_mpfix_region_trade_refused_primary	The trade did not go through	true
+message_event_text_text_mpfix_region_trade_refused_secondary	The region trade was refused: by the time it arrived, the regions, the other faction or the value of the deal no longer allowed it. Nothing has changed hands. Open the trade again to see what is possible now.	true

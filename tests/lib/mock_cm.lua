@@ -268,22 +268,39 @@ function Mock.new(opts)
 				})
 				characters_by_cqi[governor_cqi] = governor
 			end
-			local slots = {}
+			local slots, buildings = {}, {}
 			for _, b in ipairs((f.buildings or {})[key] or {}) do
 				local building = strict("building", {
 					name = function() return b.name end,
 					percent_health = function() return b.health or 100 end,
 				})
+				table.insert(buildings, building)
 				table.insert(slots, strict("slot", {
 					has_building = function() return true end,
 					building = function() return building end,
 				}))
 			end
 			local region = strict("region", {
+				is_null_interface = function() return false end,
 				name = function() return key end,
 				owning_faction = function() return faction end,
+				-- factions[i].sieges = { [region] = true }; buildings as factions[i].buildings
+				garrison_residence = function()
+					return strict("garrison_residence", {
+						is_under_siege = function() return (f.sieges or {})[key] == true end,
+						buildings = function() return list_of(buildings, "building_list") end,
+					})
+				end,
+				-- opts.adjacency = { [region] = { region keys } }
+				adjacent_region_list = function()
+					local list = {}
+					for _, other in ipairs((opts.adjacency or {})[key] or {}) do table.insert(list, region_by_key[other]) end
+					return list_of(list, "region_list")
+				end,
+				-- factions[i].positions = { [region] = { x, y } }, else (1, 2)
 				settlement = function()
-					return strict("settlement", { logical_position_x = function() return 1 end, logical_position_y = function() return 2 end })
+					local pos = (f.positions or {})[key] or { 1, 2 }
+					return strict("settlement", { logical_position_x = function() return pos[1] end, logical_position_y = function() return pos[2] end })
 				end,
 				slot_list = function() return list_of(slots, "slot_list") end,
 				has_governor = function() return governor ~= nil end,
@@ -308,7 +325,14 @@ function Mock.new(opts)
 	end
 	local region_manager = strict("region_manager", {
 		region_list = function() return list_of(regions, "region_list") end,
-		region_by_key = function(_, key) return region_by_key[key] or error("mock world: unknown region " .. tostring(key), 2) end,
+		region_by_key = function(_, key)
+			if region_by_key[key] then return region_by_key[key] end
+			-- opts.missing_regions: keys answered with a null interface
+			for _, missing in ipairs(opts.missing_regions or {}) do
+				if missing == key then return null_interface end
+			end
+			error("mock world: unknown region " .. tostring(key), 2)
+		end,
 	})
 	local world = strict("world", {
 		faction_list = function() return list_of(factions, "faction_list") end,

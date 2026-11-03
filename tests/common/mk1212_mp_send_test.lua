@@ -310,6 +310,17 @@ test("a message TWASE refuses (too long) returns false with a report, and nothin
 	eq(hm.log[1][1], "script_error")
 end)
 
+test("MP_Send_Fits says exactly whether TWASE takes the message from this machine", function()
+	local net, hm, henv = session()
+	-- "twase1|" .. HOST .. "|" .. "mpfix1|test_accept|decision=" .. x: 255 units at most
+	local room = 255 - #"twase1|" - #HOST - #"|" - #"mpfix1|test_accept|decision="
+	ok(henv.MP_Send_Fits("test_accept", { decision = string.rep("x", room) }), "a message at the limit does not fit")
+	ok(not henv.MP_Send_Fits("test_accept", { decision = string.rep("x", room + 1) }), "a message over the limit fits")
+	ok(henv.MP_Send("test_accept", { decision = string.rep("x", room) }), "TWASE refused a message that fits")
+	ok(not henv.MP_Send_Fits("test_accept", { decision = "a;b" }), "bad data fits")
+	eq(#net.queue, 1)
+end)
+
 test("nothing is saved: after a reload the path is off until the announcements run again", function()
 	local net, hm, henv, cm_, cenv = session()
 	hm.save()

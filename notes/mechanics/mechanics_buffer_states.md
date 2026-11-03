@@ -31,7 +31,7 @@
 
 ### BUFF-4 — the release button acts in MP through TWASE (user, 2026-11-04)
 - **Decisions (user, 2026-11-04):** Buffer States on in MP. Same rules as SP. Without TWASE on every PC: off in MP (no dilemma fallback).
-- **Status:** DONE (2026-11-04) | Confidence: MEDIUM. The same proven click pattern as the Decisions panel and the Annex button, every check from model state. A script `create_force`, `force_make_vassal` and region transfer from a TWASE message on the sender's turn have each been seen in MP separately, not this sequence. Not seen in game yet.
+- **Status:** DONE (2026-11-04) | Confidence: MEDIUM. The same proven click pattern as the Decisions panel and the Annex button, every check from model state. Script `create_force` (Mongol spawns) and `force_make_vassal` (test pack) have been seen in MP; a region transfer from a TWASE message has not. Not seen in game yet.
 - **Fix** (`src/campaigns/main_attila/mechanics/mechanics_buffer_states.lua`, `src/campaigns/main_attila/mechanics/main.lua`):
   - `mechanics/main.lua` calls `Add_Buffer_States_Listeners()` in MP too.
   - The button shows on the local player's own settlement on its turn, as in SP, and in MP only when `MP_Send_Available()`.

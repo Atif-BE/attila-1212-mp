@@ -49,6 +49,7 @@ function Mechanic_Initializer()
 		Add_Islamic_Listeners();
 		Add_Plague_Listeners();
 		Add_Pope_Listeners();
+		Add_Region_Trading_Listeners();
 		Add_Settle_Upkeep_Listeners();
 		Add_Silk_Road_Listeners();
 		Add_War_Weariness_Listeners();
