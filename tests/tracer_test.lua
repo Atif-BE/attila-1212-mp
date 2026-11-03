@@ -578,14 +578,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 12", function()
+test("the header reports tracer version 13", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "12")
+	eq(version, "13")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -613,6 +613,30 @@ test("an event whose context accessor returns nil is still logged with its other
 		if l[3] == "ERR" then errs = errs + 1 end
 	end
 	eq({ seen, errs }, { "faction=mk_fact_vassal", 0 })
+end)
+
+-- TWASE_PLAN phase 5: every MP player must run the same TWASE build, so each machine logs its own.
+test("the header records the TWASE version, or none", function()
+	local function header_of(twase)
+		local opts = copy(WORLD)
+		opts.session = false
+		local m = Mock.new(opts)
+		local written = {}
+		local env = Scenario.load(m, { "mk1212_mp_tracer.lua" }, { files = { ["used_mods.txt"] = USED_MODS }, written = written })
+		env.twase = twase -- TWASE adds it after the startup script, before the first tick
+		m.new_session()
+		m.first_tick()
+		fire_turn(m, "mk_fact_vassal")
+		local header = {}
+		for _, f in ipairs(lines_of(trace_text(written), "H")) do header[f[4]] = f[5] end
+		return header
+	end
+	local with = header_of({ version = "1.4.0", send = function() end, set_message_handler = function() end })
+	eq({ with.twase, with.twase_send }, { "1.4.0", "true" })
+	local old = header_of({ version = "1.3.0" })
+	eq({ old.twase, old.twase_send }, { "1.3.0", "false" })
+	local without = header_of(nil)
+	eq({ without.twase, without.twase_send }, { "none", "false" })
 end)
 
 -- From TDD (notes/external/tdd/README.md): campaign_type() tells SP from co-op and head-to-head (TDD's reading:

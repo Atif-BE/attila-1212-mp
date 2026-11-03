@@ -147,6 +147,41 @@ Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\TWASE\logs\` and `...\Att
 
 Status: phases 0-4 done. Next: phase 5 (`MP_Send` in our pack, with the TWASE check and the dilemma fallback).
 
+## Phase 5: `MP_Send` in our pack (code done 2026-11-03; rig check pending)
+
+New library `src/campaigns/main_attila/common/mk1212_mp_send.lua`, loaded and set up by `common/main.lua` (`Add_MP_Send_Listeners` in `Common_Initializer`). Note: `notes/common/mk1212_mp_send.md`.
+
+- **API:**
+  - `MP_Send_Register(action, handler)` at load.
+  - `MP_Send(action, data)` from a click. It returns true if sent, false if the path is off.
+  - `handler(sender_faction, data)` runs on every PC.
+  - `MP_Send_Available()`: the same on every PC.
+  - Wire format `mpfix1|<action>|k=v,...`, keys sorted.
+- **TWASE check (the request/reply handshake):**
+  - At each first tick, every PC with TWASE sets its handler, then sends a request `hello`.
+  - A request resets every PC's table to its sender, and the other PCs reply. Only the PC whose local faction it is sends.
+  - The path is on when every human faction has announced the same protocol and TWASE version.
+  - A PC without TWASE never sees messages and never announces, so every PC keeps the path off.
+  - Nothing is saved. The proof is repeated in every session.
+- **Fallback:** when `MP_Send` returns false, the feature does nothing locally and keeps its `MP_Choice` turn-start dilemma (or stays SP-only). That's wired per feature in phase 6.
+- **Receivers run every message** they get, whatever their own availability says. Only the sender checks.
+- **Tracer v13** logs `twase` (the version or `none`) and `twase_send` per PC in its header.
+- **Tests:** `tests/common/mk1212_mp_send_test.lua` has 23 tests, with a fake TWASE network `tests/lib/twase_net.lua` that runs each message on every attached machine in send order. Among them:
+  - determinism between host and client
+  - no TWASE, mixed versions or protocols, and SP all keep it off
+  - a late handler, one-sided rebuilds and three humans
+- **Review (separate agent, twice):** the first round found MPS-1, the first design's one-sided "on", which the handshake fixes. The second found no desync. That round brought the three-human test, the rule to bump `MP_SEND_PROTOCOL` whenever a handler changes, and the open point that the reply is sent from inside the handler, during the model's command processing. Full suite 776 passed.
+- **Deployed to the rig (2026-11-03):** the built fixes pack (with `mk1212_mp_send.lua`) and tracer v13 in both instances' `data` (hashes checked). The TWASE test mod was removed from both, because our library now owns the TWASE handler. It's still in the fork under `tests/rig/`.
+
+### Rig check (phase 5)
+
+1. Load the MP co-op campaign on both instances (host first, as usual).
+2. After loading, in the TWASE console on **both**, run `print(MP_Send_Available())`.
+   - **Pass:** `true` on both.
+   - The TWASE logs then show one `hello` with `r=1` per PC and one reply (`r=0`) from the other, all `ran` on both PCs. The reply proves that a send from inside a handler (during the command processing) works.
+3. The tracer headers show `twase 1.4.0` and `twase_send true` on both.
+4. Optional: reload the save once and check step 2 again.
+
 ## Tooling (how to repeat it)
 
 - **xmake** v3.1.2: `xmake-v3.1.2.win64.zip` from the xmake-io/xmake GitHub release, SHA-256 checked against its `.sha256`, extracted to `C:\Tools\xmake` (not on PATH). Build the fork from its root: `$env:PATH="C:\Tools\xmake;$env:PATH"; xmake f -p windows -a x86 -m release --disable_copy=y -y; xmake -y`. Output `build\windows\x86\release\{winmm,TWASE}.dll`. `-p windows` is required: in this shell xmake otherwise picks Git's MinGW, finds no target and still says "build ok".
@@ -168,5 +203,6 @@ Status: phases 0-4 done. Next: phase 5 (`MP_Send` in our pack, with the TWASE ch
 - 2026-11-03: phase 0 done (the user reports both rig instances start TWASE). Next: phase 1.
 - 2026-11-03: phases 2-4 done in code and reviewed (sections above), our build and the test mod deployed to the rig. Next: the user's rig test (above), then phase 5.
 - 2026-11-03: rig tests 1-2 passed. Phases 1, 3 and 4 are confirmed on 2 instances, 1 PC: messages from the host and the client ran on both PCs in order, and changed the treasury identically. Next: phase 5.
+- 2026-11-03: phase 5 code done and reviewed (MPS-1 found and fixed), deployed to the rig. Next: the phase 5 rig check, then phase 6 (Decisions Accept first).
 - 2026-11-03: phase 1 build done. xmake v3.1.2 (latest stable, checksum checked) in `C:\Tools\xmake`. In the fork: `xmake f -p windows -a x86 -m release --disable_copy=y -y`, then `xmake -y` (without `-p windows` xmake picks Git's MinGW and builds nothing). Output `build\windows\x86\release\{winmm,TWASE}.dll`, both v1.4.0, built with VS 2026. Release DLLs backed up to `C:\AttilaTest\twase-release-1.4.0\`. Left: put our build on both rig instances (games closed) and check it behaves like the release.
 - 2026-11-03: the user approved Ghidra for phase 2 (run headless, reading `empire.retail.dll` only, no game changes).

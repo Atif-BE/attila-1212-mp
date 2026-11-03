@@ -43,7 +43,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "12";
+local TRACER_VERSION = "13";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -691,6 +691,9 @@ local function write_header()
 	-- TDD reads it as 0 SP, 2 head-to-head, 4 co-op (unconfirmed).
 	header_field("campaign_type", function() return cm:model():campaign_type() end);
 	header_field("slots_patch", function() return svr:LoadBool("SBOOL_Hardcoded_Limits_Modified") end);
+	-- TWASE_PLAN phase 5: every MP player must run the same TWASE build (twase.send: our fork's script messages).
+	header_field("twase", function() return type(twase) == "table" and tostring(twase.version) or "none" end);
+	header_field("twase_send", function() return type(twase) == "table" and type(twase.send) == "function" end);
 	-- TRC-1: what the tracer found at load, and what scripts reach now.
 	header_field("load_script_error", function() return load_script_error_type end);
 	header_field("load_script_error_in_G", function() return load_script_error_in_G_type end);
