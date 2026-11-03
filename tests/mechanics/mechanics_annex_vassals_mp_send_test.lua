@@ -91,7 +91,10 @@ test("ANNEX-7: with the path on, the annex button starts the annexation on every
 	eq(annex_log(hm), {}) -- the click itself changes nothing
 	eq(#net.queue, 1)
 	net.deliver()
-	eq_log(annex_log(hm), { { "apply_effect_bundle", "mk_bundle_annex_vassal_regions_2", HOST } })
+	eq_log(annex_log(hm), {
+		{ "apply_effect_bundle", "mk_bundle_annex_vassal_regions_2", HOST },
+		{ "show_message_event", HOST, "message_event_text_text_mpfix_annexation_begun_title" },
+	})
 	eq_log(annex_log(cm_), annex_log(hm))
 	eq({ henv.FACTIONS_VASSALIZED_ANNEXING.mk_fact_croatia, cenv.FACTIONS_VASSALIZED_ANNEXING.mk_fact_croatia }, { true, true })
 	eq(hui.states[#hui.states], "inactive")
@@ -106,9 +109,12 @@ test("ANNEX-7: a second click aborts it on every machine, with SP's message", fu
 	net.deliver()
 	click(hm, henv, "mk_fact_croatia")
 	net.deliver()
-	local aborted = {}
-	for _, e in ipairs(annex_log(hm)) do if e[1] == "show_message_event" then table.insert(aborted, e) end end
-	eq(aborted, { { "show_message_event", HOST, "message_event_text_text_mk_event_annexation_aborted_title" } })
+	local messages = {}
+	for _, e in ipairs(annex_log(hm)) do if e[1] == "show_message_event" then table.insert(messages, e) end end
+	eq(messages, {
+		{ "show_message_event", HOST, "message_event_text_text_mpfix_annexation_begun_title" },
+		{ "show_message_event", HOST, "message_event_text_text_mk_event_annexation_aborted_title" },
+	})
 	eq({ henv.FACTIONS_VASSALIZED_ANNEXING.mk_fact_croatia, cenv.FACTIONS_VASSALIZED_ANNEXING.mk_fact_croatia }, { false, false })
 	eq_log(annex_log(cm_), annex_log(hm))
 end)
@@ -184,7 +190,10 @@ test("ANNEX-7: the client's own click acts too, at its turn, on every machine", 
 	local net, hm, henv, _, cm_, cenv = session({ turn = CLIENT })
 	click(cm_, cenv, "mk_fact_serbia")
 	net.deliver()
-	eq_log(annex_log(cm_), { { "apply_effect_bundle", "mk_bundle_annex_vassal_regions_1", CLIENT } })
+	eq_log(annex_log(cm_), {
+		{ "apply_effect_bundle", "mk_bundle_annex_vassal_regions_1", CLIENT },
+		{ "show_message_event", CLIENT, "message_event_text_text_mpfix_annexation_begun_title" },
+	})
 	eq_log(annex_log(hm), annex_log(cm_))
 end)
 
@@ -208,8 +217,28 @@ test("ANNEX-7: a dilemma offered before the path came on, answered after a click
 		local f = m.cm:model():world():faction_by_key(HOST)
 		m.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return "mpfix_annex_croatia" end, choice = function() return 0 end })
 	end
-	eq_log(annex_log(hm), { { "apply_effect_bundle", "mk_bundle_annex_vassal_regions_2", HOST } })
+	eq_log(annex_log(hm), {
+		{ "apply_effect_bundle", "mk_bundle_annex_vassal_regions_2", HOST },
+		{ "show_message_event", HOST, "message_event_text_text_mpfix_annexation_begun_title" },
+	})
 	eq_log(annex_log(cm_), annex_log(hm))
+end)
+
+test("ANNEX-8: the begun message names the vassal, as the abort message does, and a click while the 20-turn delay still runs shows none", function()
+	local net, hm, henv, _, cm_, cenv = session()
+	click(hm, henv, "mk_fact_croatia")
+	net.deliver()
+	local begun
+	for _, e in ipairs(hm.log) do if e[1] == "show_message_event" then begun = e end end
+	eq({ begun[2], begun[3], begun[4], begun[5] }, { HOST, "message_event_text_text_mpfix_annexation_begun_title",
+		"factions_screen_name_mk_fact_croatia", "message_event_text_text_mpfix_annexation_begun_secondary" })
+
+	local net2, hm2, henv2, _, cm2, cenv2 = session()
+	for _, env in ipairs({ henv2, cenv2 }) do env.FACTIONS_VASSALIZED_DELAYS.mk_fact_croatia = 3 end
+	click(hm2, henv2, "mk_fact_croatia")
+	net2.deliver()
+	eq(annex_log(hm2), {})
+	eq(annex_log(cm2), {})
 end)
 
 test("ANNEX-7: the button is redrawn on the clicking machine once the message has run, never on the others", function()

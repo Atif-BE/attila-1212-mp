@@ -215,6 +215,23 @@ function Annex_Vassal_MP_Apply(sender, vassalized_faction_name)
 		end
 	elseif FACTIONS_VASSALIZED_DELAYS[vassalized_faction_name] == 0 then
 		Start_Annexing_Vassal(sender, vassalized_faction_name);
+
+		if FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] == true then
+			local faction_string = "factions_screen_name_"..vassalized_faction_name;
+
+			if FACTIONS_DFN_LEVEL[vassalized_faction_name] and FACTIONS_DFN_LEVEL[vassalized_faction_name] > 1 then
+				faction_string = "campaign_localised_strings_string_"..vassalized_faction_name.."_lvl"..tostring(FACTIONS_DFN_LEVEL[vassalized_faction_name]);
+			end
+
+			cm:show_message_event(
+				sender,
+				"message_event_text_text_mpfix_annexation_begun_title",
+				faction_string,
+				"message_event_text_text_mpfix_annexation_begun_secondary",
+				true,
+				704
+			);
+		end
 	end
 end
 

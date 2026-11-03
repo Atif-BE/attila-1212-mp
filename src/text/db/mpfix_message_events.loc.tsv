@@ -1,0 +1,3 @@
+key	text	tooltip
+message_event_text_text_mpfix_annexation_begun_title	Annexation Begun!	true
+message_event_text_text_mpfix_annexation_begun_secondary	The annexation of this vassal state has begun. It takes 3 turns for each region it holds, and our tax rate falls while it lasts. Clicking the annex button again aborts it.	true
