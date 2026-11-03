@@ -70,6 +70,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | START-1 / BOOT-3 | mk1212_start.lua | Each area initializer runs protected: an error or a failed-to-load area is reported, and the other areas still start (SP and MP) | HIGH | not yet |
 | PFAV-3 | mechanics/pope/mechanics_pope_favour.lua | Lifting excommunication no longer errors with 2+ humans; others are told with the right faction name | HIGH | SP both paths 2026-10-29; MP manual path 2026-10-29 (2 PCs), identical on both; MP new-leader path 2026-10-30 (2 PCs): Portugal's excommunication lifted at its new leader's event, identical on both |
 | MECCA-1 | mechanics/islam/mechanics_islam_mecca.lua | Razing Mecca passes the razer's faction instead of an undefined global, so it completes | HIGH | not yet |
+| COM-7 | common/mk1212_common.lua | `Generate_Unit_List` draws from `cm:random_number`, not `math.random` (latent: no caller) | HIGH | n/a (no caller) |
 | WW-2 | mechanics/mechanics_war_weariness.lua | Unknown battle results count as 0 instead of erroring halfway | HIGH | not yet |
 | FRA-1 | story/story_france.lua | "Make peace" choice no longer errors; also makes peace with England's allies | HIGH | not yet |
 | ENG-3 | story/story_england.lua | Normandy mission success reads the real mission key | HIGH | not yet |

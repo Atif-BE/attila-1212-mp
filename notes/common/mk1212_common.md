@@ -87,6 +87,11 @@
 - **Effect:** every `RegionRebels` event raises "attempt to call global 'RegionRebels_Global' (a nil value)", and EH-1 catches it. No state changes. Removing the listener, or defining a no-op, would only silence the error, so it's left as is unless the noise matters.
 
 ### COM-7 LOW — `math.random` in `Generate_Unit_List`
+- **Status:** FIXED (2026-11-03) | Confidence: HIGH (latent: still no caller in `original/`, `src/` or the test packs)
+- **Fix:** `Generate_Unit_List` picks each unit with `cm:random_number(#available_units)` (synced model RNG) instead of `math.random` (`src/campaigns/main_attila/common/mk1212_common.lua`, `Generate_Unit_List`). No gameplay change today, since nothing calls it. An empty unit list used to raise in `math.random(0)`; now `cm:random_number` reports a script error and the list comes back empty (no 1212 list is empty).
+- **Proof:** `tests/common/mk1212_common_test.lua`, "COM-7": machines with different `math.random` streams give the same lists and the same model draws (against the old code the lists differed); a one-unit list needs no draw.
+- **Confidence reason:** `cm:random_number` is confirmed synced; the function has no other input.
+- **In-game:** n/a (no caller)
 - Where: `:471-482` (`math.random(#available_units)` at `:477`)
 - What: no callers in `original/` (grep), so it is dead today. It is non-deterministic if anyone uses it.
 - Fix direction: do not use it; switch it to the synced RNG if revived.

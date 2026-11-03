@@ -205,3 +205,22 @@ test("SP: story rebel armies still scale with difficulty", function()
 	local easy, hard = civil_war_army(false, 1).log, civil_war_army(false, -3).log
 	ok(easy[1][3] ~= hard[1][3], "english army does not change with difficulty in SP")
 end)
+
+-- COM-7 (R1): Generate_Unit_List has no caller, but must not use math.random if one is ever added.
+local function unit_list(math_seed)
+	local m = Mock.new({ seed = 7, multiplayer = true, factions = FACTIONS })
+	local env = Scenario.load(m, SCRIPTS, { math_seed = math_seed })
+	env.SEPARATIST_FACTION_REBELLION_UNITS = { reb = { "u_a", "u_b", "u_c", "u_d", "u_e", "u_f" }, one = { "u_only" } }
+	return env.Generate_Unit_List("reb", 8), env.Generate_Unit_List("one", 2), m
+end
+
+test("COM-7: separatist unit lists are identical on machines with different math.random streams", function()
+	local a, a_one, ma = unit_list(1)
+	local b, b_one, mb = unit_list(4242)
+	eq(a, b)
+	eq(a_one, { "u_only", "u_only" })
+	eq(b_one, a_one)
+	eq_log(ma.draws, mb.draws)
+	eq(#a, 8)
+	for _, u in ipairs(a) do ok(u:match("^u_[a-f]$"), "unexpected unit " .. tostring(u)) end
+end)
