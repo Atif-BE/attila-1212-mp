@@ -98,7 +98,9 @@ end)
 
 test("is passive: game commands and RNG draws are the same with or without the tracer", function()
 	local function run(with_tracer)
-		local m = Mock.new(copy(WORLD))
+		local world = copy(WORLD)
+		table.insert(world.factions, { name = "mk_fact_goldenhorde" })
+		local m = Mock.new(world)
 		m.session_started = false
 		local paths = { "mongols/mongol_lists.lua", "mongols/mongol_invasion.lua" }
 		if with_tracer then table.insert(paths, 1, "mk1212_mp_tracer.lua") end

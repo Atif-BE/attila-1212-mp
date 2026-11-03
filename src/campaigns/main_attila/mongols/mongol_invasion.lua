@@ -335,8 +335,7 @@ end
 
 function SpawnMongolArmyInZone(faction_name, unit_list, region, zone)
 	local turn_number = cm:model():turn_number();
-	local x = cm:random_number(zone.x2, zone.x1);
-	local y = cm:random_number(zone.y1, zone.y2);
+	local x, y = Mongol_Free_Spawn_Tile(faction_name, zone, turn_number);
 
 	cm:create_force(
 		faction_name, 					-- name of faction
@@ -350,6 +349,51 @@ function SpawnMongolArmyInZone(faction_name, unit_list, region, zone)
 			ApplyMongolInvasionBundle(cqi)
 		end
 	);
+end
+
+MONGOL_SPAWN_TILES_TURN = -1;
+MONGOL_SPAWN_TILES = {};
+
+function Mongol_Free_Spawn_Tile(faction_name, zone, turn_number)
+	local x, y;
+
+	if MONGOL_SPAWN_TILES_TURN ~= turn_number then
+		MONGOL_SPAWN_TILES_TURN = turn_number;
+		MONGOL_SPAWN_TILES = {};
+	end
+
+	for i = 1, 10 do
+		x = cm:random_number(zone.x2, zone.x1);
+		y = cm:random_number(zone.y1, zone.y2);
+
+		if not MONGOL_SPAWN_TILES[faction_name..":"..tostring(x)..","..tostring(y)] and not Mongol_Army_On_Tile(faction_name, x, y) then
+			break;
+		end
+	end
+
+	MONGOL_SPAWN_TILES[faction_name..":"..tostring(x)..","..tostring(y)] = true;
+
+	return x, y;
+end
+
+function Mongol_Army_On_Tile(faction_name, x, y)
+	local faction = cm:model():world():faction_by_key(faction_name);
+
+	if faction:is_null_interface() then
+		return false;
+	end
+
+	local forces = faction:military_force_list();
+
+	for i = 0, forces:num_items() - 1 do
+		local force = forces:item_at(i);
+
+		if force:has_general() and force:general_character():logical_position_x() == x and force:general_character():logical_position_y() == y then
+			return true;
+		end
+	end
+
+	return false;
 end
 
 function MongolArmyChecks(faction_name)
