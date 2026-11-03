@@ -5,7 +5,7 @@ One throwaway MP campaign that checks the HRE in MP: slice D of `mechanics/hre/M
 The earlier campaign's scenarios left the pack on 2026-11-03 (user). Their results are in the session log below. STOP-1 and crusader recruitment (PUI-2) never passed and need another way (`STATUS.md`).
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs, tracer v13 or later. Nobody applies the slots patch.
+- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs, tracer v14 or later (v14 adds each region's population to its `D` line). Nobody applies the slots patch.
 - **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. The tracer header shows `twase` per PC. Without TWASE the HRE panel stays view only and this campaign tests nothing.
 - New co-op campaign. **Player 1 (host): the Holy Roman Empire. Player 2 (client): Bohemia.** Both are HRE members. The host is emperor from turn 1, and Sicily is its pretender.
 - The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
@@ -28,6 +28,17 @@ The HRE panel opens from `button_hre`. Its first tab shows factions: click a fla
 | 8 | — | Play the turn. The annexed AI factions are gone, and the host still plays. Note any desync or crash. |
 
 After a crash, reload the latest save (`after_3` or `after_6`) and carry on. A reload replays every scenario after that save. A desync with resync needs no reload. If you play on after a desync without a resync, say so: the later turns' logs can't be read then.
+
+## Population (since 2026-11-04, `mechanics/population/MP_PLAN.md` slice D)
+
+Population now runs in MP. Do these alongside the HRE turns, by hand, each on your own turn. The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree. Hover a settlement's population bundle to read a class's available manpower.
+- **Turn 1, both:** each player hovers the population bundle of one of its own settlements, and a recruit card there. The tooltips show population and manpower. The real comparison is the `D region:` lines in the logs.
+- **Host, turn 2:** in a settlement, recruit two units of the same class. On both PCs, that class's manpower in the region drops by both units' cost. Then click the first queued unit to dequeue it, and manpower goes back up by one unit's cost.
+- **Client, turn 2:** the same in one of Bohemia's settlements.
+- **Either player, turn 3:** select an army standing in its own region and disband one damaged unit. Manpower goes up by that unit's cost times its strength, on both PCs. Note the unit, its strength and the manpower before and after. In the logs, also note where the refund lands: the `D region:` line with the higher `mp=` comes a little after the disband (the clicking PC waits for the disband to land, then sends the refund).
+- **If offered, turn 4 or later:** replace the general of an army that has a unit in its recruitment queue. Note whether the army's `D force:<cqi>` line keeps its number with the new `general=` (MP_PLAN slice C assumes it does).
+- **An old save, at the end:** load the 2026-11-03 run's `after_3` save (made before Population ran in MP) in MP with the new packs on both PCs. Population is set up at load (POP-1). The tooltips work, there is no population `SERR`, and the `D region:` lines match on both PCs. Play one round only, then quit: the load replays the test-trigger's HRE scenarios after turn 3, and those aren't under test here.
+- **SP, once, any time (the open question in MP_PLAN slice C):** in an SP campaign, disband one unit of a full army in its own region. Note whether manpower goes up by that unit alone or by the whole army. "Whole army" means 1212's SP refunds every disband in full.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** fight one battle against an AI (autoresolve is fine), then release or slaughter the captives.

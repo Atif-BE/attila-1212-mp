@@ -74,9 +74,9 @@ Nothing ships to players until C is done. Population stays off in MP until B.
 - **Open (slice D):** 1212's SP disband code compares `force:general_character() == LAST_CHARACTER_SELECTED`. If the engine gives a new interface object on every call, that is never true, and SP refunds the whole selected army on any disband. MP refunds only the units that went, which is what 1212's code means to do. Check in SP: disband one unit of a full army, and see whether the region's manpower goes up by that unit only.
 - The mock's unit lists are live, forces have their own CQIs, and units can carry a commander.
 
-**D. In game.**
-- Tracer: a read-only `A pop` line per human faction at each turn start: its regions' population and manpower totals. That way a population divergence shows up before a bundle does.
-- Test-trigger scenario (rig): recruit, dequeue, disband in a region, replace a general, and an old MP save loaded with the new pack. Each must be identical in both logs. Also note where the disband message lands relative to the native disband.
+**D. In game.** Prepared 2026-11-04: tracer v14 (the region `D` lines below) and the Population steps in `TEST_CAMPAIGN.md`. The rig session itself is still to do.
+- Tracer v14: each region's `D` line ends with `pop=`/`mp=` totals once Population tracks the region. A population split shows as the first differing `D region:` line, before any bundle it causes. (The plan first had an `A pop` line per human faction. `A` lines are dropped by the usual diff, so the totals went into `D` lines instead.)
+- Rig steps in `TEST_CAMPAIGN.md`, "Population": recruit, dequeue, disband and replace by hand on both PCs, an old MP save loaded with the new pack, and the SP disband question. The test-trigger pack is unchanged: nothing here needs forcing.
 - Population stays MEDIUM at best until seen on two real PCs.
 
 ## Not in scope

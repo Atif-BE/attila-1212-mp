@@ -10,7 +10,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "13";
+local TRACER_VERSION = "14";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -288,6 +288,17 @@ local function log_faction_detail(seen, faction, wars, allies)
 	end
 end
 
+local function population_total(tab, region_name)
+	local ok, total = pcall(function()
+		local classes = tab[region_name];
+		local sum = 0;
+		for i = 1, 5 do sum = sum + classes[i] end
+		return sum;
+	end);
+	if ok then return tostring(total) end
+	return "?";
+end
+
 local function log_region_detail(seen, region)
 	local owner = region:owning_faction();
 	local owner_name = "-";
@@ -299,9 +310,12 @@ local function log_region_detail(seen, region)
 	elseif has_governor then
 		governor = field(region:governor(), "command_queue_index");
 	end
-	log_detail(seen, "region:" .. region:name(), table.concat({
-		"owner=" .. owner_name, "governor=" .. governor, "order=" .. field(region, "public_order"),
-	}, "|"));
+	local parts = { "owner=" .. owner_name, "governor=" .. governor, "order=" .. field(region, "public_order") };
+	if type(POPULATION_REGIONS_POPULATIONS) == "table" and POPULATION_REGIONS_POPULATIONS[region:name()] ~= nil then
+		parts[#parts + 1] = "pop=" .. population_total(POPULATION_REGIONS_POPULATIONS, region:name());
+		parts[#parts + 1] = "mp=" .. population_total(POPULATION_REGIONS_MANPOWER or {}, region:name());
+	end
+	log_detail(seen, "region:" .. region:name(), table.concat(parts, "|"));
 end
 
 local function log_details()

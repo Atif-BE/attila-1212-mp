@@ -19,7 +19,7 @@ Tab-separated: turn, acting faction, kind, then kind-specific fields.
 | `M` | args result | `math.random` call (machine-local RNG: any `M` line in MP is suspect) |
 | `X` | scope faction hash | fingerprint: `world`/`world_after_load` once per turn, a faction at its turn start/end |
 | `S` | faction\|regions ... | full world snapshot, once per turn |
-| `D` | entity details | at each faction's turn end, one line for each faction, character, force or region that changed since it was last logged (`gone` once it no longer exists). Two machines log the same `D` lines until they split, and the first line that differs says what split |
+| `D` | entity details | at each faction's turn end, one line for each faction, character, force or region that changed since it was last logged (`gone` once it no longer exists). Two machines log the same `D` lines until they split, and the first line that differs says what split. From v14 a region line ends with `pop=`/`mp=` totals once Population tracks it |
 | `A` | probe details | engine probe or test note (below) |
 | `SERR` | message | a game script called `script_error` (incl. errors the fixes pack's guards report); a `SERR` on one machine only is a desync lead |
 | `ERR` | where message | tracer error (the game continues) |

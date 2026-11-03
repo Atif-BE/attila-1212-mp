@@ -580,14 +580,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 13", function()
+test("the header reports tracer version 14", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "13")
+	eq(version, "14")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -1027,4 +1027,40 @@ test("D lines: an error on one entity costs that entity only", function()
 	eq(d["region:att_reg_thracia_constantinopolis"], nil)
 	eq(d["region:att_reg_asia_ephesus"], "owner=mk_fact_vassal|governor=-|order=0")
 	eq(#lines_of(text, "ERR"), 1)
+end)
+
+-- v14: Population (MP_PLAN slice D). A region Population tracks carries its population and manpower totals.
+test("D lines (v14): a region with Population logs its population and manpower totals, and logs again when they change", function()
+	local w = detail_world()
+	local m, env, written = booted_machine(w)
+	env.POPULATION_REGIONS_POPULATIONS = { att_reg_thracia_constantinopolis = { 1, 2, 3, 4, 5 } }
+	env.POPULATION_REGIONS_MANPOWER = { att_reg_thracia_constantinopolis = { 1, 1, 1, 1, 1 } }
+	fire_turn(m, "mk_fact_vassal")
+	local d = details_of(trace_text(written))
+	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3|pop=15|mp=5")
+	eq(d["region:att_reg_asia_ephesus"], "owner=mk_fact_vassal|governor=-|order=0")
+	env.POPULATION_REGIONS_MANPOWER.att_reg_thracia_constantinopolis[3] = 0
+	fire_turn(m, "mk_fact_vassal")
+	d = details_of(trace_text(written))
+	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3|pop=15|mp=4")
+	eq(#lines_of(trace_text(written), "ERR"), 0)
+end)
+
+test("D lines (v14): a broken population entry logs ? and the tracer carries on", function()
+	local m, env, written = booted_machine(detail_world())
+	env.POPULATION_REGIONS_POPULATIONS = { att_reg_thracia_constantinopolis = { "x" } }
+	env.POPULATION_REGIONS_MANPOWER = {}
+	fire_turn(m, "mk_fact_vassal")
+	local d = details_of(trace_text(written))
+	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3|pop=?|mp=?")
+	ok(d["char:5"] ~= nil)
+end)
+
+test("D lines (v14): populations without a manpower table log mp=?", function()
+	local m, env, written = booted_machine(detail_world())
+	env.POPULATION_REGIONS_POPULATIONS = { att_reg_thracia_constantinopolis = { 1, 2, 3, 4, 5 } }
+	fire_turn(m, "mk_fact_vassal")
+	local d = details_of(trace_text(written))
+	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3|pop=15|mp=?")
+	eq(#lines_of(trace_text(written), "ERR"), 0)
 end)
