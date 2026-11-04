@@ -1,6 +1,8 @@
 # Next MP test campaign: occupation gifts
 
-One throwaway co-op campaign on the rig, a few turns long. It checks gifting a captured settlement in MP (OCC-3, `common/ui/mk1212_occupation_decisions.md`). The test-trigger pack puts each player at war with a small neighbour on turn 2 (`mk1212_mp_testtrigger.md`). Afterwards, delete the campaign.
+One throwaway co-op campaign on the rig, a few turns long. It checks gifting a captured settlement in MP (OCC-3, `common/ui/mk1212_occupation_decisions.md`). The test-trigger pack puts each player at war with a small neighbour on turn 3 (`mk1212_mp_testtrigger.md`). Afterwards, delete the campaign.
+
+The 2026-11-04 21:06 campaign got stuck on turn 2 (session log): delete it and start a new one with the new test-trigger pack.
 
 Buffer States, RT-2 and HREU-5 passed on 2026-11-04 (session log below). Population and RT-3 passed earlier that day.
 
@@ -13,10 +15,10 @@ Buffer States, RT-2 and HREU-5 passed on 2026-11-04 (session log below). Populat
 - **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** They are allies, so each can gift to the other. The test-trigger pack only acts in a campaign that had it from turn 1.
 - **Check the launcher** before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
 
-## Turn 2: the wars
-At the first human turn start of turn 2, each player is put at war with an AI owning a settlement next to its land: outside the HRE where possible, then the one with the fewest regions. Never the owner's capital, an ally of either player or of their AI allies, or a vassal 1212 tracks. The tracer log has one `A scenario occupation_ready` line per player: `region=` is the target, `owner=` the faction now at war with you.
+## Turn 3: the wars
+1212 declares its own pretender war (Sicily) on the HRE at turn 2, as in every campaign; answer its call to arms on Bohemia's PC as usual. On turn 3 the pack picks a target for each player: an AI owning a settlement next to its land, outside the HRE where possible, then the one with the fewest regions. Never the owner's capital, an ally of either player or of their AI allies, or a vassal 1212 tracks. **Each player's war comes at its own turn start**, so the other player gets one "ally attacked" prompt at a time. **Answer every "ally attacked" prompt as soon as it shows, and before ending your turn:** an unanswered one can leave End Turn greyed for everyone. The tracer log has one `A scenario occupation_ready` line per player (`region=` is the target) and one `occupation_war` line when the war comes.
 
-## Turns 2-4: capture and gift
+## Turns 3-5: capture and gift
 - **Each player:** attack the target settlement with a full army. Autoresolve is fine. A walled settlement may need a siege turn first.
 - **Before attacking:** note your allies in diplomacy. If one dropped out after turn 2's war, say so.
 - **When the "settlement captured" panel opens:** press the gift button on the Occupy option. The faction list opens with your allies (the other player among them) and your tracked vassals. Note who is listed.
@@ -43,6 +45,11 @@ The logs show:
 If the game desyncs, note the turn and what was being clicked. After a crash, reload the latest save and carry on. A reload doesn't run turn 2's scenario again once it has run. If you play on after a desync without a resync, say so: the logs of later turns can't be read then.
 
 ## Session log
+
+**2026-11-04 21:06, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `occupation_ready` (first version), stuck on turn 2. No desync.**
+- At the HRE's turn-2 start three wars came together: the pack's HRE–Denmark (target Angulus) and Bohemia–Hungary (target Savaria), and 1212's own HRE–Sicily. Bohemia's PC got two "ally attacked" prompts; the first closed unanswered when the second opened (`PanelClosedCampaign ally_attacked` with no click), the second was answered (join). The HRE answered its one prompt.
+- The host's End Turn then stayed greyed (user); the host's log has no End Turn click on turn 2. Most likely the engine waits for Bohemia's lost answer.
+- Both logs match. Fix: the wars moved to turn 3, each at its own human's turn start.
 
 **2026-11-04 20:36, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `buffer_ready`, TWASE 1.4.0 on both (`p=10`), through turn 4. No desync.**
 Logs: `..._mk_fact_hre_20261104_203633.log`, `..._mk_fact_bohemia_20261104_203633.log`; TWASE `twase-2026-11-04-20-34-27.log` / `...-20-34-28.log`.

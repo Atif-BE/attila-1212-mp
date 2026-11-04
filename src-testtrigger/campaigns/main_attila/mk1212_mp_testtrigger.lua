@@ -8,6 +8,7 @@
 
 MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
+MK1212_TESTTRIGGER_WARS = {};
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -86,7 +87,7 @@ local function Is_HRE_Member(faction_name)
 	return type(mkHRE) == "table" and type(mkHRE.factions) == "table" and HasValue(mkHRE.factions, faction_name);
 end
 
-local function Scenario_Occupation_Ready()
+local function Occupation_Humans()
 	local humans = {};
 	local faction_list = cm:model():world():faction_list();
 
@@ -97,6 +98,12 @@ local function Scenario_Occupation_Ready()
 	end
 
 	table.sort(humans);
+
+	return humans;
+end
+
+local function Scenario_Occupation_Ready()
+	local humans = Occupation_Humans();
 
 	local taken = {};
 	local friends = Occupation_Friends(humans);
@@ -134,7 +141,7 @@ local function Scenario_Occupation_Ready()
 			taken[best_owner] = true;
 
 			if not human:at_war_with(faction_by_key(best_owner)) then
-				cm:force_declare_war(humans[i], best_owner);
+				MK1212_TESTTRIGGER_WARS[humans[i]] = best_owner;
 			end
 
 			note("occupation_ready", "human=" .. humans[i], "region=" .. best_region, "owner=" .. best_owner, "owner_regions=" .. tostring(best_count));
@@ -142,8 +149,28 @@ local function Scenario_Occupation_Ready()
 	end
 end
 
+local function Occupation_War(faction_name)
+	local owner_name = MK1212_TESTTRIGGER_WARS[faction_name];
+
+	if owner_name then
+		MK1212_TESTTRIGGER_WARS[faction_name] = nil;
+
+		local humans = Occupation_Humans();
+		local owner = faction_by_key(owner_name);
+
+		if not owner or not FactionIsAlive(owner_name) or owner:at_war_with(faction_by_key(faction_name))
+			or not Occupation_Target_Ok(owner, humans, Occupation_Friends(humans), {}) then
+			note("occupation_war", "skipped", "human=" .. faction_name, "owner=" .. owner_name);
+			return;
+		end
+
+		cm:force_declare_war(faction_name, owner_name);
+		note("occupation_war", "human=" .. faction_name, "owner=" .. owner_name);
+	end
+end
+
 local SCENARIOS = {
-	{ turn = 2, name = "occupation_ready", run = Scenario_Occupation_Ready },
+	{ turn = 3, name = "occupation_ready", run = Scenario_Occupation_Ready },
 };
 
 local function Run_Scenarios(faction)
@@ -167,6 +194,10 @@ local function Run_Scenarios(faction)
 				note(scenario.name, "error", tostring(err));
 			end
 		end
+	end
+
+	if faction:is_human() then
+		Occupation_War(faction:name());
 	end
 end
 
@@ -205,6 +236,15 @@ cm:register_saving_game_callback(
 
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
+
+		local wars = "";
+		local humans = sorted_keys(MK1212_TESTTRIGGER_WARS);
+
+		for i = 1, #humans do
+			wars = wars .. humans[i] .. "=" .. MK1212_TESTTRIGGER_WARS[humans[i]] .. ";";
+		end
+
+		cm:save_value("MK1212_TESTTRIGGER_WARS", wars, context);
 	end
 );
 
@@ -212,6 +252,11 @@ cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_DONE = {};
+		MK1212_TESTTRIGGER_WARS = {};
+
+		for faction_name, owner_name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_WARS", "", context), "([^=;]+)=([^;]+);") do
+			MK1212_TESTTRIGGER_WARS[faction_name] = owner_name;
+		end
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do
 			MK1212_TESTTRIGGER_DONE[name] = true;
