@@ -64,7 +64,7 @@
 - **Fix:** `HRE_MP_Click` greys out the reform button at the click, as the other HRE buttons, until the message lands. `Refresh_Panel_UI` then sets the button's tooltip from the local player's own vote, "retract vote" or "vote", as SP's click does (UI only).
 - **Proof:** `tests/mechanics/hre/mechanics_hre_mp_send_test.lua`, "HREU-5: ..." (2 tests). The other PC's tooltip follows its own player.
 - **Confidence reason:** MEDIUM, because the user reported the count going up on the second click. The logs show that click withdrew the vote and a third click cast it again, so the likely cause is the 0.4 s lag between clicks 2 s apart. Greying the button rules out a click in flight; whether the count display itself lagged further is unseen.
-- **In-game:** not yet tested.
+- **In-game (rig, 2026-11-04 20:36, 2 instances, 1 PC):** the model side again passed: Bohemia's eight clicks sent `support=yes` and `no` in turn, and each ran on both PCs. What the panel showed is still to be described by the user.
 - What the user saw: as the HRE (a member), each click on the reform button seemed to add to the vote count, and withdrawing did not seem to work.
 - What the logs show: the model side worked. The three clicks sent `support=yes`, `no`, `yes`, and each ran on both PCs. The final count (18) matches one net vote.
 - Not known: what the panel displayed. In MP the click changes nothing locally. The count and button refresh only when the message comes back (`Refresh_Panel_UI`, about 0.4 s later). SP sets the "retract vote" tooltip at the click (`:256-270` in `original/`), but `HRE_MP_Click` never updates the tooltip, so it can still say "vote" after a vote. Needs the user's description of the count, or a UI log line, before a fix.

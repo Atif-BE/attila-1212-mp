@@ -60,5 +60,5 @@
   - the button only with the path on; nothing sent or changed with it off;
   - SP against `original/`.
   The mock now holds `create_force` callbacks until the test creates the forces (`queue_forces`), as vanilla's command queue does, so the order is SP's.
-- **In-game:** not yet tested. First rig check: the release button (1212's UI layout) appears on an own settlement in an MP campaign.
+- **In-game (rig, 2026-11-04 20:36, 2 instances, 1 PC, test-trigger `buffer_ready`): PASSED.** On turn 2 the HRE released Angulus (given by the pack from Denmark, liberation faction Granada). `buffer_release` and, 0.1 s later, `buffer_transfer` ran on both PCs: Granada's army (`create_force`, four `mk_gran_t1_andalusian_jund`), `force_make_vassal` HRE→Granada and the region to Granada, in the same order in both logs. Every `D`/`S`/`E` line is identical through turn 4 (`TEST_CAMPAIGN.md`). Not yet two real PCs.
 - **Review (separate agent):** no desync, no SP or save change. Fixed from it: the transfer no longer waits for the spawn callback (MEDIUM, above); more drop tests (LOW). Recorded: the leftover vanilla listener (LOW).

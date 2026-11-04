@@ -61,6 +61,16 @@ If the game desyncs, note the turn and what was being clicked. After a crash, re
 
 ## Session log
 
+**2026-11-04 20:36, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `buffer_ready`, TWASE 1.4.0 on both (`p=10`), through turn 4. No desync.**
+Logs: `..._mk_fact_hre_20261104_203633.log`, `..._mk_fact_bohemia_20261104_203633.log`; TWASE `twase-2026-11-04-20-34-27.log` / `...-20-34-28.log`.
+- **Both PCs agree:** every `D` (5,535), `S` (740) and `E` (1,617) line is identical, and so are the `A scenario` lines.
+- **Turn 2, `buffer_ready`:** Bohemia got Savaria from Hungary (liberation Bosnia), the HRE got Angulus from Denmark (liberation Granada), both next to their land.
+- **BUFF-4 passed:** the HRE released Angulus. Granada's army, the vassal and the region's move ran on both PCs.
+- **RT-2 passed:** turn 3, Bohemia offered Savaria and the host declined; turn 4, the same offer was accepted, and Savaria went to the HRE on both PCs.
+- **HREU-5:** Bohemia's eight reform-button clicks alternated `support=yes` / `no`, each on both PCs. The panel's display: to be described.
+- **Open, the trade panel (user):** the vanilla offer panel shows, a region must be ticked quickly, and then "the 1212 panel" appears, after which no region can be ticked. Nothing in the logs: no `SERR`, one `region_trading_open_panel` per click, and the tick and Send went through. To compare with SP.
+- `SERR`: the same on both PCs (two lines differ: each PC's faction-script line). Mostly POP-10, now also from `ForceAdoptsStance_Population`.
+
 **2026-11-04 20:03, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), no test-trigger pack, TWASE 1.4.0 on both (`p=10`), tracer v14, through turn 3. No desync.**
 Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\MK1212_mptrace\MK1212_mptrace_mk_fact_hre_20261104_200359.log`, `Attila2\...\Player2\...\MK1212_mptrace_mk_fact_bohemia_20261104_200359.log`; TWASE `twase-2026-11-04-20-01-26.log` / `...-20-01-28.log`.
 - **Both PCs agree:** every `D` (3,736), `S` (555) and `E` (819) line is identical, `pop=`/`mp=` included.

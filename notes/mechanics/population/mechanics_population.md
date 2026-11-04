@@ -64,7 +64,7 @@
 
 ### POP-10 LOW — The character turn-start and turn-end listeners fail for a character with no region (1212's own)
 - Where: `CharacterTurnStart_Population` and `CharacterTurnEnd_Population`, `original/.../mechanics_population.lua:314` and `:328`: `context:character():region():owning_faction()`. For a character with no region (at sea), `region()` is a null interface, which has no `owning_faction`.
-- Seen: rig, 2026-11-04, 378 + 322 `SERR` lines over turns 1-3, identical on both PCs.
+- Seen: rig, 2026-11-04, 378 + 322 `SERR` lines over turns 1-3, identical on both PCs. The same with `ForceAdoptsStance_Population` (`:516` in `src/`, `general:region():name()` for a force at sea): 12 on 2026-11-04 20:36, identical on both PCs.
 - What it skips: the rest of that handler, i.e. the recruitment-mirror and raiding cleanup for that character. `CheckArmyReplenishment` runs first, so replenishment is unaffected.
 - Why it doesn't matter for MP: model state only, the same on every PC, and the same in SP (Population has always run there). A fix changes what is cleaned up, so it needs a deliberate decision and an SP regression test, as POP-6.
 - **Status:** ACCEPTED, left as in 1212 (listed in `STATUS.md`, "Bugs that are the same on every machine").
