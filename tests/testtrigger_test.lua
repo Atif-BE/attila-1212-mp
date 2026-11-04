@@ -1,77 +1,73 @@
--- Test-trigger pack (src-testtrigger): the HRE test campaign (notes/TEST_CAMPAIGN.md). Host plays the HRE (emperor),
--- client plays Bohemia. The scenarios run on top of 1212's real HRE scripts, loaded after the pack as in scripting.lua.
+-- Test-trigger pack (src-testtrigger): the Buffer States test campaign (notes/TEST_CAMPAIGN.md). Host plays the HRE,
+-- client Bohemia. On turn 2 each human gets one AI region next to its land, and that region's liberation faction is
+-- pointed at a faction that exists but is dead, so the human's release button shows there (BUFF-4).
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
 
 local HOST, CLIENT = "mk_fact_hre", "mk_fact_bohemia"
-local MEMBERS = { "mk_fact_hre", "mk_fact_bavaria", "mk_fact_saxony", "mk_fact_bohemia", "mk_fact_trier", "mk_fact_austria",
-	"mk_fact_milan", "mk_fact_genoa", "mk_fact_pisa", "mk_fact_verona", "mk_fact_savoy" }
-local SCRIPTS = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua", "common/mk1212_vassal_tracking.lua",
-	"common/mk1212_mp_choice.lua", "mechanics/hre/mechanics_hre.lua" }
+local SCRIPTS = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua", "common/mk1212_mp_choice.lua",
+	"common/mk1212_mp_send.lua", "common/mk1212_vassal_tracking.lua", "mechanics/mechanics_buffer_states.lua" }
+
+-- opts.owners = { [region] = faction } moves a region, as after the scenario's transfer.
+local function world(opts)
+	opts = opts or {}
+	local factions = {
+		{ name = HOST, human = true, regions = { "r_hre_cap" } },
+		{ name = CLIENT, human = true, regions = { "r_boh_cap" } },
+		{ name = "mk_fact_bavaria", regions = { "r_bav_cap", "r_bav_2", "r_bav_3" }, sieges = opts.sieges },
+		{ name = "mk_fact_saxony", regions = { "r_sax_cap", "r_sax_2" } },
+		{ name = "mk_fact_trier", regions = { "r_trier" } },
+		{ name = "mk_fact_france", regions = { "r_fra_cap", "r_fra_2" } },
+		{ name = "mk_fact_bosnia" },
+		{ name = "mk_fact_granada" },
+		{ name = "mk_fact_leon" },
+	}
+	for region, owner in pairs(opts.owners or {}) do
+		for _, f in ipairs(factions) do
+			for i = #(f.regions or {}), 1, -1 do
+				if f.regions[i] == region then table.remove(f.regions, i) end
+			end
+			if f.name == owner then table.insert(f.regions, region) end
+		end
+	end
+	return factions
+end
+
+local ADJACENCY = {
+	r_hre_cap = { "r_trier", "r_bav_cap", "r_bav_3" },
+	r_boh_cap = { "r_sax_2", "r_bav_2" },
+}
 
 local function machine(opts)
 	opts = opts or {}
-	local humans = opts.humans or { [HOST] = true, [CLIENT] = true }
-	local factions = {}
-	for i, key in ipairs(MEMBERS) do
-		table.insert(factions, { name = key, human = humans[key], regions = { "att_reg_" .. i }, treasury = 5000, leader_cqi = 100 + i,
-			religion = "att_rel_chr_catholic" })
-	end
-	table.insert(factions, { name = "mk_fact_sicily", regions = { "r_sicily" }, religion = "att_rel_chr_catholic", leader_cqi = 900 })
-	table.insert(factions, { name = "mk_fact_france", regions = { "r_france", "r_paris" }, religion = "att_rel_chr_catholic", leader_cqi = 901 })
-	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction or HOST, new_game = opts.active ~= false,
-		seed = 7, turn = 1, factions = factions, missing_factions = { "nil" } })
-	local env = Scenario.load(m, opts.scripts or SCRIPTS)
-	if opts.active ~= false then env.MK1212_TESTTRIGGER_ACTIVE = true end
-	if opts.saved then m.saved = opts.saved m.load() end
+	local m = Mock.new({ multiplayer = true, local_faction = opts.local_faction or HOST, new_game = opts.active ~= false,
+		seed = 7, turn = 1, queue_forces = true, factions = opts.factions or world(opts), adjacency = opts.adjacency or ADJACENCY,
+		missing_factions = { "nil", "mk_fact_florence" } })
+	local env = Scenario.load(m, SCRIPTS)
+	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	if opts.tracer ~= false then
 		env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
 	end
-	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
-	env.FACTIONS_DFN_LEVEL = setmetatable({}, { __index = function() return 1 end })
-	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
-	env.FACTION_EXCOMMUNICATED = {}
-	if env.mkHRE then
-		env.mkHRE.factions_start = env.DeepCopy(MEMBERS)
-		env.mkHRE.factions_to_states_start = { mk_fact_hre = "emperor", mk_fact_bavaria = "discontent", mk_fact_saxony = "loyal",
-			mk_fact_bohemia = "ambitious", mk_fact_sicily = "pretender" }
-		env.mkHRE.elector_votes_start = { mk_fact_hre = "mk_fact_hre", mk_fact_bavaria = "mk_fact_sicily", mk_fact_saxony = "mk_fact_hre",
-			mk_fact_bohemia = "mk_fact_bohemia", mk_fact_trier = "mk_fact_sicily" }
-		env.mkHRE.historical_electors = { "mk_fact_bohemia", "mk_fact_trier", "mk_fact_saxony" }
-		env.mkHRE.regions = { "att_reg_1", "att_reg_2", "att_reg_3", "att_reg_4", "att_reg_5", "att_reg_6" }
-		env.mkHRE.frankfurt_region_key = "att_reg_1"
-		env.mkHRE.regions_to_images = setmetatable({}, { __index = function(_, k) return k end })
-		env.mkHRE.region_image_faction_pip_locations = setmetatable({}, { __index = function() return { 0, 0 } end })
-	end
-	env.DebugLog = function() end
 	local stub
 	stub = setmetatable({}, { __index = function(_, method)
-		if method == "Position" or method == "Bounds" then return function() return 0, 0 end end
-		if method == "ChildCount" then return function() return 0 end end
-		if method == "CurrentState" then return function() return "active" end end
-		if method == "Id" or method == "GetStateText" or method == "GetTooltipText" then return function() return "" end end
+		if method == "Position" then return function() return 0, 0 end end
+		if method == "Visible" then return function() return true end end
+		if method == "SetVisible" and opts.shown then return function(_, value) table.insert(opts.shown, value) return stub end end
 		return function() return stub end
 	end })
 	env.UIComponent = function() return stub end
+	m.cm.ui_root = function() return stub end
 	env.UI_LOCALISATION = setmetatable({}, { __index = function(_, k) return k end })
-	env.REGIONS_NAMES_LOCALISATION = setmetatable({}, { __index = function(_, k) return k end })
-	env.NAMES_TO_LOCALISATION = {}
-	env.FACTIONS_WITH_IMAGES = {}
-	env.FACTIONS_WITH_LEADER_IMAGES = {}
-	env.POPULATION_REGIONS_POPULATIONS = {}
-	env.POPULATION_FACTION_TOTAL_POPULATIONS = {}
-	env.Round_Number_Text = tostring
 	env.Get_DFN_Localisation = function(key) return key end
-	env.Does_Faction_Border_Faction = function() return true end
-	env.DFN_Enable_Forming_Kingdoms = function() end
-	env.DFN_Disable_Forming_Kingdoms = function() end
-	env.DFN_Refresh_Faction_Name = function() end
-	env.Refresh_Region_Growths_Population = function() end
-	env.Apply_Region_Economy_Factionwide = function() end
-	env.SetFactionsHostile = function() end
-	env.SetFactionsNeutral = function() end
-	if env.Add_HRE_Listeners then env.Add_HRE_Listeners() end
+	env.FACTIONS_DFN_LEVEL = {}
+	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
+	env.REGIONS_LIBERATION_FACTIONS = opts.liberation or { r_bav_2 = "mk_fact_bavaria", r_bav_3 = "mk_fact_bavaria",
+		r_sax_2 = "mk_fact_saxony", r_fra_2 = "mk_fact_france" }
+	env.BUFFER_STATE_SPEAR_UNITS = { mk_fact_bosnia = "spear_bos", mk_fact_granada = "spear_gra", mk_fact_leon = "spear_leo" }
+	if opts.hre then env.mkHRE = opts.hre end
+	if opts.active ~= false then env.MK1212_TESTTRIGGER_ACTIVE = true end
+	if opts.saved then m.saved = opts.saved m.load() end
 	return m, env
 end
 
@@ -83,17 +79,12 @@ local function turn_start(m, env, key)
 	m.fire("FactionTurnStart", { faction = function() return f end })
 end
 
-local function turn_end(m, key)
-	local f = faction(m, key)
-	m.fire("FactionTurnEnd", { faction = function() return f end })
-end
-
--- One round: the two humans, then two AI factions.
-local function play(m, env, turn)
+local function play(m, env, turn, order)
 	m.set_turn(turn)
-	for _, key in ipairs({ HOST, CLIENT, "mk_fact_saxony", "mk_fact_france" }) do
+	for _, key in ipairs(order or { HOST, CLIENT, "mk_fact_bavaria", "mk_fact_france" }) do
 		turn_start(m, env, key)
-		turn_end(m, key)
+		local f = faction(m, key)
+		m.fire("FactionTurnEnd", { faction = function() return f end })
 	end
 end
 
@@ -107,223 +98,168 @@ local function notes(m, name)
 	return out
 end
 
-local function has_note(m, name, field)
-	for _, n in ipairs(notes(m, name)) do
-		for i = 2, #n do
-			if n[i] == field then return true end
-		end
-	end
-	return false
-end
-
-local function count(log, name)
-	local n = 0
+local function entries(log, name)
+	local out = {}
 	for _, e in ipairs(log) do
-		if e[1] == name then n = n + 1 end
+		if e[1] == name then table.insert(out, e) end
 	end
-	return n
-end
-
-local function pass_allowed(env)
-	local h = env.mkHRE
-	return h.imperial_authority == h.reform_cost and #h.reforms_votes >= math.ceil((#h.factions - 1) / 2)
+	return out
 end
 
 -- Safety
 
 test("added to an existing campaign (no turn 1 with the pack), it does nothing", function()
 	local m, env = machine({ active = false })
-	m.set_turn(3)
 	env.MK1212_TESTTRIGGER_ACTIVE = false
-	local before = env.mkHRE.imperial_authority
-	play(m, env, 3)
-	play(m, env, 4)
-	eq(notes(m), {})
-	eq(env.mkHRE.emperor_key, HOST)
-	eq(env.mkHRE.imperial_authority >= before, true)
-	ok(env.mkHRE.imperial_authority ~= 100 or before == 100, "authority forced")
-end)
-
-test("a campaign started with the pack stays active across a save and load, and a done scenario stays done", function()
-	local m, env = machine({ active = false })
-	env.MK1212_TESTTRIGGER_ACTIVE = false
-	play(m, env, 1)
 	play(m, env, 2)
-	eq(env.MK1212_TESTTRIGGER_ACTIVE, true)
-	ok(has_note(m, "hre_reform_ready", "done"), "turn 2 did not run")
-	m.save()
-	local m2, env2 = machine({ active = false, saved = m.saved })
-	eq(env2.MK1212_TESTTRIGGER_ACTIVE, true)
-	eq(env2.MK1212_TESTTRIGGER_DONE.hre_reform_ready, true)
-	play(m2, env2, 2)
-	eq(notes(m2, "hre_reform_ready"), {})
+	play(m, env, 3)
+	eq(notes(m), {})
+	eq(entries(m.log, "transfer_region_to_faction"), {})
+	eq(env.REGIONS_LIBERATION_FACTIONS.r_bav_2, "mk_fact_bavaria")
 end)
 
-test("the old scenarios are gone: no region transfer, vassal, favour or crusade date change on turns 1-8", function()
-	local m, env = machine()
-	env.NEXT_CRUSADE_MESSAGE_TURN, env.NEXT_CRUSADE_START_TURN, env.CURRENT_CRUSADE = 7, 11, 4
+test("the HRE scenarios are gone: no authority, puppet, election or pretender change on turns 1-8", function()
+	local hre = { factions = { HOST, CLIENT }, factions_start = { HOST, CLIENT }, current_reform = 0, imperial_authority = 40,
+		emperor_key = HOST, emperor_pretender_key = "nil", Set_Faction_State = function() error("puppet") end }
+	local m, env = machine({ hre = hre })
 	for turn = 1, 8 do play(m, env, turn) end
-	eq({ env.NEXT_CRUSADE_MESSAGE_TURN, env.NEXT_CRUSADE_START_TURN }, { 7, 11 })
-	eq(count(m.log, "force_make_vassal"), 0)
-	for _, name in ipairs({ "kpol2_regions", "pfav7_favour", "com6_transfer", "annex1_vassal", "annex1_record", "annex1_ready", "stop1_separatist_region" }) do
+	eq({ hre.imperial_authority, hre.current_reform, hre.emperor_key }, { 40, 0, HOST })
+	for _, name in ipairs({ "hre_state", "hre_reform_ready", "hre_decree_ready", "hre_election", "hre_new_emperor_decree_ready",
+		"hre_pretender", "hre_last_reform_ready" }) do
 		eq(notes(m, name), {}, name)
 	end
 end)
 
 test("scenarios do not raise when the tracer is not installed", function()
 	local m, env = machine({ tracer = false })
-	for turn = 1, 8 do play(m, env, turn) end
-	eq(env.mkHRE.current_reform, 8)
-end)
-
-test("without HRE (destroyed) each scenario is skipped and says so", function()
-	local m, env = machine()
-	env.mkHRE.destroyed = true
-	for turn = 1, 7 do play(m, env, turn) end
-	for _, name in ipairs({ "hre_reform_ready", "hre_decree_ready", "hre_election", "hre_new_emperor_decree_ready", "hre_pretender", "hre_last_reform_ready" }) do
-		ok(has_note(m, name, "no_hre"), name)
-	end
-end)
-
--- The HRE state line
-
-test("each human turn start notes the HRE state; AI turn starts don't", function()
-	local m, env = machine()
-	play(m, env, 1)
-	local states = notes(m, "hre_state")
-	eq(#states, 2)
-	eq(states[1][2], "emperor=" .. HOST)
-	ok(has_note(m, "hre_state", "human_votes=mk_fact_hre>mk_fact_hre;mk_fact_bohemia>mk_fact_bohemia"), "human votes")
-	ok(has_note(m, "hre_state", "frankfurt=" .. HOST), "frankfurt owner")
-end)
-
--- The turns
-
-test("turn 2: AI members become puppets and authority is full, so the human emperor's reform button can pass", function()
-	local m, env = machine()
-	play(m, env, 1)
-	ok(not pass_allowed(env), "already passable on turn 1")
-	play(m, env, 2)
-	eq(env.mkHRE:Get_Faction_State("mk_fact_bavaria"), "puppet")
-	eq(env.mkHRE:Get_Faction_State(CLIENT) == "puppet", false)
-	ok(pass_allowed(env), "the reform can't be passed")
-	env.FACTION_TURN = HOST
-	env.HRE_MP_Reform(HOST, { reform = "1" })
-	eq(env.mkHRE.current_reform, 1)
-end)
-
-test("turn 3: authority is full again, so the emperor can issue a decree", function()
-	local m, env = machine()
-	for turn = 1, 2 do play(m, env, turn) end
-	env.FACTION_TURN = HOST
-	env.HRE_MP_Reform(HOST, { reform = "1" })
-	eq(env.mkHRE.imperial_authority, 0)
-	play(m, env, 3)
-	eq(env.mkHRE.imperial_authority, 100)
-	env.FACTION_TURN = HOST
-	env.HRE_MP_Decree(HOST, { decree = "hre_decree_imperial_levies" })
-	eq(env.mkHRE.active_decree, "hre_decree_imperial_levies")
-end)
-
-test("turn 4: after reform 1, a forced election makes the human member emperor; Frankfurt goes to them at the same turn start", function()
-	local m, env = machine()
-	for turn = 1, 2 do play(m, env, turn) end
-	env.FACTION_TURN = HOST
-	env.HRE_MP_Reform(HOST, { reform = "1" })
-	play(m, env, 3)
-	eq(env.mkHRE.current_reform, 1)
-	eq(env.mkHRE.emperor_pretender_key, "mk_fact_sicily")
-	m.set_turn(4)
-	local before = #m.log
-	turn_start(m, env, HOST)
-	eq(env.mkHRE.emperor_key, CLIENT)
-	eq(env.mkHRE.emperor_pretender_key, "nil")
-	ok(has_note(m, "hre_election", "new_emperor=" .. CLIENT), "result not noted")
-	local transferred, peace = false, false
-	for i = before + 1, #m.log do
-		local e = m.log[i]
-		if e[1] == "transfer_region_to_faction" and e[2] == "att_reg_1" and e[3] == CLIENT then transferred = true end
-		if e[1] == "force_diplomacy" and e[2] == CLIENT and e[3] == "mk_fact_sicily" and e[4] == "peace" then peace = true end
-	end
-	ok(transferred, "Frankfurt not handed to the new emperor at the host's turn start")
-	ok(peace, "the vanquish's peace is not between the new emperor and the pretender")
-end)
-
-test("turn 4: with no human member besides the emperor, the election is skipped and says so", function()
-	local m, env = machine({ humans = { [HOST] = true } })
 	for turn = 1, 4 do play(m, env, turn) end
-	eq(env.mkHRE.emperor_key, HOST)
-	ok(has_note(m, "hre_election", "no_human_member_but_the_emperor"), "no skip note")
+	eq(#entries(m.log, "transfer_region_to_faction"), 2)
 end)
 
-test("turn 2: the client's vote, back and reform vote, and turn 5's cast-then-withdraw by the host, all act", function()
+-- Turn 2, buffer_ready
+
+test("turn 2: each human gets an AI region next to its land, never an AI capital, and its liberation faction is a dead one", function()
 	local m, env = machine()
-	for turn = 1, 2 do play(m, env, turn) end
-	env.FACTION_TURN = CLIENT
-	env.HRE_MP_Vote(CLIENT, { candidate = "mk_fact_saxony" })
-	eq(env.mkHRE.elector_votes[CLIENT], "mk_fact_saxony")
-	env.mkHRE.elector_votes.mk_fact_trier = "mk_fact_hre"
-	env.HRE_MP_Back(CLIENT, { faction = "mk_fact_trier" })
-	eq(env.mkHRE.elector_votes[CLIENT], "mk_fact_hre")
-	env.HRE_MP_Reform_Vote(CLIENT, { reform = "1", support = "yes" })
-	ok(env.HasValue(env.mkHRE.reforms_votes, CLIENT), "reform vote not cast")
-	for turn = 3, 5 do play(m, env, turn) end
-	env.FACTION_TURN = HOST
-	local reform = tostring(env.mkHRE.current_reform + 1)
-	env.HRE_MP_Reform_Vote(HOST, { reform = reform, support = "yes" })
-	ok(env.HasValue(env.mkHRE.reforms_votes, HOST), "host's reform vote not cast")
-	env.HRE_MP_Reform_Vote(HOST, { reform = reform, support = "no" })
-	ok(not env.HasValue(env.mkHRE.reforms_votes, HOST), "host's reform vote not withdrawn")
+	play(m, env, 1)
+	eq(entries(m.log, "transfer_region_to_faction"), {})
+	play(m, env, 2)
+	eq(entries(m.log, "transfer_region_to_faction"), {
+		{ "transfer_region_to_faction", "r_bav_2", CLIENT },
+		{ "transfer_region_to_faction", "r_bav_3", HOST },
+	})
+	eq(env.REGIONS_LIBERATION_FACTIONS.r_bav_2, "mk_fact_bosnia")
+	eq(env.REGIONS_LIBERATION_FACTIONS.r_bav_3, "mk_fact_granada")
+	eq(notes(m, "buffer_ready"), {
+		{ "buffer_ready", "begin" },
+		{ "buffer_ready", "human=" .. CLIENT, "region=r_bav_2", "from=mk_fact_bavaria", "liberation=mk_fact_bosnia", "adjacent=true" },
+		{ "buffer_ready", "human=" .. HOST, "region=r_bav_3", "from=mk_fact_bavaria", "liberation=mk_fact_granada", "adjacent=true" },
+		{ "buffer_ready", "done" },
+	})
+	play(m, env, 3)
+	eq(#entries(m.log, "transfer_region_to_faction"), 2)
 end)
 
-test("turn 5: the new emperor has full authority for a decree; turn 6: a new pretender is named against them, with the mission", function()
+test("turn 2: a region under siege is skipped; with no AI region next to a human, the first one anywhere is used", function()
+	local m, env = machine({ sieges = { r_bav_2 = true }, adjacency = { r_boh_cap = { "r_bav_2" } } })
+	play(m, env, 2)
+	eq(entries(m.log, "transfer_region_to_faction"), {
+		{ "transfer_region_to_faction", "r_bav_3", CLIENT },
+		{ "transfer_region_to_faction", "r_fra_2", HOST },
+	})
+	eq(notes(m, "buffer_ready")[3], { "buffer_ready", "human=" .. HOST, "region=r_fra_2", "from=mk_fact_france",
+		"liberation=mk_fact_granada", "adjacent=false" })
+end)
+
+test("turn 2: a liberation faction that is missing, alive or an HRE starting member before reform 9 is not used", function()
+	local hre = { factions = { HOST, CLIENT, "mk_fact_bosnia" }, factions_start = { HOST, CLIENT, "mk_fact_bosnia" }, current_reform = 0 }
+	local factions = world()
+	factions[9] = { name = "mk_fact_leon", regions = { "r_leon" } }
+	local m, env = machine({ hre = hre, factions = factions })
+	play(m, env, 2)
+	eq(entries(m.log, "transfer_region_to_faction"), { { "transfer_region_to_faction", "r_bav_2", CLIENT } })
+	eq(env.REGIONS_LIBERATION_FACTIONS.r_bav_2, "mk_fact_granada")
+	eq(notes(m, "buffer_ready")[3], { "buffer_ready", "skipped", "human=" .. HOST, "no_dead_faction" })
+end)
+
+test("the release then passes BUFF-4's own check: a spawned army of the dead faction, made the human's vassal", function()
 	local m, env = machine()
-	for turn = 1, 5 do play(m, env, turn) end
-	eq(env.mkHRE.imperial_authority, 100)
-	env.FACTION_TURN = CLIENT
-	env.HRE_MP_Decree(CLIENT, { decree = "hre_decree_promote_commerce" })
-	eq(env.mkHRE.active_decree, "hre_decree_promote_commerce")
-	play(m, env, 6)
-	ok(env.mkHRE.emperor_pretender_key ~= "nil", "no pretender")
-	ok(not env.HasValue(env.mkHRE.factions, env.mkHRE.emperor_pretender_key), "a member was made pretender")
-	ok(count(m.log, "force_declare_war") > 0, "no war on the emperor")
-	play(m, env, 7)
-	local missions = 0
-	for _, e in ipairs(m.log) do
-		if e[1] == "trigger_mission" and e[2] == CLIENT and e[3] == "mk_mission_story_hre_survive_pretender" then missions = missions + 1 end
-	end
-	eq(missions, 1)
-	eq(env.mkHRE.emperor_mission_win_turn ~= 10, true)
+	play(m, env, 2)
+	m.save()
+	local m2, env2 = machine({ saved = m.saved, owners = { r_bav_2 = CLIENT } })
+	eq(env2.REGIONS_LIBERATION_FACTIONS.r_bav_2, "mk_fact_bosnia")
+	env2.FACTION_TURN = CLIENT
+	env2.Buffer_State_MP_Release(CLIENT, { region = "r_bav_2" })
+	local spawned = entries(m2.log, "create_force")
+	eq(#spawned, 1)
+	eq({ spawned[1][2], spawned[1][3], spawned[1][4] }, { "mk_fact_bosnia", "spear_bos,spear_bos,spear_bos,spear_bos", "r_bav_2" })
+	eq(entries(m2.log, "force_make_vassal"), { { "force_make_vassal", CLIENT, "mk_fact_bosnia" } })
 end)
 
-test("turn 7: the reform before the last, full authority and puppets, so the emperor can pass reform 9; human members stay", function()
+test("the release button then shows on that settlement for its owner on its turn, with TWASE, and only then", function()
 	local m, env = machine()
-	for turn = 1, 7 do play(m, env, turn) end
-	eq(env.mkHRE.current_reform, 8)
-	ok(pass_allowed(env), "reform 9 can't be passed")
-	env.FACTION_TURN = CLIENT
-	env.HRE_MP_Reform(CLIENT, { reform = "9" })
-	eq(env.mkHRE.current_reform, 9)
-	for _, e in ipairs(m.log) do
-		if e[1] == "grant_faction_handover" then ok(e[3] ~= HOST, "the human member was annexed") end
-	end
-	ok(count(m.log, "grant_faction_handover") > 0, "no AI member annexed")
-end)
-
-test("the whole campaign gives the same log, draws and HRE state on both machines", function()
-	local function run(local_faction)
-		local m, env = machine({ local_faction = local_faction })
-		for turn = 1, 8 do
-			play(m, env, turn)
-			if turn == 2 then env.FACTION_TURN = HOST; env.HRE_MP_Reform(HOST, { reform = "1" }) end
+	play(m, env, 2)
+	m.save()
+	local function shown(local_faction, twase)
+		local seen = {}
+		local m2, env2 = machine({ saved = m.saved, owners = { r_bav_2 = CLIENT }, local_faction = local_faction, shown = seen })
+		env2.MP_Send_Available = function() return twase end
+		env2.FACTION_TURN = CLIENT
+		local region = m2.cm:model():world():region_manager():region_by_key("r_bav_2")
+		env2.OnSettlementSelected_Buffer({ garrison_residence = function() return { region = function() return region end } end })
+		for _, v in ipairs(seen) do
+			if v == true then return true end
 		end
-		local h = env.mkHRE
-		return m, { h.emperor_key, h.emperor_pretender_key, h.current_reform, h.imperial_authority, h.active_decree,
-			env.DeepCopy(h.reforms_votes), env.DeepCopy(h.elector_votes), env.DeepCopy(h.factions_to_states) }
+		return false
 	end
-	local hm, hstate = run(HOST)
-	local cm_, cstate = run(CLIENT)
-	eq_log(cm_.log, hm.log)
-	eq(cm_.draws, hm.draws)
-	eq(cstate, hstate)
+	eq(shown(CLIENT, true), true)
+	eq(shown(HOST, true), false)
+	eq(shown(CLIENT, false), false)
+end)
+
+test("an unowned region is never picked, and a human with no region still gets one", function()
+	local factions = world()
+	factions[1].regions = {}
+	local m = Mock.new({ multiplayer = true, local_faction = CLIENT, new_game = true, seed = 7, turn = 1, factions = factions,
+		adjacency = ADJACENCY, abandoned = { "r_aaa_empty" }, missing_factions = { "nil" } })
+	local env = Scenario.load(m, SCRIPTS)
+	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
+	env.REGIONS_LIBERATION_FACTIONS = {}
+	env.MK1212_TESTTRIGGER_ACTIVE = true
+	play(m, env, 2, { CLIENT, "mk_fact_bavaria" })
+	eq(entries(m.log, "transfer_region_to_faction"), {
+		{ "transfer_region_to_faction", "r_bav_2", CLIENT },
+		{ "transfer_region_to_faction", "r_bav_3", HOST },
+	})
+	eq(notes(m, "buffer_ready")[3][6], "adjacent=false")
+end)
+
+test("a save and load keeps the pack active, the scenario done and the liberation factions it set", function()
+	local m, env = machine({ active = false })
+	env.MK1212_TESTTRIGGER_ACTIVE = false
+	play(m, env, 1)
+	play(m, env, 2)
+	m.save()
+	local m2, env2 = machine({ active = false, saved = m.saved })
+	eq(env2.MK1212_TESTTRIGGER_ACTIVE, true)
+	eq(env2.MK1212_TESTTRIGGER_DONE.buffer_ready, true)
+	eq({ env2.REGIONS_LIBERATION_FACTIONS.r_bav_2, env2.REGIONS_LIBERATION_FACTIONS.r_bav_3 }, { "mk_fact_bosnia", "mk_fact_granada" })
+	play(m2, env2, 2)
+	eq(notes(m2, "buffer_ready"), {})
+	eq(entries(m2.log, "transfer_region_to_faction"), {})
+end)
+
+test("both machines give the same log and draws, with either local faction and either human moving first", function()
+	local function run(local_faction, order)
+		local m, env = machine({ local_faction = local_faction })
+		for turn = 1, 4 do play(m, env, turn, order) end
+		return m
+	end
+	local a = run(HOST, { HOST, CLIENT, "mk_fact_bavaria" })
+	local b = run(CLIENT, { HOST, CLIENT, "mk_fact_bavaria" })
+	eq(a.log, b.log)
+	eq(a.draws, b.draws)
+	local c = run(HOST, { CLIENT, HOST, "mk_fact_bavaria" })
+	local d = run(CLIENT, { CLIENT, HOST, "mk_fact_bavaria" })
+	eq(c.log, d.log)
+	eq(entries(c.log, "transfer_region_to_faction"), entries(a.log, "transfer_region_to_faction"))
 end)

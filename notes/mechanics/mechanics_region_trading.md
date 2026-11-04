@@ -48,7 +48,7 @@
   - a trade too long for one message cannot be sent;
   - SP against `original/`.
   `tests/common/mk1212_mp_send_test.lua`: `MP_Send_Fits` at the exact limit. The mock's regions gained `is_null_interface`, `garrison_residence` (siege, buildings), `adjacent_region_list` and `missing_regions`.
-- **In-game:** not yet tested.
+- **In-game (rig, 2026-11-04, 2 instances, 1 PC): PASSED.** The host gave Tulifurdum to Bavaria on turn 2 (`region_trade`). The region is Bavaria's in every `D` line on both PCs from then on (`TEST_CAMPAIGN.md`, 2026-11-04 20:03). The panel "loading twice" is 1212's own opening (it presses the faction panel's OK, then fills the panel a frame later), the same in SP. Not yet two real PCs.
 - **Review (separate agent):** no desync, no SP or save change; the handler's rule matches 1212's Send button and panel. Fixed from it: the fake panel had not really opened (its rows were added by hand), now 1212's code builds them and timer errors fail the test (MEDIUM); value-rule edge cases and the client's log in one test (LOW); the Q13 scope and what was seen in game (notes).
 
 ### RT-2 fix — trades with another human: an offer the other player accepts (user, 2026-11-04)

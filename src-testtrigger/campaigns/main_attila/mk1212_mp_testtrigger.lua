@@ -8,9 +8,9 @@
 
 MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
+MK1212_TESTTRIGGER_BUFFER = {};
 
-local TEST_AUTHORITY = 100;
-local TEST_REFORM_BEFORE_LAST = 8;
+local BUFFER_DEAD_FACTIONS = {"mk_fact_bosnia", "mk_fact_granada", "mk_fact_leon"};
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -26,20 +26,6 @@ local function faction_by_key(key)
 	end
 end
 
-local function is_human_key(key)
-	local faction = faction_by_key(key);
-	return faction ~= nil and faction:is_human();
-end
-
-local function hre_ready(name)
-	if type(mkHRE) ~= "table" or mkHRE.destroyed or mkHRE.current_reform >= 9 then
-		note(name, "skipped", "no_hre");
-		return false;
-	end
-
-	return true;
-end
-
 local function sorted_keys(tab)
 	local keys = {};
 
@@ -52,154 +38,129 @@ local function sorted_keys(tab)
 	return keys;
 end
 
-local function Note_HRE_State()
-	if type(mkHRE) ~= "table" then
+local function Apply_Buffer_Liberation()
+	if type(REGIONS_LIBERATION_FACTIONS) ~= "table" then
 		return;
 	end
 
-	local human_votes = {};
+	local regions = sorted_keys(MK1212_TESTTRIGGER_BUFFER);
 
-	for i = 1, #mkHRE.factions do
-		if is_human_key(mkHRE.factions[i]) then
-			table.insert(human_votes, mkHRE.factions[i] .. ">" .. tostring(mkHRE.elector_votes[mkHRE.factions[i]]));
+	for i = 1, #regions do
+		REGIONS_LIBERATION_FACTIONS[regions[i]] = MK1212_TESTTRIGGER_BUFFER[regions[i]];
+	end
+end
+
+local function Buffer_Dead_Faction_Ok(faction_name, used)
+	local faction = faction_by_key(faction_name);
+
+	if used[faction_name] or not faction or faction:is_human() or FactionIsAlive(faction_name) then
+		return false;
+	end
+
+	if type(mkHRE) == "table" and mkHRE.factions_start and mkHRE.current_reform and HasValue(mkHRE.factions_start, faction_name) and mkHRE.current_reform < 9 then
+		return false;
+	end
+
+	return true;
+end
+
+local function Buffer_Region_Candidates(taken)
+	local candidates = {};
+	local region_list = cm:model():world():region_manager():region_list();
+
+	for i = 0, region_list:num_items() - 1 do
+		local region = region_list:item_at(i);
+		local owner = region:owning_faction();
+
+		if not taken[region:name()] and not owner:is_null_interface() and not owner:is_human() and owner:has_home_region()
+			and owner:home_region():name() ~= region:name() and region:garrison_residence():is_under_siege() ~= true then
+			table.insert(candidates, region:name());
 		end
 	end
 
-	local frankfurt = mkHRE.Region_Owner_Name and mkHRE:Region_Owner_Name(mkHRE.frankfurt_region_key);
+	table.sort(candidates);
 
-	note("hre_state", "emperor=" .. tostring(mkHRE.emperor_key), "pretender=" .. tostring(mkHRE.emperor_pretender_key),
-		"reform=" .. tostring(mkHRE.current_reform), "authority=" .. tostring(mkHRE.imperial_authority),
-		"decree=" .. tostring(mkHRE.active_decree), "reform_votes=" .. tostring(#mkHRE.reforms_votes),
-		"members=" .. tostring(#mkHRE.factions), "electors=" .. tostring(#mkHRE.elector_factions),
-		"human_votes=" .. table.concat(human_votes, ";"), "frankfurt=" .. tostring(frankfurt), "destroyed=" .. tostring(mkHRE.destroyed));
+	return candidates;
 end
 
-local function Set_Authority(name)
-	note(name, "authority_from=" .. tostring(mkHRE.imperial_authority), "emperor=" .. tostring(mkHRE.emperor_key));
-	mkHRE.imperial_authority = TEST_AUTHORITY;
-end
+local function Buffer_Adjacent_Regions(faction)
+	local adjacent = {};
+	local regions = faction:region_list();
 
-local function Make_AI_Members_Puppets(name)
-	local count = 0;
+	for i = 0, regions:num_items() - 1 do
+		local adjacent_list = regions:item_at(i):adjacent_region_list();
 
-	for i = 1, #mkHRE.factions do
-		local faction_name = mkHRE.factions[i];
-		local faction = faction_by_key(faction_name);
-
-		if faction_name ~= mkHRE.emperor_key and faction and not faction:is_human() and FactionIsAlive(faction_name) then
-			mkHRE:Set_Faction_State(faction_name, "puppet", true);
-			count = count + 1;
+		for j = 0, adjacent_list:num_items() - 1 do
+			adjacent[adjacent_list:item_at(j):name()] = true;
 		end
 	end
 
-	note(name, "puppets=" .. tostring(count), "members=" .. tostring(#mkHRE.factions));
+	return adjacent;
 end
 
-local function Scenario_HRE_Reform_Ready()
-	if not hre_ready("hre_reform_ready") then
-		return;
-	end
+local function Scenario_Buffer_Ready()
+	local humans = {};
+	local faction_list = cm:model():world():faction_list();
 
-	Make_AI_Members_Puppets("hre_reform_ready");
-	Set_Authority("hre_reform_ready");
-end
-
-local function Scenario_HRE_Decree_Ready()
-	if not hre_ready("hre_decree_ready") then
-		return;
-	end
-
-	Set_Authority("hre_decree_ready");
-end
-
-local function Scenario_HRE_Election()
-	if not hre_ready("hre_election") then
-		return;
-	end
-
-	local winner;
-
-	for i = 1, #mkHRE.factions do
-		if not winner and mkHRE.factions[i] ~= mkHRE.emperor_key and is_human_key(mkHRE.factions[i]) then
-			winner = mkHRE.factions[i];
+	for i = 0, faction_list:num_items() - 1 do
+		if faction_list:item_at(i):is_human() then
+			table.insert(humans, faction_list:item_at(i):name());
 		end
 	end
 
-	if not winner then
-		note("hre_election", "skipped", "no_human_member_but_the_emperor");
-		return;
-	end
+	table.sort(humans);
 
-	mkHRE:Refresh_HRE_Elections();
+	local taken = {};
+	local used = {};
 
-	local keys = sorted_keys(mkHRE.elector_votes);
+	for i = 1, #humans do
+		local dead_faction_name;
 
-	for i = 1, #keys do
-		if not is_human_key(keys[i]) then
-			mkHRE.elector_votes[keys[i]] = winner;
+		for j = 1, #BUFFER_DEAD_FACTIONS do
+			if not dead_faction_name and Buffer_Dead_Faction_Ok(BUFFER_DEAD_FACTIONS[j], used) then
+				dead_faction_name = BUFFER_DEAD_FACTIONS[j];
+			end
+		end
+
+		local candidates = Buffer_Region_Candidates(taken);
+		local adjacent = Buffer_Adjacent_Regions(faction_by_key(humans[i]));
+		local region_name;
+
+		for j = 1, #candidates do
+			if not region_name and adjacent[candidates[j]] then
+				region_name = candidates[j];
+			end
+		end
+
+		local is_adjacent = region_name ~= nil;
+
+		region_name = region_name or candidates[1];
+
+		if not dead_faction_name then
+			note("buffer_ready", "skipped", "human=" .. humans[i], "no_dead_faction");
+		elseif not region_name then
+			note("buffer_ready", "skipped", "human=" .. humans[i], "no_region");
+		else
+			local owner_name = cm:model():world():region_manager():region_by_key(region_name):owning_faction():name();
+
+			taken[region_name] = true;
+			used[dead_faction_name] = true;
+			MK1212_TESTTRIGGER_BUFFER[region_name] = dead_faction_name;
+			Apply_Buffer_Liberation();
+			Transfer_Region_To_Faction(region_name, humans[i]);
+			note("buffer_ready", "human=" .. humans[i], "region=" .. region_name, "from=" .. owner_name,
+				"liberation=" .. dead_faction_name, "adjacent=" .. tostring(is_adjacent));
 		end
 	end
-
-	note("hre_election", "old_emperor=" .. tostring(mkHRE.emperor_key), "for=" .. winner, "ai_votes=" .. tostring(#keys));
-	mkHRE:Process_Election_Result_HRE_Elections();
-	note("hre_election", "new_emperor=" .. tostring(mkHRE.emperor_key));
-end
-
-local function Scenario_HRE_New_Emperor_Decree_Ready()
-	if not hre_ready("hre_new_emperor_decree_ready") then
-		return;
-	end
-
-	Set_Authority("hre_new_emperor_decree_ready");
-end
-
-local function Scenario_HRE_Pretender()
-	if not hre_ready("hre_pretender") then
-		return;
-	end
-
-	if mkHRE.emperor_pretender_key ~= "nil" then
-		note("hre_pretender", "skipped", "pretender=" .. tostring(mkHRE.emperor_pretender_key));
-		return;
-	end
-
-	note("hre_pretender", "cooldown_was=" .. tostring(mkHRE.emperor_pretender_cooldown), "mission_active_was=" .. tostring(mkHRE.emperor_mission_active));
-	mkHRE.emperor_pretender_cooldown = 0;
-	mkHRE.emperor_mission_active = false;
-	mkHRE.emperor_mission_win_turn = 0;
-	mkHRE:Assign_New_Pretender(true);
-	note("hre_pretender", "pretender=" .. tostring(mkHRE.emperor_pretender_key), "offer=" .. tostring(mkHRE.mp_pretender_offer));
-end
-
-local function Scenario_HRE_Last_Reform_Ready()
-	if not hre_ready("hre_last_reform_ready") then
-		return;
-	end
-
-	note("hre_last_reform_ready", "reform_was=" .. tostring(mkHRE.current_reform));
-	mkHRE.current_reform = TEST_REFORM_BEFORE_LAST;
-	Make_AI_Members_Puppets("hre_last_reform_ready");
-	Set_Authority("hre_last_reform_ready");
 end
 
 local SCENARIOS = {
-	{ turn = 2, name = "hre_reform_ready", run = Scenario_HRE_Reform_Ready },
-	{ turn = 3, name = "hre_decree_ready", run = Scenario_HRE_Decree_Ready },
-	{ turn = 4, name = "hre_election", run = Scenario_HRE_Election },
-	{ turn = 5, name = "hre_new_emperor_decree_ready", run = Scenario_HRE_New_Emperor_Decree_Ready },
-	{ turn = 6, name = "hre_pretender", run = Scenario_HRE_Pretender },
-	{ turn = 7, name = "hre_last_reform_ready", run = Scenario_HRE_Last_Reform_Ready },
+	{ turn = 2, name = "buffer_ready", run = Scenario_Buffer_Ready },
 };
 
 local function Run_Scenarios(faction)
 	if faction:is_human() then
 		FACTION_TURN = faction:name();
-
-		local ok, err = pcall(Note_HRE_State);
-
-		if not ok then
-			note("hre_state", "error", tostring(err));
-		end
 	end
 
 	for i = 1, #SCENARIOS do
@@ -254,8 +215,16 @@ cm:register_saving_game_callback(
 			done = done .. names[i] .. ",";
 		end
 
+		local buffer = "";
+		local regions = sorted_keys(MK1212_TESTTRIGGER_BUFFER);
+
+		for i = 1, #regions do
+			buffer = buffer .. regions[i] .. "=" .. MK1212_TESTTRIGGER_BUFFER[regions[i]] .. ";";
+		end
+
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
+		cm:save_value("MK1212_TESTTRIGGER_BUFFER", buffer, context);
 	end
 );
 
@@ -263,9 +232,16 @@ cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_DONE = {};
+		MK1212_TESTTRIGGER_BUFFER = {};
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do
 			MK1212_TESTTRIGGER_DONE[name] = true;
 		end
+
+		for region_name, faction_name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_BUFFER", "", context), "([^=;]+)=([^;]+);") do
+			MK1212_TESTTRIGGER_BUFFER[region_name] = faction_name;
+		end
+
+		Apply_Buffer_Liberation();
 	end
 );

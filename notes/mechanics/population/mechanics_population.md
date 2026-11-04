@@ -62,6 +62,13 @@
 - Why it matters for MP: Same on every machine, so no desync. Listed because a fix-and-enable pass will change behaviour (e.g. fixing `toupper` turns on rebellion losses).
 - Fix direction: fix while enabling, with tests.
 
+### POP-10 LOW — The character turn-start and turn-end listeners fail for a character with no region (1212's own)
+- Where: `CharacterTurnStart_Population` and `CharacterTurnEnd_Population`, `original/.../mechanics_population.lua:314` and `:328`: `context:character():region():owning_faction()`. For a character with no region (at sea), `region()` is a null interface, which has no `owning_faction`.
+- Seen: rig, 2026-11-04, 378 + 322 `SERR` lines over turns 1-3, identical on both PCs.
+- What it skips: the rest of that handler, i.e. the recruitment-mirror and raiding cleanup for that character. `CheckArmyReplenishment` runs first, so replenishment is unaffected.
+- Why it doesn't matter for MP: model state only, the same on every PC, and the same in SP (Population has always run there). A fix changes what is cleaned up, so it needs a deliberate decision and an SP regression test, as POP-6.
+- **Status:** ACCEPTED, left as in 1212 (listed in `STATUS.md`, "Bugs that are the same on every machine").
+
 ### POP-7 LOW — `is_human()` checks are model state (deterministic), but run once per human
 - Where: `:233` (raider cleanup on human `FactionTurnStart`), `:535` (UnitTrained only tracks human recruitment).
 - What/why: `is_human()` is the same on all machines, so it is fine. With 2+ humans the raider cleanup just runs more often (harmless). AI recruitment never spends manpower (only the UI path does), so the cap is a human-only UI rule, not a model rule.

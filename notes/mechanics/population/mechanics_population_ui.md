@@ -9,7 +9,7 @@
 - **Fix:** with TWASE on every PC, the click goes through `MP_Send` (`src/.../population/mechanics_population_mp.lua`): `pop_recruit` (character, unit): the handler checks that the character belongs to the sender and that the unit has a population cost. Then it spends in the character's region, unless the faction is a horde or the character is at sea, and adds the unit to the recruitment mirror. Without the path, the click changes nothing (slice B). SP is unchanged.
 - **Proof:** `tests/mechanics/population/population_mp_send_test.lua`: host and client clicks give the same log, state and save on both machines. The results match SP's for the same clicks. Senders and data are checked, and nothing is sent without the path. `population_enable_test.lua`: without TWASE, clicks change nothing. SP matches `original/`.
 - **Confidence reason:** MEDIUM. The tests drive the real handlers on a fake TWASE network. When a native recruit, disband or replacement lands, relative to the message, is not yet seen in game (slice D).
-- **In-game:** not yet tested.
+- **In-game (rig, 2026-11-04, 2 instances, 1 PC): PASSED.** The host and the client each recruited two units and dequeued one (`pop_recruit`, `pop_dequeue`). Each ran on both PCs, and every `D region:` line, `pop=`/`mp=` included, is identical through turn 3 (`TEST_CAMPAIGN.md`, 2026-11-04 20:03). User: it worked. Not yet two real PCs.
 - Where: `original/campaigns/main_attila/mechanics/population/mechanics_population_ui.lua:237-261` (ComponentLClickUp `*_recruitable` -> `Change_Manpower_Region(..., -cost)` at `:249`, queue insert at `:256`).
 - Why it desyncs: Host (faction A) clicks recruit; only the host deducts `POPULATION_REGIONS_MANPOWER`/`POPULATIONS` for region R. That changes `CheckArmyReplenishment` bundles (`mechanics_population.lua:389`) and growth/size bundles on the host only -> model desync.
 - Fix direction: move the spend to a synced path (UITriggerScriptEvent with faction/region/unit, or a model recruitment event) and apply it on all machines.
@@ -19,7 +19,7 @@
 - **Fix:** with TWASE on every PC, the click goes through `MP_Send` (`src/.../population/mechanics_population_mp.lua`): `pop_dequeue` (character, index): the handler refunds the mirror's entry at that index and removes it, as SP does. A dequeue of an entry `UnitTrained` already removed finds nothing. Without the path, the click changes nothing (slice B). SP is unchanged.
 - **Proof:** `tests/mechanics/population/population_mp_send_test.lua`: host and client clicks give the same log, state and save on both machines. The results match SP's for the same clicks. Senders and data are checked, and nothing is sent without the path. `population_enable_test.lua`: without TWASE, clicks change nothing. SP matches `original/`.
 - **Confidence reason:** MEDIUM. The tests drive the real handlers on a fake TWASE network. When a native recruit, disband or replacement lands, relative to the message, is not yet seen in game (slice D).
-- **In-game:** not yet tested.
+- **In-game (rig, 2026-11-04, 2 instances, 1 PC): PASSED.** The host and the client each recruited two units and dequeued one (`pop_recruit`, `pop_dequeue`). Each ran on both PCs, and every `D region:` line, `pop=`/`mp=` included, is identical through turn 3 (`TEST_CAMPAIGN.md`, 2026-11-04 20:03). User: it worked. Not yet two real PCs.
 - Where: `:262-281` (`QueuedLandUnit` click -> `Change_Manpower_Region(..., +cost)` `:277`, `table.remove` `:280`).
 - Why it desyncs: Same as POPUI-1 in reverse. It also indexes `POPULATION_UNITS_IN_RECRUITMENT[cqi]`, which only exists on the recruiting machine (nil index on others, and after reload on a machine whose save lacks it).
 - Fix direction: synced event carrying the queue index; validate it against the model.
@@ -40,6 +40,12 @@
 - Where: `:305-308` (`button_replace_general` stores `LAST_CHARACTER_SELECTED:cqi()`; `button_accept_general` -> TimeTrigger `Update_Force_CQI` 0.5 s) -> `:435-445` rewrites `POPULATION_UNITS_IN_RECRUITMENT` (saved state). `:445` assigns the typo `POPULATION_COMMANDER_TO_REPLACE` (never reset). If the old cqi has no entry, `#nil` at `:438` errors.
 - Why it breaks MP: Saved table changes on one machine only (see POP-3).
 - Fix direction: re-key from a model event (character replaced or appointed) on all machines.
+
+### POPUI-6 LOW — The bundle tooltip hook can fail on hover (1212's own, UI only)
+- Where: `OnComponentMouseOn_Population_UI`, `original/.../mechanics_population_ui.lua:197-207`: `oldToolTip` is `splitstr[1]`, which is nil when the hovered tooltip has no text yet, and `:207` concatenates it.
+- Seen: rig, 2026-11-04, 3 `SERR` lines on the hovering PC only.
+- Why it doesn't matter for MP: UI only, on the hovering PC; it changes no state. The same happens in SP.
+- **Status:** ACCEPTED, left as in 1212.
 
 ### POPUI-5 MEDIUM — Recruitment cap is UI-only
 - Where: `:334-359` (`Unit_Cards` TimeTrigger disables recruit cards when manpower < cost).

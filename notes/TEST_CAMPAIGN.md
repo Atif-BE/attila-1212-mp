@@ -1,73 +1,41 @@
-# Next MP test campaign: Population, Buffer States, Region Trading
+# Next MP test campaign: Buffer States and Region Trading
 
-One ordinary co-op campaign on the rig, a few turns long. It checks what landed on 2026-11-04 and has not been seen in game:
-- Population, slice D (`mechanics/population/MP_PLAN.md`);
-- Buffer States (BUFF-4, `mechanics/mechanics_buffer_states.md`);
-- Region Trading with an AI (RT-3) and between the two players (RT-2, `mechanics/mechanics_region_trading.md`);
+One throwaway co-op campaign on the rig, a few turns long. It checks what is still unseen in game:
+- Buffer States (BUFF-4, `mechanics/mechanics_buffer_states.md`). The test-trigger pack sets it up on turn 2 (`mk1212_mp_testtrigger.md`).
+- Region Trading between the two players (RT-2, `mechanics/mechanics_region_trading.md`). Trading with an AI (RT-3) passed on 2026-11-04.
 - HREU-5, the member's reform-vote button (`mechanics/hre/mechanics_hre_ui.md`).
 
-Nothing here needs forcing, so **the test-trigger pack stays off**. Afterwards, delete the campaign.
-
-The HRE campaign (test-trigger pack, 8 turns) ran on 2026-11-03 and passed. Its results are in the session log below and in `mechanics/hre/MP_PLAN.md`. Its scenarios are still in the test-trigger pack (`mk1212_mp_testtrigger.md`) until they are taken out.
+Population left this campaign on 2026-11-04 (user: it worked). Its results and what is still unseen are in the session log below. Afterwards, delete the campaign.
 
 ## Setup (both PCs, identical)
-- **Packs:** `!!1212ad_mp_desync_fixes.pack` and `!!1212ad_mp_tracer.pack` from `build/`, above the 1212 packs. **Untick `!!1212ad_mp_testtrigger.pack`.**
-  - The fixes pack must be built from `3f6695d` or later. An earlier build has no Buffer States or Region Trading. The rig got it on 2026-11-04.
-  - Tracer v14, which adds `pop=`/`mp=` to each region's `D` line.
+- **Packs:** `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack` and `!!1212ad_mp_testtrigger.pack` from `build/`, above the 1212 packs. Same files on both PCs.
+  - The test-trigger pack must be the Buffer States one (built 2026-11-04 or later). The older one runs the HRE scenarios.
+  - **Untick `git push1212ad_mp_testtrigger.pack`** if the launcher lists it: it is a stale copy of an older test-trigger pack.
   - Nobody applies the slots patch.
-- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. Without TWASE in MP:
-  - the buffer-state and region-trade buttons never activate;
-  - the Population clicks spend nothing;
-  - the HRE panel is view only.
-- **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** They are neighbours, both HRE members and not at war, so they can trade regions with each other.
-- **First, one SP turn with the tracer.** v14 hasn't run in game yet, and a crash in the engine can't be caught. End a turn and check that the `D region:` lines appear with `pop=`/`mp=`, and that few fields show `?`. Do the SP disband check below in the same campaign.
+- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`, and the handshake in the TWASE log shows `p=10`. Without TWASE the release and trade buttons never activate in MP.
+- **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** The test-trigger pack only acts in a campaign that had it from turn 1.
 - **Check the launcher** before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
 
 **A button only acts on your own turn.** With TWASE the action lands on both PCs about 0.4 s after the click. Until then the clicking PC's button is greyed out and nothing has changed yet.
 
-## Population (turns 1-4)
-The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree.
+## Turn 2: Buffer States
+At the first human turn start of turn 2 the pack gives each player one AI region, next to its land where possible, never an AI's capital. It points that region's liberation faction at a faction that exists but is dead: Bosnia for Bohemia, Granada for the HRE. The tracer log has one `A scenario buffer_ready` line per player, naming the region. The region usually comes from an HRE member, which may change that member's attitude towards the emperor. Keep that in mind for HREU-5's vote counts.
+- **Each player, on its turn 2:** select the new settlement. The **Release buffer state** button shows.
+- Click it. The prompt names the faction (Bosnia or Granada), with its flag and the region. **Cancel once.**
+- Click it again and **confirm**.
+  - Expect, on both PCs: an army of that faction appears in the region and becomes your vassal. The region goes to it about 0.1 s later, or at the next turn boundary at the latest.
+  - Note whether the army and the vassal show on the other PC as well.
+- **Only one player releases.** The other keeps its new region for the trade below. If you want both releases seen, do the trade first, then release.
 
-Where population shows in game (1212 has no panel of its own):
-- **The "Population of" effect bundle.** Select one of your settlements. It is one of the **province effects** (seen in game, 2026-11-04), titled "Population of" (`mk_bundle_population_bundle_region`, on every owned region). Hovering it shows the region's population and the available manpower per class.
-- **Recruit cards:** hovering a card adds the unit's population cost and the manpower left.
-- **The faction panel's Summary tab:** the faction's total population.
-
-- **Turn 1, both:** hover the "Population of" icon of one of your settlements, then a recruit card there. **If no settlement has the icon, stop and report it:** Population did not set up in this campaign. The real comparison is the `D region:` lines in the logs.
-- **Host, turn 2:** recruit two units of the same class in one settlement.
-  - Expect: on both PCs, that class's manpower in the region drops by both units' cost.
-  - Then click the first queued unit to dequeue it. Manpower goes back up by one unit's cost.
-- **Client, turn 2:** the same, in one of Bohemia's settlements.
-- **Either player, turn 3:** select an army standing in its own region and disband one damaged unit.
-  - Expect: on both PCs, manpower goes up by that unit's cost times its strength.
-  - Note the unit, its strength, and the manpower before and after.
-  - In the logs, the `D region:` line with the higher `mp=` comes a little after the disband: the clicking PC waits for the disband to land, then sends the refund.
-- **If offered, turn 4 or later:** replace the general of an army that has a unit in its recruitment queue. Note whether the army's `D force:<cqi>` line keeps its number with the new `general=`. MP_PLAN slice C assumes it does.
-
-## Region Trading
-In diplomacy, select the other faction and open 1212's region-trading panel. Tick the regions to give and to receive, then press Send.
-
-**A capital is never listed, on either side** (1212's rule). At the start the HRE has 2 regions (Tulifurdum and Uburzis), so it can trade its non-capital one. Bohemia has only Casurgis, its capital, so it has nothing to give. Between the players, one region in the whole trade is enough, so the steps below use the HRE's spare region:
-- **Bohemia, on its turn:** ask for the HRE's non-capital region and give nothing. **The host declines** in the pop-up.
-- **The host, on a later turn:** give that region to Bohemia. **Bohemia accepts.**
-- **With an AI (RT-3), turn 2, either player:** pick an AI you are at peace with and give it one region for nothing.
-  - 1212's rule: Send is only active when the AI gains at least as much as it gives, and a pure gift must be worth at least 1500.
-  - Expect, on both PCs: the region goes to the AI.
-  - If Send was active but "Region Trade Refused" comes, note the trade. It means every PC rejected a trade your panel had allowed.
-- **Between the players (RT-2), turn 3:** the host selects Bohemia and offers a region, a gift or a swap, then presses Send.
-  - Expect: "Region Trade Offered" for the host, "Region Trade Offer" for the client, and a pop-up **on the client's PC only** with Accept and Decline.
-  - The pop-up is a second copy of 1212's buffer-state prompt. Note whether it shows correctly: both lists, the host's flag, working buttons.
-  - Note whether vanilla diplomacy also sends Bohemia an empty proposal or shows "awaiting reply". That would be harmless, but it would look odd.
-  - **The client declines.** "Region Trade Declined" for the host, and no region moves.
-- **Turn 4:** the host offers again, and **the client accepts.** Expect, on both PCs: the regions move both ways, and both players get "Region Trade Accepted".
-- **Optional:** make an offer and leave it unanswered. At the host's next turn start it lapses: "Region Trade Lapsed" to both, and the pop-up closes.
-
-## Buffer States
-The "Release buffer state" button shows on your own settlement, on your turn, when that region's liberation faction is no longer alive. A region whose liberation faction is an HRE starting member never qualifies before reform 9.
-- **Turn 1, both:** select each of your settlements and note any that shows the button. If none does, it takes a conquest that destroys a faction. Look again each time you take a settlement.
-- **When it shows:** click it, check the prompt (the faction's name and flag, and the region), cancel once, then click it again and confirm.
-  - Expect, on both PCs: the new faction's army appears in the region and becomes the releaser's vassal. The region goes to it about 0.1 s later, or at the next turn boundary at the latest.
-- If no settlement qualifies within the session, say so. The test-trigger pack can then be given a scenario for it.
+## Turns 3-4: Region Trading between the players (RT-2)
+In diplomacy, select the other player and open 1212's region-trading panel (it loads twice: that's 1212's own way of opening it). **A capital is never listed, on either side.** The region from turn 2 is not a capital, so it can be traded.
+- **Turn 3: the player who kept its turn-2 region offers it to the other as a gift**, then presses Send.
+  - Expect: "Region Trade Offered" for the sender, "Region Trade Offer" for the other player, and a pop-up **on the other player's PC only**, with Accept and Decline.
+  - The pop-up is a second copy of 1212's buffer-state prompt. Note whether it shows correctly: both lists, the sender's flag, working buttons.
+  - Note whether vanilla diplomacy also sends an empty proposal or shows "awaiting reply". That would be harmless, but it would look odd.
+  - **The other player declines.** "Region Trade Declined" for the sender, and no region moves.
+- **Turn 4: the same offer again, and the other player accepts.** Expect, on both PCs: the region moves, and both players get "Region Trade Accepted".
+- **Optional:** make an offer and leave it unanswered. At the sender's next turn start it lapses: "Region Trade Lapsed" to both, and the pop-up closes.
 
 ## HREU-5 (the client, any turn)
 Bohemia is a member. In the HRE panel's policies tab, click the reform button once.
@@ -75,16 +43,8 @@ Bohemia is a member. In the HRE panel's policies tab, click the reform button on
 - Click it again: it greys out, then the count goes back down.
 - The host's panel must show the same count each time.
 
-## SP, once, any time (in the SP tracer campaign above)
-This is the open question in MP_PLAN slice C. Disband one unit of a full army standing in its own region. Note whether manpower goes up by that unit alone or by the whole army. "Whole army" means 1212's SP refunds every disband in full.
-
-## An old save, at the end
-Load the 2026-11-03 HRE run's `after_3` save in MP, with the new packs on both PCs. It was made before Population ran in MP.
-- If it won't load without the test-trigger pack, tick it on both PCs for this load only.
-- Expect: Population is set up at load (POP-1), the tooltips work, there is no population `SERR`, and the `D region:` lines match on both PCs.
-- Play one round only, then quit.
-
 ## Also during these turns (optional, if easy)
+- **Population, still unseen** (slice D): disband one damaged unit of an army in its own region, and note the manpower before and after. If offered, replace the general of an army that has a unit in its recruitment queue.
 - **Battles (Q7, PFAV-2):** fight one battle against an AI (autoresolve is fine), then release or slaughter the captives.
 - **Liberation (Q9):** if either player can, liberate a faction. Note which one, and whether as a vassal.
 
@@ -92,15 +52,30 @@ Load the 2026-11-03 HRE run's `after_3` save in MP, with the new packs on both P
 Both: save, quit, and send the tracer and TWASE logs from both PCs.
 
 The logs show:
-- whether every `D`, `S` and `E` line matches. `D region:` covers the population and region owners after each trade and release;
+- whether every `D`, `S` and `E` line matches. `D region:` lines show region owners after each release and trade;
+- the `A scenario buffer_ready` lines (compare by hand: the usual diff drops `A` lines);
 - every script error (`SERR`), including any `MP_Send: the handler of ... failed`;
-- each TWASE message (`pop_*`, `region_trade`, `region_offer`, `region_offer_reply`, `buffer_release`, `buffer_transfer`, `hre_reform_vote`), in the TWASE log on both PCs;
-- the slots-patch state;
+- each TWASE message (`buffer_release`, `buffer_transfer`, `region_offer`, `region_offer_reply`, `hre_reform_vote`), in the TWASE log on both PCs;
 - what differs after a desync: the first differing `D` line names the faction, character, force or region, and the field.
 
-If the game desyncs, note the turn and what was being clicked. After a crash, reload the latest save and carry on. If you play on after a desync without a resync, say so: the logs of later turns can't be read then.
+If the game desyncs, note the turn and what was being clicked. After a crash, reload the latest save and carry on. A reload doesn't run turn 2's scenario again once it has run. If you play on after a desync without a resync, say so: the logs of later turns can't be read then.
 
 ## Session log
+
+**2026-11-04 20:03, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), no test-trigger pack, TWASE 1.4.0 on both (`p=10`), tracer v14, through turn 3. No desync.**
+Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\MK1212_mptrace\MK1212_mptrace_mk_fact_hre_20261104_200359.log`, `Attila2\...\Player2\...\MK1212_mptrace_mk_fact_bohemia_20261104_200359.log`; TWASE `twase-2026-11-04-20-01-26.log` / `...-20-01-28.log`.
+- **Both PCs agree:** every `D` (3,736), `S` (555) and `E` (819) line is identical, `pop=`/`mp=` included.
+- **Population (slice D), user: it worked.**
+  - The host recruited two units (`pop_recruit`, character 146) and dequeued one (`pop_dequeue`). The client recruited two (`pop_recruit`, character 160) and dequeued one. Each ran on both PCs.
+  - The "Population of" bundle is a **province effect** of the selected settlement (user).
+  - Not done in this run: a disband, a general replacement, the old `after_3` save and the SP disband question.
+- **RT-3 passed:** on turn 2 the host gave Tulifurdum to Bavaria (`region_trade`). The region is Bavaria's on both PCs from then on. That was the HRE's only region besides its capital, so the players had nothing left to trade with each other (RT-2 untested).
+- **Region-trade panel "loads twice" (user):** 1212's own opening. The click presses the faction panel's OK (`SimulateClick`, line 271 of 1212's original), which opens vanilla's offer panel, and one frame later 1212 fills it with the region lists. One open per click on both PCs. Unchanged from SP.
+- **`SERR`, the same 738 on both PCs** apart from each PC's faction-script line:
+  - 378 `CharacterTurnStart_Population` and 322 `CharacterTurnEnd_Population`: `attempt to call method 'owning_faction' (a nil value)`, for characters with no region (at sea). 1212's own code (POP-10).
+  - 3 on the host only, hovering: `OnComponentMouseOn_Population_UI` at `mechanics_population_ui.lua:207`, `oldToolTip` nil. UI only (POPUI-6).
+  - The known ones: `pending_battle_cache` out of range (24), `CharacterEntersGarrison_Constantinople` (8), and the startup lines.
+
 
 **2026-11-03 23:24, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), the HRE campaign, TWASE 1.4.0 on both (`twase_send true`), through turn 9. No desync.**
 Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\MK1212_mptrace\MK1212_mptrace_mk_fact_hre_20261103_232423.log`, `Attila2\...\Player2\...\MK1212_mptrace_mk_fact_bohemia_20261103_232424.log`.
