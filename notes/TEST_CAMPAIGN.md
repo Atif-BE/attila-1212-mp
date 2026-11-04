@@ -46,6 +46,10 @@ Where population shows in game (1212 has no panel of its own):
 
 ## Region Trading
 In diplomacy, select the other faction and open 1212's region-trading panel. Tick the regions to give and to receive, then press Send.
+
+**A capital is never listed, on either side** (1212's rule). At the start the HRE has 2 regions (Tulifurdum and Uburzis), so it can trade its non-capital one. Bohemia has only Casurgis, its capital, so it has nothing to give. Between the players, one region in the whole trade is enough, so the steps below use the HRE's spare region:
+- **Bohemia, on its turn:** ask for the HRE's non-capital region and give nothing. **The host declines** in the pop-up.
+- **The host, on a later turn:** give that region to Bohemia. **Bohemia accepts.**
 - **With an AI (RT-3), turn 2, either player:** pick an AI you are at peace with and give it one region for nothing.
   - 1212's rule: Send is only active when the AI gains at least as much as it gives, and a pure gift must be worth at least 1500.
   - Expect, on both PCs: the region goes to the AI.
