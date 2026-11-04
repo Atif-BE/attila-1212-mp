@@ -14,7 +14,7 @@ A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign de
 [list]
 [*][b]Medieval Kingdoms 1212 AD[/b] (all its packs).
 [*][b]Every player in the campaign must have this mod, the same version, and the same load order.[/b]
-[*][b]Recommended: TWASE 1.4.0-mp1[/b] (script extender), on every PC: [url=https://github.com/Atif-BE/TWASE/releases/tag/v1.4.0-mp1]download[/url]. Extract the zip into the game folder, so that winmm.dll is next to Attila.exe. With it, the panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts) work in MP as in SP. Without it on every PC, those choices come as pop-up questions at the start of your turn, or the panel is view only.
+[*][b]REQUIRED: TWASE 1.4.0-mp1[/b] (script extender), installed on [b]every[/b] player's PC: [url=https://github.com/Atif-BE/TWASE/releases/tag/v1.4.0-mp1]download[/url]. Extract the zip into the game folder (Steam: right-click Total War: ATTILA > Manage > Browse local files), so that winmm.dll is next to Attila.exe and TWASE.dll is in the TWASE folder. This mod is made to run with TWASE: it carries the panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts) to every PC. If even one player lacks it, those features do not work as intended for anyone in the campaign.
 [/list]
 
 [h2]Load order[/h2]
