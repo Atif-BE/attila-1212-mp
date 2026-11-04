@@ -20,9 +20,7 @@ require("common/mk1212_mp_send");
 require("common/ui/mk1212_global_ui");
 require("common/ui/mk1212_unit_information");
 
-if not cm:is_multiplayer() then
-	require("common/ui/mk1212_occupation_decisions");
-end
+require("common/ui/mk1212_occupation_decisions");
 
 function Common_Initializer()
 	Add_MK1212_Common_Listeners();
@@ -35,7 +33,5 @@ function Common_Initializer()
 	Add_MP_Choice_Listeners();
 	Add_MP_Send_Listeners();
 
-	if not cm:is_multiplayer() then
-		Add_MK1212_Occupation_Decision_Listeners();
-	end
+	Add_MK1212_Occupation_Decision_Listeners();
 end
