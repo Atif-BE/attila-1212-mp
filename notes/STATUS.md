@@ -200,7 +200,7 @@ These sessions resume a dropped campaign by creating a new lobby and loading the
     - M1: NAV-1, ENG-1, COM-2, POPE-2, MONG-4, TIM-3.
     - S1: skipped by decision.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
-4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI. **Done:** Decisions (MP panel + dilemmas, MPC-1 snoozes), Annex Vassals (ANNEX-1) and Crusades (CRUS-1..11, PUI-1). HRE is done in code (slices A-C and item 16, HREF-11). Slice D ran on the rig on 2026-11-03 with no desync. HREU-5's fix and two real PCs are still to be seen (`notes/mechanics/hre/MP_PLAN.md`). **In progress: Population** (`notes/mechanics/population/MP_PLAN.md`, planned 2026-11-04; slices A-C done). Without TWASE, recruits cost no manpower. POP-6 is left as in SP. Buffer States on in MP through TWASE (user, 2026-11-04). Region Trading on in MP through TWASE (user, 2026-11-04): AI targets and offers between humans.
+4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI. **Done:** Decisions (MP panel + dilemmas, MPC-1 snoozes), Annex Vassals (ANNEX-1) and Crusades (CRUS-1..11, PUI-1). HRE is done in code (slices A-C and item 16, HREF-11). Slice D ran on the rig on 2026-11-03 with no desync. HREU-5's fix passed on the rig on 2026-11-04 (user: the count went up and down, clearly). Two real PCs are still to be seen (`notes/mechanics/hre/MP_PLAN.md`). **In progress: Population** (`notes/mechanics/population/MP_PLAN.md`, planned 2026-11-04; slices A-C done). Without TWASE, recruits cost no manpower. POP-6 is left as in SP. Buffer States on in MP through TWASE (user, 2026-11-04). Region Trading on in MP through TWASE (user, 2026-11-04): AI targets and offers between humans.
 
 In-game sessions run whenever convenient, alongside this list, and work through the queue below.
 
@@ -210,7 +210,7 @@ In-game sessions run whenever convenient, alongside this list, and work through 
 
 ## Queue for the next in-game session
 
-Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. **The next session is a co-op test campaign (HRE and Bohemia) with the test-trigger pack, which sets up a buffer-state release on turn 2, for Buffer States, RT-2 and HREU-5: follow `notes/TEST_CAMPAIGN.md`.** The rest needs ordinary play. Each item is cleared by recording its result on the finding's **In-game** line.
+Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. **The 2026-11-04 rig campaign (Buffer States, RT-2, HREU-5) passed. What is left needs ordinary play or two real PCs.** The rest needs ordinary play. Each item is cleared by recording its result on the finding's **In-game** line.
 
 | Item | What to check | Environments |
 |---|---|---|

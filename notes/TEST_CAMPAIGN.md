@@ -67,7 +67,7 @@ Logs: `..._mk_fact_hre_20261104_203633.log`, `..._mk_fact_bohemia_20261104_20363
 - **Turn 2, `buffer_ready`:** Bohemia got Savaria from Hungary (liberation Bosnia), the HRE got Angulus from Denmark (liberation Granada), both next to their land.
 - **BUFF-4 passed:** the HRE released Angulus. Granada's army, the vassal and the region's move ran on both PCs.
 - **RT-2 passed:** turn 3, Bohemia offered Savaria and the host declined; turn 4, the same offer was accepted, and Savaria went to the HRE on both PCs.
-- **HREU-5:** Bohemia's eight reform-button clicks alternated `support=yes` / `no`, each on both PCs. The panel's display: to be described.
+- **HREU-5:** Bohemia's eight reform-button clicks alternated `support=yes` / `no`, each on both PCs. **Passed (user): the count went up and down with each click, and it was clear.**
 - **Open, the trade panel (user):** the vanilla offer panel shows, a region must be ticked quickly, and then "the 1212 panel" appears, after which no region can be ticked. Nothing in the logs: no `SERR`, one `region_trading_open_panel` per click, and the tick and Send went through. To compare with SP.
 - `SERR`: the same on both PCs (two lines differ: each PC's faction-script line). Mostly POP-10, now also from `ForceAdoptsStance_Population`.
 
