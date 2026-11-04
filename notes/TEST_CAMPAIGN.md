@@ -1,62 +1,94 @@
-# One co-op test campaign: the HRE (8 turns)
+# Next MP test campaign: Population, Buffer States, Region Trading
 
-One throwaway MP campaign that checks the HRE in MP: slice D of `mechanics/hre/MP_PLAN.md`, HREU-4 (the panel through TWASE), HRER-6 (reform 9) and Q13. The test-trigger pack forces what normal play would take dozens of turns to reach (`mk1212_mp_testtrigger.md`). Afterwards, delete the campaign and start the real one **without** the test-trigger pack.
+One ordinary co-op campaign on the rig, a few turns long. It checks what landed on 2026-11-04 and has not been seen in game:
+- Population, slice D (`mechanics/population/MP_PLAN.md`);
+- Buffer States (BUFF-4, `mechanics/mechanics_buffer_states.md`);
+- Region Trading with an AI (RT-3) and between the two players (RT-2, `mechanics/mechanics_region_trading.md`);
+- HREU-5, the member's reform-vote button (`mechanics/hre/mechanics_hre_ui.md`).
 
-The earlier campaign's scenarios left the pack on 2026-11-03 (user). Their results are in the session log below. STOP-1 and crusader recruitment (PUI-2) never passed and need another way (`STATUS.md`).
+Nothing here needs forcing, so **the test-trigger pack stays off**. Afterwards, delete the campaign.
+
+The HRE campaign (test-trigger pack, 8 turns) ran on 2026-11-03 and passed. Its results are in the session log below and in `mechanics/hre/MP_PLAN.md`. Its scenarios are still in the test-trigger pack (`mk1212_mp_testtrigger.md`) until they are taken out.
 
 ## Setup (both PCs, identical)
-- Packs: `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack`, `!!1212ad_mp_testtrigger.pack` (from `build/`), above the 1212 packs. Same files on both PCs, tracer v14 or later (v14 adds each region's population to its `D` line). Nobody applies the slots patch.
-- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. The tracer header shows `twase` per PC. Without TWASE the HRE panel stays view only and this campaign tests nothing.
-- New co-op campaign. **Player 1 (host): the Holy Roman Empire. Player 2 (client): Bohemia.** Both are HRE members. The host is emperor from turn 1, and Sicily is its pretender.
-- The pack only acts in a campaign it was in from turn 1. Added to an existing campaign, it does nothing.
-- **First, one SP turn with the tracer** (the tracer reads deep into the engine, and a crash in the engine cannot be caught): end a turn, check that `D` lines appear, and that few fields show `?`.
-- Check the launcher before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
+- **Packs:** `!!1212ad_mp_desync_fixes.pack` and `!!1212ad_mp_tracer.pack` from `build/`, above the 1212 packs. **Untick `!!1212ad_mp_testtrigger.pack`.**
+  - The fixes pack must be built from `3f6695d` or later. An earlier build has no Buffer States or Region Trading. The rig got it on 2026-11-04.
+  - Tracer v14, which adds `pop=`/`mp=` to each region's `D` line.
+  - Nobody applies the slots patch.
+- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. Without TWASE in MP:
+  - the buffer-state and region-trade buttons never activate;
+  - the Population clicks spend nothing;
+  - the HRE panel is view only.
+- **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** They are neighbours, both HRE members and not at war, so they can trade regions with each other.
+- **First, one SP turn with the tracer.** v14 hasn't run in game yet, and a crash in the engine can't be caught. End a turn and check that the `D region:` lines appear with `pop=`/`mp=`, and that few fields show `?`. Do the SP disband check below in the same campaign.
+- **Check the launcher** before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
 
-## What happens each turn, and what you do
+**A button only acts on your own turn.** With TWASE the action lands on both PCs about 0.4 s after the click. Until then the clicking PC's button is greyed out and nothing has changed yet.
 
-The HRE panel opens from `button_hre`. Its first tab shows factions: click a flag or a region on the map to select that faction, then use **Vote** (vote for the selected faction) or **Back candidate** (vote for whoever the selected faction votes for). The policies tab holds the six decrees and the reform button. **A button only acts on your own turn.** With TWASE it acts on both PCs at once. On the clicking PC it greys out until the panel refreshes. **Turn order:** if the host moves before the client, the host passes reform 1 first. The client's turn-2 reform vote then counts for reform 2 and stays until turn 5. That's expected: the puppets alone carry reform 1. In each `hre_state` line, compare `reform_votes=` with `members=`: a puppet at war with the emperor, or hostile to it, drops out of the reform vote (1212's `State_Check`).
+## Population (turns 1-4)
+The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree. To read a class's available manpower, hover a settlement's population bundle.
+- **Turn 1, both:** hover the population bundle of one of your own settlements, then a recruit card there. The tooltips should show population and manpower. The real comparison is the `D region:` lines in the logs.
+- **Host, turn 2:** recruit two units of the same class in one settlement.
+  - Expect: on both PCs, that class's manpower in the region drops by both units' cost.
+  - Then click the first queued unit to dequeue it. Manpower goes back up by one unit's cost.
+- **Client, turn 2:** the same, in one of Bohemia's settlements.
+- **Either player, turn 3:** select an army standing in its own region and disband one damaged unit.
+  - Expect: on both PCs, manpower goes up by that unit's cost times its strength.
+  - Note the unit, its strength, and the manpower before and after.
+  - In the logs, the `D region:` line with the higher `mp=` comes a little after the disband: the clicking PC waits for the disband to land, then sends the refund.
+- **If offered, turn 4 or later:** replace the general of an army that has a unit in its recruitment queue. Note whether the army's `D force:<cqi>` line keeps its number with the new `general=`. MP_PLAN slice C assumes it does.
 
-| Turn | Forced by the pack | You do |
-|---|---|---|
-| 1 | — | Both: the HRE button shows, and the panel opens. The host's panel names it emperor; the client's names Bohemia a member and elector. Hover Vote, Back candidate, a decree and the reform button: 1212's SP tooltips, no "needs TWASE" line. The host may get "Survive the pretender" (Sicily) and, later, HRE event dilemmas: answer them normally. |
-| 2 | The AI members become puppets, and imperial authority goes to 100 | **Client, on its turn:** select Saxony and click **Vote** (Bohemia now votes Saxony). Select a member that votes for someone else, e.g. Brandenburg, and click **Back candidate** (Bohemia takes its candidate). In the policies tab, click the reform button (**vote for the reform**). **Host, on its turn:** the reform button is active (authority 100/100, enough votes): **click it to pass reform 1**. Expect, on both PCs: the reform message, authority 0, the reform's bundle on the HRE, the prince-electors chosen. |
-| 3 | Authority goes to 100 again | **Host:** click one decree. Expect, on both PCs: the decree message, its bundle on every member, including Bohemia, and authority 85. The other decree buttons grey out. **Client:** vote again (it's an elector now), e.g. for itself: select Bohemia and click Vote. **The host saves at the end of the turn** (`after_3`). |
-| 4 | A forced election at the first human turn start: every AI vote goes to Bohemia, and 1212's own election code runs | Expect, on both PCs, all at that same turn start: the election message naming Bohemia; Bohemia as emperor; Sicily no longer pretender; **Frankfurt handed to Bohemia**. If the host moves first, that is at the host's own turn start, so note any desync there. 1212 makes peace between the *new* emperor (Bohemia) and Sicily, not the HRE, so any HRE–Sicily war goes on. Also expected, all 1212's own, the same on both PCs: a `SERR` from `random_number` (HRE event timer, `MP_PLAN.md`), so Bohemia gets an HRE event dilemma soon. It can come several turns later: 1212 adds a turn whenever its random pick finds no faction, and the engine delivers one trigger per turn. It came on turn 7 in the 2026-11-03 run; and the host keeps its turn-3 emperor decree bundle (1212 removes the member bundle instead). The client's panel now shows the emperor's buttons; the host's shows a member's. |
-| 5 | Authority 100 for the new emperor | **Client:** click a decree (the old one ended with the old emperor). **Host:** click the reform button twice: the support for reform 2 is cast, then withdrawn. The count in the tab goes up, then back down, on both PCs. |
-| 6 | A new pretender is named (the strongest Catholic non-member AI), and the pretender mission is reset so the new emperor gets one | Expect, on both PCs: the pretender message and war on Bohemia. **The client gets "Survive the pretender"** at Bohemia's next turn start (turn 6 or 7). The host's turn-1 mission stays open: 1212 never ends it on an emperor change. **The host saves at the end of the turn** (`after_6`): reform 9 is next. |
-| 7 | The reform before the last (8), authority 100, AI members puppets again | **Client:** pass **reform 9 first**. Answering an HRE event can cost authority, and reform 9 needs exactly 100: that blocked it in the 2026-11-03 run. If an event comes before, choose its first option. Expect, on both PCs: every AI member handed to Bohemia, the HRE (host) **not** annexed and still independent, and the HRE panel button gone. The handovers can take until the next turn. |
-| 8 | — | Play the turn. The annexed AI factions are gone, and the host still plays. Note any desync or crash. |
+## Region Trading
+In diplomacy, select the other faction and open 1212's region-trading panel. Tick the regions to give and to receive, then press Send.
+- **With an AI (RT-3), turn 2, either player:** pick an AI you are at peace with and give it one region for nothing.
+  - 1212's rule: Send is only active when the AI gains at least as much as it gives, and a pure gift must be worth at least 1500.
+  - Expect, on both PCs: the region goes to the AI.
+  - If Send was active but "Region Trade Refused" comes, note the trade. It means every PC rejected a trade your panel had allowed.
+- **Between the players (RT-2), turn 3:** the host selects Bohemia and offers a region, a gift or a swap, then presses Send.
+  - Expect: "Region Trade Offered" for the host, "Region Trade Offer" for the client, and a pop-up **on the client's PC only** with Accept and Decline.
+  - The pop-up is a second copy of 1212's buffer-state prompt. Note whether it shows correctly: both lists, the host's flag, working buttons.
+  - Note whether vanilla diplomacy also sends Bohemia an empty proposal or shows "awaiting reply". That would be harmless, but it would look odd.
+  - **The client declines.** "Region Trade Declined" for the host, and no region moves.
+- **Turn 4:** the host offers again, and **the client accepts.** Expect, on both PCs: the regions move both ways, and both players get "Region Trade Accepted".
+- **Optional:** make an offer and leave it unanswered. At the host's next turn start it lapses: "Region Trade Lapsed" to both, and the pop-up closes.
 
-After a crash, reload the latest save (`after_3` or `after_6`) and carry on. A reload replays every scenario after that save. A desync with resync needs no reload. If you play on after a desync without a resync, say so: the later turns' logs can't be read then.
+## Buffer States
+The "Release buffer state" button shows on your own settlement, on your turn, when that region's liberation faction is no longer alive. A region whose liberation faction is an HRE starting member never qualifies before reform 9.
+- **Turn 1, both:** select each of your settlements and note any that shows the button. If none does, it takes a conquest that destroys a faction. Look again each time you take a settlement.
+- **When it shows:** click it, check the prompt (the faction's name and flag, and the region), cancel once, then click it again and confirm.
+  - Expect, on both PCs: the new faction's army appears in the region and becomes the releaser's vassal. The region goes to it about 0.1 s later, or at the next turn boundary at the latest.
+- If no settlement qualifies within the session, say so. The test-trigger pack can then be given a scenario for it.
 
-## Population (since 2026-11-04, `mechanics/population/MP_PLAN.md` slice D)
+## HREU-5 (the client, any turn)
+Bohemia is a member. In the HRE panel's policies tab, click the reform button once.
+- Expect: the button greys out, then the vote count goes up by one, and the tooltip now says retract.
+- Click it again: it greys out, then the count goes back down.
+- The host's panel must show the same count each time.
 
-Population now runs in MP. Do these alongside the HRE turns, by hand, each on your own turn. The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree. Hover a settlement's population bundle to read a class's available manpower.
-- **Turn 1, both:** each player hovers the population bundle of one of its own settlements, and a recruit card there. The tooltips show population and manpower. The real comparison is the `D region:` lines in the logs.
-- **Host, turn 2:** in a settlement, recruit two units of the same class. On both PCs, that class's manpower in the region drops by both units' cost. Then click the first queued unit to dequeue it, and manpower goes back up by one unit's cost.
-- **Client, turn 2:** the same in one of Bohemia's settlements.
-- **Either player, turn 3:** select an army standing in its own region and disband one damaged unit. Manpower goes up by that unit's cost times its strength, on both PCs. Note the unit, its strength and the manpower before and after. In the logs, also note where the refund lands: the `D region:` line with the higher `mp=` comes a little after the disband (the clicking PC waits for the disband to land, then sends the refund).
-- **If offered, turn 4 or later:** replace the general of an army that has a unit in its recruitment queue. Note whether the army's `D force:<cqi>` line keeps its number with the new `general=` (MP_PLAN slice C assumes it does).
-- **An old save, at the end:** load the 2026-11-03 run's `after_3` save (made before Population ran in MP) in MP with the new packs on both PCs. Population is set up at load (POP-1). The tooltips work, there is no population `SERR`, and the `D region:` lines match on both PCs. Play one round only, then quit: the load replays the test-trigger's HRE scenarios after turn 3, and those aren't under test here.
-- **SP, once, any time (the open question in MP_PLAN slice C):** in an SP campaign, disband one unit of a full army in its own region. Note whether manpower goes up by that unit alone or by the whole army. "Whole army" means 1212's SP refunds every disband in full.
+## SP, once, any time (in the SP tracer campaign above)
+This is the open question in MP_PLAN slice C. Disband one unit of a full army standing in its own region. Note whether manpower goes up by that unit alone or by the whole army. "Whole army" means 1212's SP refunds every disband in full.
+
+## An old save, at the end
+Load the 2026-11-03 HRE run's `after_3` save in MP, with the new packs on both PCs. It was made before Population ran in MP.
+- If it won't load without the test-trigger pack, tick it on both PCs for this load only.
+- Expect: Population is set up at load (POP-1), the tooltips work, there is no population `SERR`, and the `D region:` lines match on both PCs.
+- Play one round only, then quit.
 
 ## Also during these turns (optional, if easy)
 - **Battles (Q7, PFAV-2):** fight one battle against an AI (autoresolve is fine), then release or slaughter the captives.
-- **Liberation (Q9):** if either player can, liberate a faction (note which one and whether as vassal).
+- **Liberation (Q9):** if either player can, liberate a faction. Note which one, and whether as a vassal.
 
 ## After the last turn
-Both: save, quit, and send the tracer logs. Compare by hand, because the usual diff drops `A` lines:
-- **`A scenario hre_state`** at each human turn start: the same on both PCs, turn by turn (emperor, authority, reform, votes, Frankfurt's owner).
-- **`A hre_stance` (Q13):** any difference blocks HRE in MP.
-- The scenario notes: `hre_election new_emperor=mk_fact_bohemia`, `hre_pretender pretender=...`, `hre_reform_ready puppets=...`.
+Both: save, quit, and send the tracer and TWASE logs from both PCs.
 
-The logs also show, by themselves:
-- every script error (`SERR`), including any `MP_Send: the handler of hre_... failed`;
-- each TWASE message, in the TWASE log on both PCs;
+The logs show:
+- whether every `D`, `S` and `E` line matches. `D region:` covers the population and region owners after each trade and release;
+- every script error (`SERR`), including any `MP_Send: the handler of ... failed`;
+- each TWASE message (`pop_*`, `region_trade`, `region_offer`, `region_offer_reply`, `buffer_release`, `buffer_transfer`, `hre_reform_vote`), in the TWASE log on both PCs;
 - the slots-patch state;
-- what differs after a desync: the first `D` line that differs names the faction, character, force or region, and the field.
+- what differs after a desync: the first differing `D` line names the faction, character, force or region, and the field.
 
-If the game desyncs at any point, note the turn and what was being clicked. Send the logs from both PCs.
+If the game desyncs, note the turn and what was being clicked. After a crash, reload the latest save and carry on. If you play on after a desync without a resync, say so: the logs of later turns can't be read then.
 
 ## Session log
 

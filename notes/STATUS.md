@@ -209,7 +209,7 @@ In-game sessions run whenever convenient, alongside this list, and work through 
 
 ## Queue for the next in-game session
 
-Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. **The test-trigger's 8-turn campaign is now the HRE one: follow `notes/TEST_CAMPAIGN.md`.** The rest needs ordinary play. Each item is cleared by recording its result on the finding's **In-game** line.
+Items that are FIXED or ENABLED but not yet seen in game, plus open questions to log while playing. **The next session is an ordinary co-op campaign (HRE and Bohemia, no test-trigger pack) for Population, Buffer States, Region Trading and HREU-5: follow `notes/TEST_CAMPAIGN.md`. The HRE test-trigger campaign ran on 2026-11-03.** The rest needs ordinary play. Each item is cleared by recording its result on the finding's **In-game** line.
 
 | Item | What to check | Environments |
 |---|---|---|
