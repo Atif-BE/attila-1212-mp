@@ -1,4 +1,4 @@
-[h1]1212 AD Multiplayer Desync Fixes[/h1]
+[h1]1212 AD Submod: MP Rebirth[/h1]
 
 A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign desyncs and turns back on the campaign mechanics 1212 switches off in multiplayer. It changes no 1212 files on disk: it loads above 1212 and replaces only the scripts it fixes.
 
