@@ -1,0 +1,35 @@
+[h1]1212 AD Multiplayer Desync Fixes[/h1]
+
+A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign desyncs and turns back on the campaign mechanics 1212 switches off in multiplayer. It changes no 1212 files on disk: it loads above 1212 and replaces only the scripts it fixes.
+
+[h2]What it does[/h2]
+[list]
+[*]Fixes script desyncs in MP campaigns: unsynced random numbers (Mongol and Timurid spawns), per-PC timers, choices made from one player's faction, Pope succession, vassal tracking and more.
+[*]Turns on in MP: Decisions, Annex Vassals, Buffer States, Region Trading, Population, the Holy Roman Empire, crusades and occupation gifts.
+[*]Adds MP victory objectives (versus and co-op) for all 58 playable factions, in new campaigns.
+[*]Fixes a few bugs of 1212's own, in SP too: a dead Holy Roman Emperor now gets a successor, rebellions cost population, armies at sea no longer cause script errors, and others.
+[/list]
+
+[h2]Requirements[/h2]
+[list]
+[*][b]Medieval Kingdoms 1212 AD[/b] (all its packs).
+[*][b]Every player in the campaign must have this mod, the same version, and the same load order.[/b]
+[*][b]Recommended: TWASE 1.4.0-mp1[/b] (script extender), on every PC: [url=https://github.com/Atif-BE/TWASE/releases/tag/v1.4.0-mp1]download[/url]. Extract the zip into the game folder, so that winmm.dll is next to Attila.exe. With it, the panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts) work in MP as in SP. Without it on every PC, those choices come as pop-up questions at the start of your turn, or the panel is view only.
+[/list]
+
+[h2]Load order[/h2]
+This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts" and "1212 Base"). Then 1212's own packs as 1212 asks.
+
+[h2]Notes[/h2]
+[list]
+[*]Each version is made for the current 1212 version. When 1212 updates, wait for an update of this mod.
+[*]All players should either all apply the 1212 building-slots patch or all leave it off (sessions here leave it off). In MP campaigns the in-campaign slots button is hidden.
+[*]Lucky Nations, Ironman and challenges are off in MP. War weariness and story rebel armies use Normal difficulty in MP, because each player's difficulty can differ.
+[*]Tested in two-player co-op on two game instances on one PC and in sessions on two PCs. Please report desyncs with the turn and what happened.
+[/list]
+
+[h2]Credits[/h2]
+[list]
+[*]The Medieval Kingdoms 1212 AD team, for the mod this builds on.
+[*]rfuzzo and contributors, for TWASE (MIT).
+[/list]
