@@ -1,60 +1,43 @@
-# Next MP test campaign: Buffer States and Region Trading
+# Next MP test campaign: occupation gifts
 
-One throwaway co-op campaign on the rig, a few turns long. It checks what is still unseen in game:
-- Buffer States (BUFF-4, `mechanics/mechanics_buffer_states.md`). The test-trigger pack sets it up on turn 2 (`mk1212_mp_testtrigger.md`).
-- Region Trading between the two players (RT-2, `mechanics/mechanics_region_trading.md`). Trading with an AI (RT-3) passed on 2026-11-04.
-- HREU-5, the member's reform-vote button (`mechanics/hre/mechanics_hre_ui.md`).
+One throwaway co-op campaign on the rig, a few turns long. It checks gifting a captured settlement in MP (OCC-3, `common/ui/mk1212_occupation_decisions.md`). The test-trigger pack puts each player at war with a small neighbour on turn 2 (`mk1212_mp_testtrigger.md`). Afterwards, delete the campaign.
 
-Population left this campaign on 2026-11-04 (user: it worked). Its results and what is still unseen are in the session log below. Afterwards, delete the campaign.
+Buffer States, RT-2 and HREU-5 passed on 2026-11-04 (session log below). Population and RT-3 passed earlier that day.
 
 ## Setup (both PCs, identical)
 - **Packs:** `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack` and `!!1212ad_mp_testtrigger.pack` from `build/`, above the 1212 packs. Same files on both PCs.
-  - The test-trigger pack must be the Buffer States one (built 2026-11-04 or later). The older one runs the HRE scenarios.
+  - The fixes pack must have protocol 11 (built 2026-11-04 evening or later): the TWASE handshake shows `p=11`. An older one has no occupation gifts.
+  - The test-trigger pack must be the occupation one (`occupation_ready`).
   - Nobody applies the slots patch.
-- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`, and the handshake in the TWASE log shows `p=10`. Without TWASE the release and trade buttons never activate in MP.
-- **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** The test-trigger pack only acts in a campaign that had it from turn 1.
+- **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`. Without TWASE the gift option never shows in MP.
+- **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** They are allies, so each can gift to the other. The test-trigger pack only acts in a campaign that had it from turn 1.
 - **Check the launcher** before starting and before any rejoin: both PCs must have exactly the same packs ticked, in the same order.
 
-**A button only acts on your own turn.** With TWASE the action lands on both PCs about 0.4 s after the click. Until then the clicking PC's button is greyed out and nothing has changed yet.
+## Turn 2: the wars
+At the first human turn start of turn 2, each player is put at war with an AI owning a settlement next to its land: outside the HRE where possible, then the one with the fewest regions. Never the owner's capital, an ally of either player or of their AI allies, or a vassal 1212 tracks. The tracer log has one `A scenario occupation_ready` line per player: `region=` is the target, `owner=` the faction now at war with you.
 
-## Turn 2: Buffer States
-At the first human turn start of turn 2 the pack gives each player one AI region, next to its land where possible, never an AI's capital. It points that region's liberation faction at a faction that exists but is dead: Bosnia for Bohemia, Granada for the HRE. The tracer log has one `A scenario buffer_ready` line per player, naming the region. The region usually comes from an HRE member, which may change that member's attitude towards the emperor. Keep that in mind for HREU-5's vote counts.
-- **Each player, on its turn 2:** select the new settlement. The **Release buffer state** button shows.
-- Click it. The prompt names the faction (Bosnia or Granada), with its flag and the region. **Cancel once.**
-- Click it again and **confirm**.
-  - Expect, on both PCs: an army of that faction appears in the region and becomes your vassal. The region goes to it about 0.1 s later, or at the next turn boundary at the latest.
-  - Note whether the army and the vassal show on the other PC as well.
-- **Only one player releases.** The other keeps its new region for the trade below. If you want both releases seen, do the trade first, then release.
-
-## Turns 3-4: Region Trading between the players (RT-2)
-In diplomacy, select the other player and open 1212's region-trading panel (it loads twice: that's 1212's own way of opening it). **A capital is never listed, on either side.** The region from turn 2 is not a capital, so it can be traded.
-- **Turn 3: the player who kept its turn-2 region offers it to the other as a gift**, then presses Send.
-  - Expect: "Region Trade Offered" for the sender, "Region Trade Offer" for the other player, and a pop-up **on the other player's PC only**, with Accept and Decline.
-  - The pop-up is a second copy of 1212's buffer-state prompt. Note whether it shows correctly: both lists, the sender's flag, working buttons.
-  - Note whether vanilla diplomacy also sends an empty proposal or shows "awaiting reply". That would be harmless, but it would look odd.
-  - **The other player declines.** "Region Trade Declined" for the sender, and no region moves.
-- **Turn 4: the same offer again, and the other player accepts.** Expect, on both PCs: the region moves, and both players get "Region Trade Accepted".
-- **Optional:** make an offer and leave it unanswered. At the sender's next turn start it lapses: "Region Trade Lapsed" to both, and the pop-up closes.
-
-## HREU-5 (the client, any turn)
-Bohemia is a member. In the HRE panel's policies tab, click the reform button once.
-- Expect: the button greys out, then the vote count goes up by one, and the tooltip now says retract.
-- Click it again: it greys out, then the count goes back down.
-- The host's panel must show the same count each time.
+## Turns 2-4: capture and gift
+- **Each player:** attack the target settlement with a full army. Autoresolve is fine. A walled settlement may need a siege turn first.
+- **Before attacking:** note your allies in diplomacy. If one dropped out after turn 2's war, say so.
+- **When the "settlement captured" panel opens:** press the gift button on the Occupy option. The faction list opens with your allies (the other player among them) and your tracked vassals. Note who is listed.
+- **The host gifts to Bohemia** (the other player). **Bohemia gifts to an AI ally or vassal**, if it has one; otherwise to the host. Pick the faction, then press Occupy.
+  - Expect, on both PCs: the settlement goes to the chosen faction about half a second after Occupy.
+  - Note whether the gift went to the right settlement (1212 picks the settlement nearest the army).
+- **Once, if easy: gift right after a fought (not autoresolved) assault.** If the gift button is missing then, or the settlement is simply occupied, note it: after a battle TWASE's path can be re-announcing for a moment (seen in review, not a desync).
+- **Optional, once:** press the gift button, then press it again to close the list, and occupy normally. The settlement stays yours.
 
 ## Also during these turns (optional, if easy)
 - **Population, still unseen** (slice D): disband one damaged unit of an army in its own region, and note the manpower before and after. If offered, replace the general of an army that has a unit in its recruitment queue.
-- **Battles (Q7, PFAV-2):** fight one battle against an AI (autoresolve is fine), then release or slaughter the captives.
 - **Liberation (Q9):** if either player can, liberate a faction. Note which one, and whether as a vassal.
 
 ## After the last turn
 Both: save, quit, and send the tracer and TWASE logs from both PCs.
 
 The logs show:
-- whether every `D`, `S` and `E` line matches. `D region:` lines show region owners after each release and trade;
-- the `A scenario buffer_ready` lines (compare by hand: the usual diff drops `A` lines);
-- every script error (`SERR`), including any `MP_Send: the handler of ... failed`;
-- each TWASE message (`buffer_release`, `buffer_transfer`, `region_offer`, `region_offer_reply`, `hre_reform_vote`), in the TWASE log on both PCs;
+- whether every `D`, `S` and `E` line matches. `D region:` lines show who owns each gifted settlement;
+- the `A scenario occupation_ready` lines (compare by hand: the usual diff drops `A` lines);
+- every script error (`SERR`), including any `MP_Send: the handler of occupation_gift ... failed`;
+- each `occupation_gift` message, in the TWASE log on both PCs;
 - what differs after a desync: the first differing `D` line names the faction, character, force or region, and the field.
 
 If the game desyncs, note the turn and what was being clicked. After a crash, reload the latest save and carry on. A reload doesn't run turn 2's scenario again once it has run. If you play on after a desync without a resync, say so: the logs of later turns can't be read then.

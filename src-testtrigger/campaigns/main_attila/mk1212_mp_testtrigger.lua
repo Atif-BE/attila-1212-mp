@@ -8,9 +8,6 @@
 
 MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
-MK1212_TESTTRIGGER_BUFFER = {};
-
-local BUFFER_DEAD_FACTIONS = {"mk_fact_bosnia", "mk_fact_granada", "mk_fact_leon"};
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -38,67 +35,58 @@ local function sorted_keys(tab)
 	return keys;
 end
 
-local function Apply_Buffer_Liberation()
-	if type(REGIONS_LIBERATION_FACTIONS) ~= "table" then
-		return;
-	end
-
-	local regions = sorted_keys(MK1212_TESTTRIGGER_BUFFER);
-
-	for i = 1, #regions do
-		REGIONS_LIBERATION_FACTIONS[regions[i]] = MK1212_TESTTRIGGER_BUFFER[regions[i]];
-	end
+local function Faction_Region_Count(faction)
+	return faction:region_list():num_items();
 end
 
-local function Buffer_Dead_Faction_Ok(faction_name, used)
-	local faction = faction_by_key(faction_name);
+local function Occupation_Friends(humans)
+	local friends = {};
+	local faction_list = cm:model():world():faction_list();
 
-	if used[faction_name] or not faction or faction:is_human() or FactionIsAlive(faction_name) then
+	for i = 1, #humans do
+		table.insert(friends, faction_by_key(humans[i]));
+	end
+
+	for i = 0, faction_list:num_items() - 1 do
+		local faction = faction_list:item_at(i);
+
+		for j = 1, #humans do
+			if not faction:is_human() and faction:allied_with(faction_by_key(humans[j])) then
+				table.insert(friends, faction);
+			end
+		end
+	end
+
+	return friends;
+end
+
+local function Occupation_Target_Ok(owner, humans, friends, taken)
+	if owner:is_null_interface() or owner:is_human() or owner:is_horde() or not owner:has_home_region() or taken[owner:name()] then
 		return false;
 	end
 
-	if type(mkHRE) == "table" and mkHRE.factions_start and mkHRE.current_reform and HasValue(mkHRE.factions_start, faction_name) and mkHRE.current_reform < 9 then
-		return false;
+	for i = 1, #friends do
+		if owner:allied_with(friends[i]) then
+			return false;
+		end
+	end
+
+	for i = 1, #humans do
+		local vassals = FACTIONS_TO_FACTIONS_VASSALIZED and FACTIONS_TO_FACTIONS_VASSALIZED[humans[i]];
+
+		if vassals and HasValue(vassals, owner:name()) then
+			return false;
+		end
 	end
 
 	return true;
 end
 
-local function Buffer_Region_Candidates(taken)
-	local candidates = {};
-	local region_list = cm:model():world():region_manager():region_list();
-
-	for i = 0, region_list:num_items() - 1 do
-		local region = region_list:item_at(i);
-		local owner = region:owning_faction();
-
-		if not taken[region:name()] and not owner:is_null_interface() and not owner:is_human() and owner:has_home_region()
-			and owner:home_region():name() ~= region:name() and region:garrison_residence():is_under_siege() ~= true then
-			table.insert(candidates, region:name());
-		end
-	end
-
-	table.sort(candidates);
-
-	return candidates;
+local function Is_HRE_Member(faction_name)
+	return type(mkHRE) == "table" and type(mkHRE.factions) == "table" and HasValue(mkHRE.factions, faction_name);
 end
 
-local function Buffer_Adjacent_Regions(faction)
-	local adjacent = {};
-	local regions = faction:region_list();
-
-	for i = 0, regions:num_items() - 1 do
-		local adjacent_list = regions:item_at(i):adjacent_region_list();
-
-		for j = 0, adjacent_list:num_items() - 1 do
-			adjacent[adjacent_list:item_at(j):name()] = true;
-		end
-	end
-
-	return adjacent;
-end
-
-local function Scenario_Buffer_Ready()
+local function Scenario_Occupation_Ready()
 	local humans = {};
 	local faction_list = cm:model():world():faction_list();
 
@@ -111,51 +99,51 @@ local function Scenario_Buffer_Ready()
 	table.sort(humans);
 
 	local taken = {};
-	local used = {};
+	local friends = Occupation_Friends(humans);
 
 	for i = 1, #humans do
-		local dead_faction_name;
+		local human = faction_by_key(humans[i]);
+		local regions = human:region_list();
+		local best_region, best_owner, best_count, best_member;
 
-		for j = 1, #BUFFER_DEAD_FACTIONS do
-			if not dead_faction_name and Buffer_Dead_Faction_Ok(BUFFER_DEAD_FACTIONS[j], used) then
-				dead_faction_name = BUFFER_DEAD_FACTIONS[j];
+		for j = 0, regions:num_items() - 1 do
+			local adjacent_list = regions:item_at(j):adjacent_region_list();
+
+			for k = 0, adjacent_list:num_items() - 1 do
+				local region = adjacent_list:item_at(k);
+				local owner = region:owning_faction();
+
+				if Occupation_Target_Ok(owner, humans, friends, taken) and owner:home_region():name() ~= region:name() then
+					local count = Faction_Region_Count(owner);
+					local member = Is_HRE_Member(owner:name());
+
+					if not best_region or (best_member and not member)
+						or (member == best_member and (count < best_count or (count == best_count and region:name() < best_region))) then
+						best_region = region:name();
+						best_owner = owner:name();
+						best_count = count;
+						best_member = member;
+					end
+				end
 			end
 		end
 
-		local candidates = Buffer_Region_Candidates(taken);
-		local adjacent = Buffer_Adjacent_Regions(faction_by_key(humans[i]));
-		local region_name;
-
-		for j = 1, #candidates do
-			if not region_name and adjacent[candidates[j]] then
-				region_name = candidates[j];
-			end
-		end
-
-		local is_adjacent = region_name ~= nil;
-
-		region_name = region_name or candidates[1];
-
-		if not dead_faction_name then
-			note("buffer_ready", "skipped", "human=" .. humans[i], "no_dead_faction");
-		elseif not region_name then
-			note("buffer_ready", "skipped", "human=" .. humans[i], "no_region");
+		if not best_region then
+			note("occupation_ready", "skipped", "human=" .. humans[i], "no_target");
 		else
-			local owner_name = cm:model():world():region_manager():region_by_key(region_name):owning_faction():name();
+			taken[best_owner] = true;
 
-			taken[region_name] = true;
-			used[dead_faction_name] = true;
-			MK1212_TESTTRIGGER_BUFFER[region_name] = dead_faction_name;
-			Apply_Buffer_Liberation();
-			Transfer_Region_To_Faction(region_name, humans[i]);
-			note("buffer_ready", "human=" .. humans[i], "region=" .. region_name, "from=" .. owner_name,
-				"liberation=" .. dead_faction_name, "adjacent=" .. tostring(is_adjacent));
+			if not human:at_war_with(faction_by_key(best_owner)) then
+				cm:force_declare_war(humans[i], best_owner);
+			end
+
+			note("occupation_ready", "human=" .. humans[i], "region=" .. best_region, "owner=" .. best_owner, "owner_regions=" .. tostring(best_count));
 		end
 	end
 end
 
 local SCENARIOS = {
-	{ turn = 2, name = "buffer_ready", run = Scenario_Buffer_Ready },
+	{ turn = 2, name = "occupation_ready", run = Scenario_Occupation_Ready },
 };
 
 local function Run_Scenarios(faction)
@@ -215,16 +203,8 @@ cm:register_saving_game_callback(
 			done = done .. names[i] .. ",";
 		end
 
-		local buffer = "";
-		local regions = sorted_keys(MK1212_TESTTRIGGER_BUFFER);
-
-		for i = 1, #regions do
-			buffer = buffer .. regions[i] .. "=" .. MK1212_TESTTRIGGER_BUFFER[regions[i]] .. ";";
-		end
-
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
-		cm:save_value("MK1212_TESTTRIGGER_BUFFER", buffer, context);
 	end
 );
 
@@ -232,16 +212,9 @@ cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_DONE = {};
-		MK1212_TESTTRIGGER_BUFFER = {};
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do
 			MK1212_TESTTRIGGER_DONE[name] = true;
 		end
-
-		for region_name, faction_name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_BUFFER", "", context), "([^=;]+)=([^;]+);") do
-			MK1212_TESTTRIGGER_BUFFER[region_name] = faction_name;
-		end
-
-		Apply_Buffer_Liberation();
 	end
 );

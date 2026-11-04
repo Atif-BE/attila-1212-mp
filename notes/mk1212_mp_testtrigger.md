@@ -6,20 +6,21 @@ Each scenario runs once per campaign, at the first human turn start of its turn.
 
 **Safety:** everything only runs in a campaign that had this pack from its first turn (saved flag `MK1212_TESTTRIGGER_ACTIVE`, set on turn 1). Added to an existing campaign by mistake, the pack does nothing.
 
-## Since 2026-11-04: the Buffer States campaign (BUFF-4)
+## Since 2026-11-04 (evening): the occupation-gift campaign (OCC-3)
 
-The HRE scenarios left the pack on 2026-11-04: their results are recorded (`TEST_CAMPAIGN.md` session log, 2026-11-03 23:24). Their code is in git history (`git log -- src-testtrigger`). The campaign is co-op, **host the HRE, client Bohemia**, TWASE on both PCs.
+The Buffer States scenario `buffer_ready` left the pack once its result was recorded (BUFF-4 and RT-2 passed on the rig, `TEST_CAMPAIGN.md`, 2026-11-04 20:36). Its code and its section of this note are in git history (`git log -- src-testtrigger`). The campaign is co-op, **host the HRE, client Bohemia** (allies from the start, so each has the other to gift to), TWASE on both PCs.
 
-**Why a scenario is needed.** 1212's release button shows only on a player's own settlement whose liberation faction (`REGIONS_LIBERATION_FACTIONS`, 186 regions) is not alive, and never for an HRE starting member before reform 9. At turn 1 every one of those liberation factions holds a region (checked against the 2026-11-04 tracer log), and every faction with a single region also has an army. So the button appears only after a player destroys a faction, and forcing that would need a script kill (K1).
+**Why a scenario is needed.** The gift option shows only on the panel after a capture, and nobody is at war on turn 2.
 
-- **Turn 2, `buffer_ready`, at the first human turn start, for every human** (sorted by key):
-  - A dead faction is chosen from Bosnia, Granada and León, in that order: it exists in the start position, isn't human, isn't alive (`FactionIsAlive`), isn't an HRE starting member before reform 9, and isn't used for another human. 1212 has spear units for all three (`BUFFER_STATE_SPEAR_UNITS`), so the released army is theirs. The order is ours. Florence also has a spear unit, but is not in the start position. A faction absent at the start can be given an army: the Mongol and Timurid invasions do this (seen in MP, MONG-1).
-  - A region is chosen: owned by an AI, not its owner's capital (so no AI dies), not under siege, not already given. A region next to one of the human's own comes first; otherwise the first in key order. Keys are sorted, so the pick is the same on every PC.
-  - The region goes to the human with 1212's `Transfer_Region_To_Faction` (at a human's turn start, so 1212's deferral for an AI's own turn never applies), and its liberation entry is pointed at the dead faction.
-  - The changed entries are saved (`MK1212_TESTTRIGGER_BUFFER`) and set again at load, because `REGIONS_LIBERATION_FACTIONS` is a Lua list that isn't saved.
-  - Each human gets one note: `human=`, `region=`, `from=`, `liberation=`, `adjacent=`. Or `skipped` with `no_dead_faction` or `no_region`.
-- **A side effect that helps RT-2:** the region isn't a capital, so each player now has one to trade with the other.
+- **Turn 2, `occupation_ready`, at the first human turn start, for every human** (sorted by key):
+  - Among the settlements next to the human's own, a target is chosen: owned by an AI that has a capital and is not a horde; not allied with either human or with any AI ally of either, and not a tracked vassal of either (so the war can't pull in a gift recipient); and not that owner's capital. An owner outside the HRE comes first (members only if nothing else qualifies: a war between the emperor and a member changes 1212's HRE states), then the owner with the fewest regions, then the region key. Each owner is used once.
+  - Not checked: vassals the engine has but 1212's tracking doesn't (e.g. from the start position). If one is a target, its master may join the war.
+  - The human and the owner go to war (`cm:force_declare_war`, at a human turn start, as 1212's own pretender war), unless they already are.
+  - One note per human: `human=`, `region=`, `owner=`, `owner_regions=`. Or `skipped` with `no_target`.
+- The capture itself is the player's: attack the settlement with a full army (autoresolve is fine). A walled settlement may need a siege turn first.
 
 The listener runs under `pcall`. The pack's listener comes before 1212's, so an error in it would otherwise skip 1212's turn-start code for that faction.
 
-**Proof:** `tests/testtrigger_test.lua`, 11 tests: nothing happens in a campaign without the pack from turn 1; the HRE scenarios are gone; the pick rules (adjacent first, never a capital, siege, fallback anywhere, missing, alive and HRE-member factions skipped); the release button then shows on that settlement, for its owner on its turn and with TWASE only (`OnSettlementSelected_Buffer`); an unowned region is never picked, and a human with no region still gets one; the release passes BUFF-4's own handler (`Buffer_State_MP_Release`: the dead faction's army spawned and made the human's vassal) after a save and load; save and load; the same log and draws with either local faction and either human moving first.
+**Proof:** `tests/testtrigger_test.lua`, 10 tests: nothing happens in a campaign without the pack from turn 1; the HRE and Buffer States scenarios are gone; the pick (fewest regions, then key, never an ally, a vassal or a capital); an existing war is kept; `no_target`; HRE members only as a fallback; never an ally of an ally, a horde or an unowned region, and a human with no region skipped; save and load; the same log and draws with either local faction and either human moving first.
+
+**Review (separate agent):** no desync and no runtime error. Fixed from it: HRE members as a fallback only, the allies-of-allies rule, two tests, and the campaign doc's wording.
