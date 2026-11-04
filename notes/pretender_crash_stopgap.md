@@ -12,5 +12,14 @@ Loaded in SP and MP (`scripting.lua:168`, `boot_req`; `Add_Stopgap_Listeners` fr
 - Where: `Check_Pretender_Factions_Stopgap` (`:62-90`) calls `cm:kill_character(..., true, false)` (`:76`) for every character of the faction, then transfers or abandons its regions. It runs at every human's `FactionTurnStart` and `FactionTurnEnd` (`:44-60`), at each separatist faction's own `FactionTurnStart` (an AI turn, `:47-52`), and once when the listeners are added (`:41`), which is in the first-tick start-up (`src/.../scripting.lua:116-125`, `mk1212_start.lua:72`), so on every new game and every load.
 - Why it may break MP: the kill does not go through the command queue (third argument `false`). In two MP sessions an unqueued script kill at the client's turn start took effect at once on the client but not yet on the host (POPE-6). If these kills behave the same, the separatist faction's characters may be dead on one PC and alive on the other for a while. The first pass's transfers are deterministic, but a later check then still sees forces on one PC only, so that PC issues extra `kill_character` and `set_region_abandoned` calls and the command streams diverge.
 - When it bites: only once one of the three separatist factions holds a region or an army, e.g. after a Mongol or Cuman civil war spawns it. Not seen in any session yet.
-- Not affected: `:82` has a `< 0` check that is never true, so regions are always abandoned rather than transferred (same on every PC; noted in STATUS).
+- Not affected: `:82` has a `< 0` check that is never true, so regions are always abandoned rather than transferred (same on every PC). Fixed since as STOP-2.
+
+### STOP-2 LOW — The parent-faction check is `< 0`, never true (same on every machine)
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Fix:** `src/campaigns/main_attila/pretender_crash_stopgap.lua`, `Check_Pretender_Factions_Stopgap`: a separatist faction's regions go to its parent faction (Cumans, Golden Horde, Ilkhanate) while the parent holds a region, and are abandoned otherwise. 1212's check (`< 0` on regions or armies) was never true. A parent with armies only is left out on purpose: it may be a horde, and handing a region to a horde has never been seen (found in review).
+- **SP change, deliberate (bug fix):** before, the regions were always abandoned.
+- **Proof:** `tests/pretender_crash_stopgap_test.lua`, "STOP-2": a parent with a region gets both regions, in SP and MP (failed before); a parent with only an army does not. The STOP-1 tests (dead parent: abandon) still pass.
+- Left as in 1212: the loop walks the separatist's region list while regions leave it. If the engine's list is live, every other region would be skipped and wait for the next check.
+- **Confidence reason:** a one-character comparison bug whose intent is plain. In MP `transfer_region_to_faction` runs at a human turn start, as STOP-1's calls do, and the queued kills land after the regions move, as before with the abandon.
+- **In-game:** not yet tested (STOP-1's scenario could not make a separatist faction).
 - **In-game:** not yet seen. Test-trigger turn 6 forces it.

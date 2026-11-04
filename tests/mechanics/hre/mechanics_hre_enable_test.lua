@@ -34,7 +34,7 @@ local function machine(opts)
 		local region = "att_reg_" .. i
 		if opts.dead and opts.dead[key] then region = nil end
 		table.insert(factions, { name = key, human = humans[key], regions = { region }, treasury = humans[key] and 1 or 5000 - i * 100,
-			leader_cqi = 100 + i })
+			leader_cqi = not (opts.no_leader and opts.no_leader[key]) and 100 + i or nil })
 	end
 	table.insert(factions, { name = "mk_fact_sicily", human = humans.mk_fact_sicily, regions = { "r_sicily" }, religion = "att_rel_chr_catholic", leader_cqi = 900 })
 	table.insert(factions, { name = "mk_fact_france", human = humans.mk_fact_france, regions = { "r_france" }, leader_cqi = 901 })
@@ -311,10 +311,67 @@ test("An old MP save whose emperor is dead plays on, the same on every machine",
 	end
 	local a, env_a = run("mk_fact_bavaria")
 	local b, env_b = run("mk_fact_saxony")
-	-- HREF-8: 1212's Emperor_Check blocks its own election, so the dead emperor stays. Same on every machine.
 	eq(env_a.mkHRE.emperor_key, env_b.mkHRE.emperor_key)
+	ok(env_a.mkHRE.emperor_key ~= "mk_fact_hre", "the dead emperor stayed (HREF-8)")
 	eq(a.log, b.log)
 	eq(env_a.errors, {})
+end)
+
+-- HREF-8, HREL-5: a dead emperor with no pretender is replaced by election.
+
+local function dead_emperor(opts)
+	opts = opts or {}
+	opts.new_game = true
+	opts.dead = { mk_fact_hre = true }
+	opts.regions = { "att_reg_2", "att_reg_3", "att_reg_4" }
+	local m, env = machine(opts)
+	env.mkHRE.factions_to_states_start.mk_fact_trier = "loyal" -- an AI loyalist votes while the emperor is dead (HREL-5)
+	env.Add_HRE_Listeners()
+	env.mkHRE.emperor_replacement_cooldown = 0
+	env.mkHRE.emperor_pretender_key = "nil"
+	return m, env
+end
+
+test("HREF-8: a dead emperor with no pretender is replaced at a human's turn start, the same on every machine", function()
+	local function run(local_faction)
+		local m, env = dead_emperor({ local_faction = local_faction })
+		turn_start(m, env, "mk_fact_bavaria")
+		return m, env
+	end
+	local a, env_a = run("mk_fact_bavaria")
+	local b, env_b = run("mk_fact_saxony")
+	ok(env_a.mkHRE.emperor_key ~= "mk_fact_hre", "the dead emperor stayed")
+	ok(env_a.HasValue(env_a.mkHRE.factions, env_a.mkHRE.emperor_key), "the new emperor is not a member: " .. tostring(env_a.mkHRE.emperor_key))
+	eq(env_a.mkHRE.election_in_progress, false)
+	eq(env_a.mkHRE.emperor_key, env_b.mkHRE.emperor_key)
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+	eq(env_a.errors, {})
+end)
+
+test("HREF-8: in SP a dead emperor is replaced too, and the next election is not blocked", function()
+	local m, env = dead_emperor({ multiplayer = false, humans = { mk_fact_bavaria = true } })
+	turn_start(m, env, "mk_fact_bavaria")
+	ok(env.mkHRE.emperor_key ~= "mk_fact_hre", "the dead emperor stayed")
+	eq(env.mkHRE.election_in_progress, false)
+	eq(env.errors, {})
+end)
+
+test("HREL-5: a loyal elector votes for the strongest loyalist while the emperor is dead", function()
+	local m, env = dead_emperor()
+	env.mkHRE.elector_votes.mk_fact_trier = nil
+	env.mkHRE:Check_Faction_Votes_HRE_Elections("mk_fact_trier")
+	ok(env.mkHRE.elector_votes.mk_fact_trier ~= nil, "no vote cast")
+	eq(env.errors, {})
+end)
+
+test("HREF-8: the panel opens while the emperor's faction has no leader, and records no name for him", function()
+	for _, mp in ipairs({ false, true }) do
+		local m, env = machine({ new_game = true, multiplayer = mp, humans = { mk_fact_bavaria = true }, no_leader = { mk_fact_hre = true } })
+		env.Add_HRE_Listeners()
+		env.mkHRE:OpenHREPanel()
+		eq(env.mkHRE.emperors_names_numbers[""], nil)
+	end
 end)
 
 test("HRE-3: reform votes do not depend on cm:is_new_game(), which can differ between machines after a save", function()

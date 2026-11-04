@@ -341,6 +341,12 @@ end
 function CharacterTurnStart_Population(context)
 	CheckArmyReplenishment(context:character());
 
+	if context:character():has_region() == false then
+		POPULATION_UNITS_IN_RECRUITMENT[tostring(context:character():cqi())] = nil;
+		POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())] = nil;
+		return;
+	end
+
 	if context:character():region():owning_faction() ~= context:character():faction() then
 		POPULATION_UNITS_IN_RECRUITMENT[tostring(context:character():cqi())] = nil;
 	end
@@ -355,12 +361,18 @@ end
 function CharacterTurnEnd_Population(context)
 	CheckArmyReplenishment(context:character());
 
+	if context:character():has_region() == false then
+		POPULATION_UNITS_IN_RECRUITMENT[tostring(context:character():cqi())] = nil;
+		POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())] = nil;
+		return;
+	end
+
 	if context:character():region():owning_faction() ~= context:character():faction() then
 		POPULATION_UNITS_IN_RECRUITMENT[tostring(context:character():cqi())] = nil;
 	end
 
 	if POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())]  then
-		if not context:character():region():name() == POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())] then
+		if context:character():region():name() ~= POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())] then
 			POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(context:character():cqi())] = nil;
 		end
 	end
@@ -409,7 +421,7 @@ function CheckArmyReplenishment(character)
 						local unit_strength = math.floor((unit_cost * (force_unit_strengths[i] / 100)) + 0.5);
 						local unit_class = unit_population_table[2];
 
-						replenishment_costs[unit_class] = unit_cost - unit_strength;
+						replenishment_costs[unit_class] = replenishment_costs[unit_class] + unit_cost - unit_strength;
 					end
 				end
 
@@ -512,6 +524,12 @@ end]]--
 function ForceAdoptsStance_Population(context)
 	local force = context:military_force();
 	local general = force:general_character();
+
+	if general:has_region() == false then
+		POPULATION_REGIONS_CHARACTERS_RAIDING[tostring(general:cqi())] = nil;
+		return;
+	end
+
 	local region = general:region();
 	local region_name = region:name();
 	local stance = context:stance_adopted();
@@ -534,8 +552,8 @@ function RegionRebels_Population(context)
 		local population = POPULATION_REGIONS_POPULATIONS[region_name][i];
 		local manpower = POPULATION_REGIONS_MANPOWER[region_name][i];
 	
-		POPULATION_REGIONS_POPULATIONS[region_name][i] = toupper(population - (population * POPULATION_REBELLION_POPULATION_LOSS));
-		POPULATION_REGIONS_MANPOWER[region_name][i] = toupper(manpower - (manpower * POPULATION_REBELLION_POPULATION_LOSS));
+		POPULATION_REGIONS_POPULATIONS[region_name][i] = math.floor(population - (population * POPULATION_REBELLION_POPULATION_LOSS));
+		POPULATION_REGIONS_MANPOWER[region_name][i] = math.floor(manpower - (manpower * POPULATION_REBELLION_POPULATION_LOSS));
 	end
 end
 

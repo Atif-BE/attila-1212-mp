@@ -303,8 +303,10 @@ function FactionTurnStart_Annex(context)
 		end
 	end
 
-	for i = 1, #FACTIONS_TO_FACTIONS_VASSALIZED[faction_name] do
-		local vassalized_faction_name = FACTIONS_TO_FACTIONS_VASSALIZED[faction_name][i];
+	local vassals = DeepCopy(FACTIONS_TO_FACTIONS_VASSALIZED[faction_name]);
+
+	for i = 1, #vassals do
+		local vassalized_faction_name = vassals[i];
 		local vassal_faction = cm:model():world():faction_by_key(vassalized_faction_name);
 
 		if vassal_faction:is_null_interface() == false and (FACTIONS_VASSALIZED_ANNEXATION_TIME[vassalized_faction_name] == nil or FACTIONS_VASSALIZED_ANNEXING[vassalized_faction_name] == false) then

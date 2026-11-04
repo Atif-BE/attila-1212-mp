@@ -36,6 +36,7 @@
 
 ### HRER-5 LOW — Uses an undefined global `context` in a model call
 - Where: `:196-197`, `cm:grant_faction_handover(..., turn_number-1, turn_number-1, context)`. `context` is not defined in `Pass_Reform`, so it is nil unless a global named `context` exists. It behaves the same on every machine. UNVERIFIED whether the engine accepts nil there.
+- **Status:** ACCEPTED, no change (2026-11-04). Reform 9 passed on the rig on 2026-11-03 (HRER-6): the AI members were annexed through this call, so the engine takes the nil. Dropping the argument would change the argument count the engine sees, which has not been seen in game.
 - `Remove_Vote_Reform` (`:250-256`) removes from the table while iterating forward. That is harmless for a single entry.
 
 ### HRER-6 HIGH — Reform 9 annexes human members

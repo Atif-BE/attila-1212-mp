@@ -558,7 +558,7 @@ function mkHRE:Check_Faction_Votes_HRE_Elections(faction_name)
                 self:Cast_Vote_For_Faction(faction_name, self.emperor_key)
             end
         else
-            local strongest = self:Find_Strongest_Faction_HRE_Elections({"loyal","puppet"}) or faction_name
+            local strongest = self:Find_Strongest_Factions_HRE_Elections({"loyal","puppet"})[1] or faction_name
             self:Cast_Vote_For_Faction(faction_name, strongest)
         end
 

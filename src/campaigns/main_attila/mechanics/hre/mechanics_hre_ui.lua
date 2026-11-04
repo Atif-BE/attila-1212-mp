@@ -439,8 +439,13 @@ function mkHRE:OpenHREPanel()
 	local tx_pretender_uic = UIComponent(UIComponent(panHRE:Find(3)):Find("tx_pretender"));
 	local btnHREPolicies = UIComponent(panHRE:Find("hre_policies"));
 	local hre_emperor_faction = cm:model():world():faction_by_key(self.emperor_key);
-	local hre_emperor_forename = hre_emperor_faction:faction_leader():get_forename();
+	local hre_emperor_forename = "";
 	local emperor_number = "";
+
+	if hre_emperor_faction:has_faction_leader() then
+		hre_emperor_forename = hre_emperor_faction:faction_leader():get_forename();
+	end
+
 	local name_localisation = NAMES_TO_LOCALISATION[hre_emperor_forename] or "Name Not Found";
 	local hre_regions_owned = 0;
 
@@ -485,7 +490,7 @@ function mkHRE:OpenHREPanel()
 	if self.emperors_names_numbers[hre_emperor_forename] then
 		emperor_number = self.emperors_roman_numerals[self.emperors_names_numbers[hre_emperor_forename]];
 	else
-		if cm:is_multiplayer() == false then
+		if cm:is_multiplayer() == false and hre_emperor_forename ~= "" then
 			self.emperors_names_numbers[hre_emperor_forename] = 1;
 		end
 
