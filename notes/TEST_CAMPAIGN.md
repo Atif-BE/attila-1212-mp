@@ -10,7 +10,6 @@ Population left this campaign on 2026-11-04 (user: it worked). Its results and w
 ## Setup (both PCs, identical)
 - **Packs:** `!!1212ad_mp_desync_fixes.pack`, `!!1212ad_mp_tracer.pack` and `!!1212ad_mp_testtrigger.pack` from `build/`, above the 1212 packs. Same files on both PCs.
   - The test-trigger pack must be the Buffer States one (built 2026-11-04 or later). The older one runs the HRE scenarios.
-  - **Untick `git push1212ad_mp_testtrigger.pack`** if the launcher lists it: it is a stale copy of an older test-trigger pack.
   - Nobody applies the slots patch.
 - **TWASE (our fork's build) on both PCs.** After loading, `print(MP_Send_Available())` in each TWASE console must print `true`, and the handshake in the TWASE log shows `p=10`. Without TWASE the release and trade buttons never activate in MP.
 - **New co-op campaign. Host: the Holy Roman Empire. Client: Bohemia.** The test-trigger pack only acts in a campaign that had it from turn 1.
