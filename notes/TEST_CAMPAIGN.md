@@ -46,6 +46,13 @@ If the game desyncs, note the turn and what was being clicked. After a crash, re
 
 ## Session log
 
+**2026-11-04 21:16, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `occupation_ready` (turn 3 version), TWASE `p=11`, into turn 6. No desync (user: "worked flawlessly").**
+Logs: `..._mk_fact_hre_20261104_211642.log`, `..._mk_fact_bohemia_20261104_211642.log`, read while the game ran on.
+- **Both PCs agree:** every `D` (7,083), `S` (925) and `E` (1,979) line through turn 5 is identical, every host `D` line so far matches the client's, and the `A scenario` lines match.
+- **Turn 3:** targets Angulus (Denmark) for the HRE and Savaria (Hungary) for Bohemia. Each war came at its own human's turn start, and each call to arms opened alone and was answered. 1212's Sicily war on turn 2 was answered as usual.
+- **OCC-3 passed for a gift to the other human:** turn 6, the HRE captured Angulus, picked Bohemia in the gift list and occupied. `occupation_gift` ran on both PCs; Angulus is Bohemia's in both logs.
+- Not in the logs yet: Bohemia's gift to an AI (Savaria still Hungary's at turn 6).
+
 **2026-11-04 21:06, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `occupation_ready` (first version), stuck on turn 2. No desync.**
 - At the HRE's turn-2 start three wars came together: the pack's HRE–Denmark (target Angulus) and Bohemia–Hungary (target Savaria), and 1212's own HRE–Sicily. Bohemia's PC got two "ally attacked" prompts; the first closed unanswered when the second opened (`PanelClosedCampaign ally_attacked` with no click), the second was answered (join). The HRE answered its one prompt.
 - The host's End Turn then stayed greyed (user); the host's log has no End Turn click on turn 2. Most likely the engine waits for Bohemia's lost answer.

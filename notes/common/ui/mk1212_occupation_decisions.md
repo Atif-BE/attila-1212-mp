@@ -33,7 +33,7 @@
   - A tracked vassal that is now at war with the sender is still accepted, as in SP.
 - **Seen in review, LOW:** if the send path drops between the panel opening and the timer (the other PC re-announcing, e.g. after a battle rebuilds its Lua state), the pick is lost and the settlement is simply occupied, with no message. Not a desync. On the rig checklist.
 - **Review (separate agent):** no desync, no SP or save change. Fixed from it: the SP test also compares the panel side; the notes above.
-- **In-game:** not yet tested. The test-trigger pack sets up a capture on turn 2 (`mk1212_mp_testtrigger.md`).
+- **In-game (rig, 2026-11-04 21:16, 2 instances, 1 PC): PASSED for a gift to the other human (user: "worked flawlessly").** On turn 6 the HRE captured Angulus, opened the gift list, picked Bohemia and occupied. `occupation_gift` ran on both PCs, and Angulus is Bohemia's in both logs. Every `D`/`S`/`E` line is identical through turn 5 (the logs were read while the game ran on). Not yet seen: a gift to an AI ally or vassal, a gift right after a fought assault, and two real PCs. The test-trigger pack sets up the capture (`mk1212_mp_testtrigger.md`).
 
 ## Dependencies
 - `FindClosestRegion`, `FactionIsAlive`, `HasValue` (common), `FACTIONS_TO_FACTIONS_VASSALIZED` (vassal tracking), `Get_DFN_Localisation`, `FACTIONS_WITH_IMAGES`, `UI_LOCALISATION`.
