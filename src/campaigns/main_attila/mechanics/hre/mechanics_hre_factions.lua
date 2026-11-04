@@ -733,9 +733,6 @@ function mkHRE:Emperor_Check()
                     -- Set cooldown to prevent rapid re-elections
                     self.emperor_replacement_cooldown = 2
                     
-                    -- Start election process
-                    self.election_in_progress = true
-                    
                     local election_success = pcall(function()
                         self:Refresh_HRE_Elections()
                         self:Process_Election_Result_HRE_Elections()

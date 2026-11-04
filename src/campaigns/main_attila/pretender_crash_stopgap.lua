@@ -81,7 +81,7 @@ function Check_Pretender_Factions_Stopgap()
 				for j = 0, region_list:num_items() - 1 do
 					local region = region_list:item_at(j);
 
-					if faction_parent and (faction_parent:region_list():num_items() < 0 or faction_parent:military_force_list():num_items() < 0) then
+					if faction_parent and faction_parent:region_list():num_items() > 0 then
 						cm:transfer_region_to_faction(region:name(), FACTIONS_CAUSING_CRASHING_ALT_FACTIONS[i]);
 					else			
 						cm:set_region_abandoned(region:name());

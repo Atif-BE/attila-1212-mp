@@ -33,6 +33,12 @@
 - Fix direction: save it or remove it. It is only needed because of the recursion from `Replace_Emperor` back into elections.
 
 ### HREL-5 LOW — Calls a function that does not exist
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Fix:** the call uses the plural `Find_Strongest_Factions_HRE_Elections({"loyal","puppet"})` and takes its first entry, falling back to the voter as before (`src/.../mechanics_hre_elections.lua`, `Check_Faction_Votes_HRE_Elections`).
+- **SP change, deliberate (bug fix):** a loyal or puppet AI elector now votes for the strongest loyalist while the emperor is dead. Before, the error ended `Refresh_HRE_Elections` there, which is also why HREF-8's election never ran.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`, "HREL-5: a loyal elector votes ...", and the HREF-8 tests.
+- **Confidence reason:** a plain missing function; the helper is model state only (regions, allies, treasury, armies) and draws no random numbers.
+- **In-game:** not yet tested.
 - Where: `:550` calls `self:Find_Strongest_Faction_HRE_Elections` (singular). Only `Find_Strongest_Factions_HRE_Elections` (plural) exists (`:297`).
 - What: a loyal or puppet elector voting while the emperor is dead throws. The outer `pcall` in the wrapper (`:29`) catches it. It fails the same way on every machine, so it is not an MP issue on its own.
 

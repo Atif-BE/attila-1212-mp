@@ -106,3 +106,29 @@ test("STOP-1: a separatist faction with no regions or armies is left alone", fun
 	fire(m, "FactionTurnStart", "mk_fact_france")
 	eq_log(m.log, {})
 end)
+
+-- 1212's check was "< 0", never true: the regions now go to the parent faction while it holds a region.
+test("STOP-2: a separatist's regions go to the parent faction when it holds a region, else are abandoned, in SP and MP", function()
+	local cases = {
+		{ parent = { regions = { "r_parent" } }, want = { { "transfer_region_to_faction", "r_a", "mk_fact_cumans" }, { "transfer_region_to_faction", "r_b", "mk_fact_cumans" } } },
+		{ parent = { forces = { { cqi = 90 } } }, want = { { "set_region_abandoned", "r_a" }, { "set_region_abandoned", "r_b" } } }, -- armies only: maybe a horde
+	}
+	for _, case in ipairs(cases) do
+		local parent = case.parent
+		for _, multiplayer in ipairs({ false, true }) do
+			local world = {}
+			for i, f in ipairs(WORLD) do world[i] = f end
+			world[6] = { name = "mk_fact_cumans", regions = parent.regions, forces = parent.forces }
+			local m = Mock.new({ multiplayer = multiplayer, turn = 20, factions = world })
+			local env = Scenario.load(m, { "pretender_crash_stopgap.lua" })
+			env.Add_Stopgap_Listeners()
+			m.log = {} -- SP checks at start-up too, and the mock does not move regions
+			fire(m, "FactionTurnStart", "mk_fact_france")
+			local regions = {}
+			for _, e in ipairs(m.log) do
+				if e[1] == "transfer_region_to_faction" or e[1] == "set_region_abandoned" then table.insert(regions, e) end
+			end
+			eq(regions, case.want)
+		end
+	end
+end)

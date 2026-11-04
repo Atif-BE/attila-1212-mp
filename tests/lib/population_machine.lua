@@ -22,7 +22,7 @@ function P.machine(opts)
 	local client_units = opts.client_units or { general, { key = P.UNIT, strength = 100 } }
 	local factions = {
 		{ name = P.HOST, human = true, regions = { P.REGIONS[1] }, buildings = { [P.REGIONS[1]] = { { name = P.CASTLE } } },
-			techs = opts.techs, sieges = opts.sieges,
+			techs = opts.techs, sieges = opts.sieges, ports = opts.host_ports,
 			forces = opts.host_forces or { { cqi = P.HOST_GENERAL, x = 1, y = 1, region = P.REGIONS[1], unit_details = host_units } } },
 		{ name = P.CLIENT, human = opts.client_human ~= false, regions = { P.REGIONS[2] }, buildings = { [P.REGIONS[2]] = { { name = P.CASTLE } } },
 			techs = opts.techs,
@@ -30,7 +30,7 @@ function P.machine(opts)
 		{ name = P.AI, regions = { P.REGIONS[3] }, buildings = { [P.REGIONS[3]] = { { name = P.CASTLE } } }, techs = opts.techs },
 	}
 	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction or P.HOST,
-		new_game = opts.new_game ~= false, turn = opts.turn or 2, seed = 3, factions = factions })
+		new_game = opts.new_game ~= false, turn = opts.turn or 2, seed = 3, factions = factions, stable_interfaces = opts.stable_interfaces })
 	m.factions = factions
 	local scripts = { "common/mk1212_common.lua" }
 	for _, s in ipairs(opts.scripts or {}) do table.insert(scripts, s) end

@@ -31,7 +31,7 @@ end
 local function machine(net, local_faction, opts)
 	opts = opts or {}
 	local m, env = P.machine({ net = net, local_faction = local_faction, no_twase = opts.no_twase, multiplayer = opts.multiplayer,
-		host_forces = host_forces(), scripts = opts.multiplayer == false and {} or { "common/mk1212_mp_send.lua" } })
+		host_forces = host_forces(), host_ports = { [P.REGIONS[1]] = true }, scripts = opts.multiplayer == false and {} or { "common/mk1212_mp_send.lua" } })
 	local tooltip = { text = "" }
 	env.UIComponent = function() return ui(tooltip) end
 	env.Add_Population_Listeners()
@@ -195,6 +195,20 @@ test("POPUI-3: a disband refunds the disbanded unit on every machine once it has
 	hm.run_timers()
 	net.deliver()
 	eq(manpower(henv, P.REGIONS[1], 3), before + 130, "refunded once")
+	same_everywhere(hm, henv, cm_, cenv)
+	eq(errors(hm), {})
+	eq(errors(cm_), {})
+end)
+
+test("POP-6: a disband at sea refunds the unit to the faction's closest port on every machine, as SP now does", function()
+	local net, hm, henv, cm_, cenv = session()
+	host_army({ hm, cm_ }, function(forces) forces[1].at_sea = true end)
+	local before = manpower(henv, P.REGIONS[1], 3)
+	disband(hm)
+	disband_lands({ hm, cm_ })
+	hm.run_timers()
+	net.deliver()
+	eq(manpower(henv, P.REGIONS[1], 3), before + 130)
 	same_everywhere(hm, henv, cm_, cenv)
 	eq(errors(hm), {})
 	eq(errors(cm_), {})

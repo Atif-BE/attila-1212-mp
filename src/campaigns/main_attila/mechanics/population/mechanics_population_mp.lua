@@ -297,6 +297,9 @@ local function population_mp_check_watch(watch)
 
 	if character:has_region() then
 		population_mp_send_refund(watch.cqi, character:region():name(), refund);
+	else
+		local port = FindClosestPort(character:logical_position_x(), character:logical_position_y(), character:faction());
+		population_mp_send_refund(watch.cqi, port:name(), refund);
 	end
 
 	watch.units = current;

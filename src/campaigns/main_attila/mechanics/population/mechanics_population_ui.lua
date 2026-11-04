@@ -127,6 +127,19 @@ function Population_UI_Get_Growth_Factor(growth)
 	return "\nProjected Growth: "..color.."("..symbol..growth.."%)".."[[/rgba]]";
 end
 
+function Population_UI_Unit_Card_Tooltip_Base(tooltip_text)
+	local splitstr = SplitString(tooltip_text, "||");
+
+	if splitstr[1] then
+		return splitstr[1];
+	end
+
+	local base = string.gsub(tooltip_text, "\n\nLeft%-click to select%.$", "");
+	base = string.gsub(base, "\n\nUsed Manpower: [^\n]*$", "");
+
+	return base;
+end
+
 function OnComponentMouseOn_Population_UI(context)
 	if string.find(context.string, "effect_bundle") then
 		local root = cm:ui_root();
@@ -152,8 +165,9 @@ function OnComponentMouseOn_Population_UI(context)
 			local unit_class_string = POPULATIONS_CLASSES_STRINGS[unit_class];
 
 			if unit_class_string then
-				local splitstr = SplitString(UIComponent(context.component):GetTooltipText(), "\n");
-				local oldToolTip = splitstr[1];
+				local tooltip_text = UIComponent(context.component):GetTooltipText();
+				local splitstr = SplitString(tooltip_text, "\n");
+				local oldToolTip = splitstr[1] or tooltip_text;
 				local newToolTip = "";
 
 				if not LAST_CHARACTER_SELECTED:faction():is_horde() then
@@ -199,8 +213,7 @@ function OnComponentMouseOn_Population_UI(context)
 		local unit_card_uic = UIComponent(context.component);
 		local merc_icon_uic = UIComponent(unit_card_uic:Find("merc_icon"));
 		local strength_number = UIComponent(unit_card_uic:Find("unit_strength_number")):GetStateText();
-		local splitstr = SplitString(UIComponent(context.component):GetTooltipText(), "||");
-		local oldToolTip = splitstr[1];
+		local oldToolTip = Population_UI_Unit_Card_Tooltip_Base(UIComponent(context.component):GetTooltipText());
 		local queue_number = string.gsub(context.string, "LandUnit ", "");
 
 		if tonumber(queue_number) > 0 and merc_icon_uic:Visible() == false and LAST_CHARACTER_SELECTED:faction():is_horde() == false then
@@ -296,8 +309,7 @@ function OnComponentLClickUp_Population_UI(context)
 		local unit_card_uic = UIComponent(context.component);
 		local merc_icon_uic = UIComponent(unit_card_uic:Find("merc_icon"));
 		local strength_number = UIComponent(unit_card_uic:Find("unit_strength_number")):GetStateText();
-		local splitstr = SplitString(UIComponent(context.component):GetTooltipText(), "||");
-		local oldToolTip = splitstr[1];
+		local oldToolTip = Population_UI_Unit_Card_Tooltip_Base(UIComponent(context.component):GetTooltipText());
 		local queue_number = string.gsub(context.string, "LandUnit ", "");
 
 		if tonumber(queue_number) > 0 and merc_icon_uic:Visible() == false and LAST_CHARACTER_SELECTED:faction():is_horde() == false then
@@ -428,7 +440,7 @@ function TimeTrigger_Population_UI(context)
 									if LAST_CHARACTER_SELECTED:has_region() then
 										Change_Manpower_Region(LAST_CHARACTER_SELECTED:region():name(), unit_class, unit_strength);
 									else
-										local region = FindClosestPort(x, y, LAST_CHARACTER_SELECTED:faction());
+										local region = FindClosestPort(LAST_CHARACTER_SELECTED:logical_position_x(), LAST_CHARACTER_SELECTED:logical_position_y(), LAST_CHARACTER_SELECTED:faction());
 										Change_Manpower_Region(region:name(), unit_class, unit_strength);
 									end
 

@@ -48,7 +48,12 @@
 ### ANNEX-5 LOW: a handover stops the turn-start listener at an error when the master has another vassal after it (same on every machine)
 - Where: `original/campaigns/main_attila/mechanics/mechanics_annex_vassals.lua:114-190`. The loop `for i = 1, #FACTIONS_TO_FACTIONS_VASSALIZED[faction_name]` removes the annexed vassal from that list (`:166-171`, `:194-199`) while iterating it with the count taken at the start. The next index then reads past the end: `faction_by_key(nil)` errors (`:115`).
 - What: the error ends `FactionTurnStart_Annex` for that turn after the handover and `Stop_Annexing_Vassal` have run, and the vassal after the annexed one is skipped. EH-1 contains the error. The same thing happens on every machine and in SP, so it is not a desync.
-- Not fixed (it would change SP; needs a decision). The MP offer is its own listener (`FactionTurnStart_Annex_MP`), so it still runs on that turn. Tests use one vassal per master where a handover happens, because the mock does not contain listener errors.
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Fix:** `FactionTurnStart_Annex` loops over a copy of the master's vassal list (`DeepCopy`), so a handover or an abort that removes the vassal from the real list no longer shifts the loop (`src/campaigns/main_attila/mechanics/mechanics_annex_vassals.lua`).
+- **SP change, deliberate (bug fix):** the vassals after an annexed or aborted one are processed that same turn (countdown, AI master's next annexation start), in their old order.
+- **Proof:** `tests/mechanics/mechanics_annex_vassals_test.lua`, "ANNEX-5": after a handover the AI master (SP and MP) starts annexing the next vassal; after an abort the next vassal's annexation time is set. Both failed before with `faction_by_key(nil)`.
+- **Confidence reason:** the cause is the shifting index, removed; model state only.
+- **In-game:** not yet tested.
 
 ### ANNEX-6 LOW: a vassal key that is not in the world would error at the master's turn start (same on every machine, reachability unknown)
 - **Status:** FIXED (2026-11-03, user's go-ahead) | Confidence: HIGH

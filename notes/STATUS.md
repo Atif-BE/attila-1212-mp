@@ -162,9 +162,9 @@ These come up again and again. Each needs one shared solution before any script 
 | Pope: favour, succession | Active | MEDIUM (PFAV-2 fixed) | Succession uses a queued kill (POPE-6). The excommunication-lift error. Double registration on revival. |
 | Pope: crusades | Enabled in MP (CRUS-1..11): **with TWASE on every PC humans join with SP's army button (PUI-5, the bundle on the army clicked); without it** by synced dilemma (PUI-1). The armies on crusade are wiped at each crusade's end (PUI-6, decided). | MEDIUM | Start and joins seen 2026-10-31 (2 instances, 1 PC); the crusade's end not yet |
 | Pope: UI, college | SP-only / not required | HIGH | Crusader recruitment stays SP-only (PUI-2) |
-| HRE (8 files) + HRE and Sicily story | **On in MP** (`notes/mechanics/hre/MP_PLAN.md`). **With TWASE on every PC the panel's vote, back, decree and reform buttons act as in SP (HREU-4); without it the panel is view only.** Reform 9 annexes only AI members (HRER-6). A queued kingdom question re-checks the HRE at the answer (HREF-11). | HIGH | Q13 identical on the rig, two real PCs left; HREF-8 open; slice D seen on the rig 2026-11-03 |
+| HRE (8 files) + HRE and Sicily story | **On in MP** (`notes/mechanics/hre/MP_PLAN.md`). **With TWASE on every PC the panel's vote, back, decree and reform buttons act as in SP (HREU-4); without it the panel is view only.** Reform 9 annexes only AI members (HRER-6). A queued kingdom question re-checks the HRE at the answer (HREF-11). | HIGH | Q13 identical on the rig, two real PCs left; HREF-8 fixed 2026-11-04 (dead emperor replaced); slice D seen on the rig 2026-11-03 |
 | Population (3 files) | **On in MP** (slice B, `mechanics/population/MP_PLAN.md`). With TWASE on every PC, recruit, dequeue, disband and replace clicks spend and refund through `MP_Send`, as in SP (slice C, POPUI-1..4, protocol 9). Without it they spend and refund nothing | MEDIUM | Old MP saves are set up at load (POP-1). The technology and raiding loops are sorted in MP (POP-5, POP-9). HRE and Annex call Population in MP as in SP (HRED-4, ANNEX-2). **Rig 2026-11-04 (2 instances, 1 PC): recruit and dequeue on both PCs, every `D region:` line identical.** Disband and replacement unseen |
-| Annex Vassals | Enabled in MP: **with TWASE on every PC the diplomacy button starts or aborts an annexation at once, as in SP (ANNEX-7), and no annex pop-up comes; without it** human masters choose by synced dilemma with snooze choices (ANNEX-1); AI unchanged | MEDIUM | ANNEX-5 (1212 loop error after a handover, same on every machine) open; ANNEX-6 fixed |
+| Annex Vassals | Enabled in MP: **with TWASE on every PC the diplomacy button starts or aborts an annexation at once, as in SP (ANNEX-7), and no annex pop-up comes; without it** human masters choose by synced dilemma with snooze choices (ANNEX-1); AI unchanged | MEDIUM | ANNEX-5 and ANNEX-6 fixed (1212 loop errors) |
 | Buffer States | Enabled in MP with TWASE on every PC (BUFF-4, user 2026-11-04); off in MP without it | MEDIUM | **Release passed on the rig 2026-11-04 (2 instances, 1 PC).** The test-trigger pack sets it up on turn 2 (`mk1212_mp_testtrigger.md`) |
 | Region Trading | Enabled in MP with TWASE on every PC: AI targets (RT-3), and offers another human accepts or declines (RT-2); off in MP without TWASE | MEDIUM | RT-3 and RT-2 (decline and accept) passed on the rig 2026-11-04 (2 instances, 1 PC). Open, deferred (user, 2026-11-04): the trade panel looks wrong, to compare with SP |
 | Decisions | MP: **with TWASE on every PC the panel acts at once (DEC-UI-5) and no decision pop-ups come (DEC-UI-6); without it** panel view only (DEC-UI-3); Poland, Armenia, Spain, Italy, Golden Horde, Ilkhanate, Persia and Byzantium decisions done (KPOL-2, KARM-2, KSPA-2, KITA-2, KGH-2, KILK-2, KPER-2, KBYZ-2); and Ask the Pope for money (PFAV-7); the Roman Empire (BYZR-4); the rank-ups stay automatic but are shown in the panel (DFN-5). Every 1212 decision is now in the MP panel. Snooze choices on every decision dilemma (MPC-1). | HIGH | Blocker 1, phase 3 |
@@ -172,12 +172,20 @@ These come up again and again. Each needs one shared solution before any script 
 
 ## Bugs that are the same on every machine (not desyncs, but noted)
 
-These are not desyncs, but fixing them changes gameplay, so each fix needs a deliberate decision and an SP regression test:
-- POP-6: rebellion population cost never applies (`toupper`). Raiders never cleared (`not a == b`). Replenishment cost overwritten.
-- POP-10: the population character turn-start/turn-end listeners fail for a character with no region (at sea), skipping that character's cleanup. About 230 `SERR` per turn on every PC.
-- `pretender_crash_stopgap.lua:82`: a `< 0` check that is never true.
-- HRE: calls to undefined functions (`elections:550`, `reforms` `grant_faction_handover`).
-- Story: nil `faction_list`/`england` (France), undefined `mission_name` (England).
+These are not desyncs, but fixing them changes gameplay, so each fix needs a deliberate decision and an SP regression test.
+
+**Fixed 2026-11-04 (user's go-ahead), SP and MP, each with a test that failed before:**
+- HREF-8 + HREL-5: a dead emperor with no pretender is now replaced by election (the stuck `election_in_progress` flag, and the missing `Find_Strongest_Faction_HRE_Elections` at `elections:550`). The HRE panel opens while the emperor's faction has no leader.
+- ANNEX-5: a handover or abort no longer stops the master's turn-start loop; the vassals after it run.
+- POP-6: rebellions cost 5% population (`toupper`), raiders clear at turn end (`not a == b`), replenishment sums the missing manpower per class, a disband at sea refunds to the closest own port (SP and MP).
+- POP-10: characters at sea no longer error in the Population character and stance listeners (about 230 `SERR` per turn).
+- POPUI-6: unit-card tooltips without a `||` no longer error on hover or click.
+- STOP-2: `pretender_crash_stopgap.lua:82`'s never-true `< 0` check: a separatist's regions now go to the parent faction if it holds a region.
+
+**Left:**
+- HRER-5 (`reforms`, `grant_faction_handover(..., context)` with a nil `context`): accepted, reform 9 passed in game through it.
+- HREF-7: `member_faction:at_war_with` on a string and a `>= 7` branch that never runs (`mechanics_hre_factions.lua:309-314`, `:508-514`).
+- The France and England story errors listed here before are fixed (FRA-1, ENG-3).
 
 ## Save/reload findings (S1): skipped by decision (2026-10-29)
 
@@ -200,7 +208,7 @@ These sessions resume a dropped campaign by creating a new lobby and loading the
     - M1: NAV-1, ENG-1, COM-2, POPE-2, MONG-4, TIM-3.
     - S1: skipped by decision.
 3. **Build blocker 1**, the U1 route (automatic, or a dilemma issued from a model event), plus its test harness support.
-4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI. **Done:** Decisions (MP panel + dilemmas, MPC-1 snoozes), Annex Vassals (ANNEX-1) and Crusades (CRUS-1..11, PUI-1). HRE is done in code (slices A-C and item 16, HREF-11). Slice D ran on the rig on 2026-11-03 with no desync. HREU-5's fix passed on the rig on 2026-11-04 (user: the count went up and down, clearly). Two real PCs are still to be seen (`notes/mechanics/hre/MP_PLAN.md`). **In progress: Population** (`notes/mechanics/population/MP_PLAN.md`, planned 2026-11-04; slices A-C done). Without TWASE, recruits cost no manpower. POP-6 is left as in SP. Buffer States on in MP through TWASE (user, 2026-11-04). Region Trading on in MP through TWASE (user, 2026-11-04): AI targets and offers between humans. Occupation decisions on in MP through TWASE (OCC-3, user, 2026-11-04): gifts on capture.
+4. **Enable SP-only scripts one at a time**, in rough order of dependency and size: Region Trading → Buffer States → Annex Vassals → Decisions → Population → HRE → Crusades/Pope UI. **Done:** Decisions (MP panel + dilemmas, MPC-1 snoozes), Annex Vassals (ANNEX-1) and Crusades (CRUS-1..11, PUI-1). HRE is done in code (slices A-C and item 16, HREF-11). Slice D ran on the rig on 2026-11-03 with no desync. HREU-5's fix passed on the rig on 2026-11-04 (user: the count went up and down, clearly). Two real PCs are still to be seen (`notes/mechanics/hre/MP_PLAN.md`). **In progress: Population** (`notes/mechanics/population/MP_PLAN.md`, planned 2026-11-04; slices A-C done). Without TWASE, recruits cost no manpower. POP-6 and POP-10 fixed 2026-11-04 (user). Buffer States on in MP through TWASE (user, 2026-11-04). Region Trading on in MP through TWASE (user, 2026-11-04): AI targets and offers between humans. Occupation decisions on in MP through TWASE (OCC-3, user, 2026-11-04): gifts on capture.
 
 In-game sessions run whenever convenient, alongside this list, and work through the queue below.
 
@@ -232,4 +240,5 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | ANNEX-1 | **Begin path done 2026-10-30; "Not for 15 turns." and "Never." done 2026-10-31 (rig); "Not yet." done 2026-11-03 (rig: Croatia came back the next turn).** Left: two real PCs. The forced vassals were recorded in 1212's tracking this time; `annex1_ready` used Croatia for Hungary. | 2 |
 | CRUS / PUI-1 | **Start, cutscene and joins done on the rig 2026-10-31.** Left: "Not for 5 turns." and "Not this Crusade.", two real PCs, and **the crusade's end** (`MissionFailed`, defence army kill, owned-target dilemma), 20 turns on; it needs a longer campaign. | 2 |
 | SLOT-1 | In MP the settlement panel shows no slots/disclaimer button. | 2 |
+| 1212 bug fixes (2026-11-04) | Any session: no POP-10 `SERR` for armies at sea, no POPUI-6 `SERR` on unit-card hover. When it comes up: a dead HRE emperor gets a successor at the next human turn start (HREF-8); a rebellion lowers the region's population (POP-6); an annexing master with two vassals hands one over with no error (ANNEX-5) | 1 or 2 |
 | Q13 / HRE | **First, before trusting HRE:** an MP session with HRE on and tracer v12. Compare the `A hre_stance` lines between logs by hand: the usual diff drops `A` lines. Any difference blocks HRE. Also check that `button_hre` shows for members and comes back after each turn end (1212 only sets it inactive), and that the panel opens. **HREU-4 (TWASE on both PCs):** a member votes and backs a candidate, casts and retracts a reform vote; a human emperor issues a decree and passes a reform. Each lands identically in both logs. | 2 |

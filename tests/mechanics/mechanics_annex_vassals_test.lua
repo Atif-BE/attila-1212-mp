@@ -94,7 +94,6 @@ end)
 
 test("MP: 'Begin the annexation' starts it identically on every machine, and hands the vassal over on the same turn", function()
 	local function run(local_faction)
-		-- One vassal: a handover with more vassals stops 1212's listener at an error (ANNEX-5, same on every machine).
 		local m = machine({ local_faction = local_faction, vassals = { mk_fact_hungary = { "mk_fact_croatia" } } })
 		turn_start(m, "mk_fact_hungary", 1)
 		choose(m, "mk_fact_hungary", CROATIA, 0)
@@ -245,7 +244,7 @@ end)
 test("SP: unchanged against original/ (button start, turns, handover with Population, AI master)", function()
 	local function run(original)
 		local m, env = machine({ multiplayer = false, original = original,
-			vassals = { mk_fact_hungary = { "mk_fact_croatia" }, mk_fact_venice = { "mk_fact_bosnia" } } }) -- one each (ANNEX-5)
+			vassals = { mk_fact_hungary = { "mk_fact_croatia" }, mk_fact_venice = { "mk_fact_bosnia" } } }) -- one each: original/ errors after a handover with more (ANNEX-5)
 		env.DIPLOMACY_SELECTED_FACTION = "mk_fact_croatia"
 		turn_start(m, "mk_fact_hungary", 1)
 		m.fire("ComponentLClickUp", { string = "button_annex_vassal", component = "c" })
@@ -273,6 +272,36 @@ test("MP: the button's tooltip says a human vassal cannot be annexed (it is neve
 	m.fire("ComponentMouseOn", { string = "button_annex_vassal", component = "c" })
 	ok(tooltip and tooltip:find("cannot be annexed", 1, true), tostring(tooltip))
 	eq(annex_log(m), {})
+end)
+
+-- ANNEX-5: a handover removes the vassal from the list being looped over; the vassals after it still run.
+
+test("ANNEX-5: after a handover the master's next vassal is still processed, with no error", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local m, env = machine({ multiplayer = multiplayer, vassals = { mk_fact_venice = { "mk_fact_croatia", "mk_fact_bosnia" } },
+			delays = { mk_fact_croatia = 0, mk_fact_bosnia = 0 } })
+		env.FACTIONS_VASSALIZED_ANNEXING["mk_fact_croatia"] = true
+		env.FACTIONS_VASSALIZED_ANNEXATION_TIME = { mk_fact_croatia = 1 }
+		turn_start(m, "mk_fact_venice", 2)
+		local handovers = {}
+		for _, e in ipairs(m.log) do
+			if e[1] == "grant_faction_handover" then table.insert(handovers, { e[2], e[3] }) end
+		end
+		eq(handovers, { { "mk_fact_venice", "mk_fact_croatia" } })
+		eq(env.FACTIONS_TO_FACTIONS_VASSALIZED["mk_fact_venice"], { "mk_fact_bosnia" })
+		eq(env.FACTIONS_VASSALIZED_ANNEXING["mk_fact_bosnia"], true) -- AI master: the next vassal starts annexing
+	end
+end)
+
+test("ANNEX-5: an aborted annexation (vassal lost its home region) does not skip the next vassal either", function()
+	local m, env = machine({ multiplayer = false, vassals = { mk_fact_hungary = { "mk_fact_croatia", "mk_fact_serbia" } },
+		delays = { mk_fact_croatia = 0, mk_fact_serbia = 0 } })
+	env.FACTIONS_VASSALIZED_ANNEXING["mk_fact_croatia"] = true
+	env.FACTIONS_VASSALIZED_ANNEXATION_TIME = { mk_fact_croatia = 4 }
+	m.cm:model():world():faction_by_key("mk_fact_croatia").has_home_region = function() return false end
+	turn_start(m, "mk_fact_hungary", 2)
+	eq(env.FACTIONS_TO_FACTIONS_VASSALIZED["mk_fact_hungary"], { "mk_fact_serbia" })
+	eq(env.FACTIONS_VASSALIZED_ANNEXATION_TIME["mk_fact_serbia"], 3) -- 1 region x 3 turns: Serbia was reached
 end)
 
 -- ANNEX-6: a tracked vassal whose key is not in this session's world (faction_by_key gives a null interface)

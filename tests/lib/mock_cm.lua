@@ -27,6 +27,8 @@
 -- navy = true for is_navy. A force's force_cqi (default: its general's cqi) is the force's own cqi, so changing
 -- forces[i].cqi replaces its general; model:military_force_for_command_queue_index finds it. A unit's commander = true
 -- marks the general's own unit (has_unit_commander).
+-- opts.stable_interfaces = true: a force and its general are the same object on every lookup (by default each lookup
+-- builds new ones, so == between them is false).
 --
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors and force generals (by forces[i].cqi; null interface
@@ -168,7 +170,7 @@ function Mock.new(opts)
 			end
 			return list
 		end
-		local function build_force(fc)
+		local function make_force(fc)
 			local force
 			local general = strict("character", {
 				is_null_interface = function() return false end,
@@ -181,6 +183,7 @@ function Mock.new(opts)
 				military_force = function() return force end,
 				has_region = function() return fc.at_sea ~= true end,
 				region = function()
+					if fc.at_sea then return null_interface end
 					if fc.region then return region_by_key[fc.region] or error("mock world: unknown region " .. tostring(fc.region), 2) end
 					return strict("region", { majority_religion = function() return fc.region_religion or "att_rel_chr_catholic" end })
 				end,
@@ -212,6 +215,12 @@ function Mock.new(opts)
 				unit_list = function() return list_of(current_units(), "unit_list") end,
 			})
 			return force
+		end
+		local stable_forces = setmetatable({}, { __mode = "k" })
+		local function build_force(fc)
+			if not opts.stable_interfaces then return make_force(fc) end
+			stable_forces[fc] = stable_forces[fc] or make_force(fc)
+			return stable_forces[fc]
 		end
 		local function current_forces()
 			local list = {}
@@ -330,6 +339,8 @@ function Mock.new(opts)
 					return strict("settlement", { logical_position_x = function() return pos[1] end, logical_position_y = function() return pos[2] end })
 				end,
 				slot_list = function() return list_of(slots, "slot_list") end,
+				-- factions[i].ports = { [region] = true }
+				slot_type_exists = function(_, slot_type) return slot_type == "port" and (f.ports or {})[key] == true end,
 				has_governor = function() return governor ~= nil end,
 				governor = function() return governor or null_interface end,
 				public_order = function() return (f.public_order or {})[key] or 0 end,

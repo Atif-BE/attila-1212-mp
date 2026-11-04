@@ -61,13 +61,30 @@
 - Where: `RegionRebels_Population` `:507-508` calls `toupper(...)`, which is not defined anywhere in `original/` (grep: no `function toupper`), so the RegionRebels listener errors on the first iteration and does nothing. `CharacterTurnEnd_Population` `:333` `not a == b` is always false (precedence bug), so raiders are never cleared there. `CheckArmyReplenishment` `:382` overwrites (`=`) instead of summing cost per class. `Apply_Region_Growth_Factionwide` `:735` checks the pre-update alias (works only because it is the same table).
 - Why it matters for MP: Same on every machine, so no desync. Listed because a fix-and-enable pass will change behaviour (e.g. fixing `toupper` turns on rebellion losses).
 - Fix direction: fix while enabling, with tests.
+- **Status:** FIXED (2026-11-04, user's go-ahead; this reverses the 2026-11-04 "leave as in SP" in `MP_PLAN.md`) | Confidence: HIGH
+- **Fix** (`src/.../mechanics_population.lua` unless noted):
+  - `RegionRebels_Population`: `math.floor` instead of the undefined `toupper`, as 1212's other losses round (`* 0.95`, `* 0.80`). A rebellion now costs the region 5% of each class's population and manpower.
+  - `CharacterTurnEnd_Population`: `region():name() ~= raided region` instead of `not a == b`, so a raider who left the raided region is cleared at turn end, as at turn start.
+  - `CheckArmyReplenishment`: the missing manpower is summed per class (`+`), so the army needs enough for all its damaged units of a class, not only the last one.
+  - Disband at sea (SP, `mechanics_population_ui.lua`, `Check_Disbanded_Units`): `FindClosestPort` gets the general's own position instead of the loop index `x` and an undefined `y`. MP's disband (`mechanics_population_mp.lua`) refunds at sea to the same port, sent in the message, where it refunded nothing before.
+  - Still open, as in 1212: a faction with no region disbanding at sea errors in `FindClosestPort` (`home_region()` is a null interface). In MP that is caught by the watch's `pcall`, reported locally, and nothing is sent.
+  - `Apply_Region_Growth_Factionwide`'s alias (`:735` in `original/`) is the same table, so it is not a bug and is left.
+- **SP change, deliberate (bug fixes):** rebellions cost population, raiders clear at turn end, replenishment is blocked more often (any class short of the army's total), and a disband at sea refunds to the closest own port (the home region if there is none).
+- **Proof:** `tests/mechanics/population/population_bugs_test.lua` ("POP-6": rebellion loss, raider at turn end, replenishment sum, SP disband at sea) and `population_mp_send_test.lua` ("POP-6: a disband at sea ... on every machine"). Each failed before. The SP disband test needs the mock's `stable_interfaces` (SP's disband only diffs the army when the general compares equal to the selection, which the engine's objects are assumed to do, `MP_PLAN.md` slice D).
+- **Confidence reason:** each is a plain code bug with the intent visible in the code next to it; model state only. The SP disband line rests on the `==` assumption above, which only decides whether that line is reached.
+- **In-game:** not yet tested.
 
 ### POP-10 LOW — The character turn-start and turn-end listeners fail for a character with no region (1212's own)
 - Where: `CharacterTurnStart_Population` and `CharacterTurnEnd_Population`, `original/.../mechanics_population.lua:314` and `:328`: `context:character():region():owning_faction()`. For a character with no region (at sea), `region()` is a null interface, which has no `owning_faction`.
 - Seen: rig, 2026-11-04, 378 + 322 `SERR` lines over turns 1-3, identical on both PCs. The same with `ForceAdoptsStance_Population` (`:516` in `src/`, `general:region():name()` for a force at sea): 12 on 2026-11-04 20:36, identical on both PCs.
 - What it skips: the rest of that handler, i.e. the recruitment-mirror and raiding cleanup for that character. `CheckArmyReplenishment` runs first, so replenishment is unaffected.
 - Why it doesn't matter for MP: model state only, the same on every PC, and the same in SP (Population has always run there). A fix changes what is cleaned up, so it needs a deliberate decision and an SP regression test, as POP-6.
-- **Status:** ACCEPTED, left as in 1212 (listed in `STATUS.md`, "Bugs that are the same on every machine").
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Fix:** a character with no region (`has_region() == false`) has his recruitment and raid entries cleared and the handler ends there, at turn start and turn end. 1212's rule clears the recruitment entry outside the character's own region, and no raid is possible at sea. `ForceAdoptsStance_Population` clears the raid entry for a force at sea and returns, so no raid is recorded there and no growth is recomputed for a region it is not in.
+- **SP change, deliberate (bug fix):** the cleanup now happens for characters at sea, where 1212's handler errored before reaching it. About 230 `SERR` per turn should go from the logs.
+- **Proof:** `tests/mechanics/population/population_bugs_test.lua`, "POP-10" (both character events, SP and MP, and the stance change). The mock now gives a character at sea a null region, as the engine does.
+- **Confidence reason:** the error is gone and model state only; what the engine does with a queue at sea is not checked, but the clear follows 1212's own "not in own region" rule.
+- **In-game:** not yet tested. A rig log should show no POP-10 `SERR`.
 
 ### POP-7 LOW — `is_human()` checks are model state (deterministic), but run once per human
 - Where: `:233` (raider cleanup on human `FactionTurnStart`), `:535` (UnitTrained only tracks human recruitment).

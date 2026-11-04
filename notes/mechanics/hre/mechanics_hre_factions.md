@@ -58,6 +58,12 @@
 - Both fail identically on every machine. Listed only so nobody mistakes them for MP bugs.
 
 ### HREF-8 MEDIUM — `Emperor_Check` blocks its own election (same on every machine, SP too)
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Fix:** `Emperor_Check` no longer sets `election_in_progress` before calling `Process_Election_Result_HRE_Elections`, which sets and clears it itself (`src/.../mechanics_hre_factions.lua`, the `need_election` branch). The election also needed HREL-5 (`mechanics_hre_elections.md`): with the emperor dead, a loyal AI elector's vote errored inside `Refresh_HRE_Elections`, so no election ran even with this flag fixed. The panel no longer errors when the emperor's faction has no leader: `OpenHREPanel` checks `has_faction_leader()` first, shows "Name Not Found" and records no name number for him (`src/.../mechanics_hre_ui.lua`).
+- **SP change, deliberate (bug fix):** a dead emperor with no pretender is now replaced by election at the next human turn start (MP: once per round), as 1212 means to do. Before, the empire kept a dead emperor, and the stuck flag also blocked the next leader-death election until a reload.
+- **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`, "HREF-8": a dead emperor is replaced by a living member, the flag ends cleared, the same calls and draws on two machines; the same in SP; an old MP save with a dead emperor now gets a new one; the panel opens, SP and MP, with no leader. Each failed before the change.
+- **Confidence reason:** the cause is the flag and the missing function, both removed; the election itself is 1212's own code, already run in game on the rig (forced election, 2026-11-03).
+- **In-game:** not yet tested.
 - Where: `original/.../mechanics_hre_factions.lua:666`, then `mechanics_hre_elections.lua:137`.
 - What: it sets `election_in_progress`, then `Process_Election_Result_HRE_Elections` returns at once because that flag is set. Nothing clears it. So a dead emperor with no pretender gets no successor, and the same flag blocks the next `CharacterBecomesFactionLeader` election until a reload.
 - Status: OPEN, not fixed: a gameplay change, for a deliberate decision like POP-6. Not a desync. The panel also errors on a dead emperor (`mechanics_hre_ui.lua:349`, UI only).

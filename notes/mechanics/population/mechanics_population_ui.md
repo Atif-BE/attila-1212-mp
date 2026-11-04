@@ -45,7 +45,13 @@
 - Where: `OnComponentMouseOn_Population_UI`, `original/.../mechanics_population_ui.lua:197-207`: `oldToolTip` is `splitstr[1]`, which is nil when the hovered tooltip has no text yet, and `:207` concatenates it.
 - Seen: rig, 2026-11-04, 3 `SERR` lines on the hovering PC only.
 - Why it doesn't matter for MP: UI only, on the hovering PC; it changes no state. The same happens in SP.
-- **Status:** ACCEPTED, left as in 1212.
+- **Status:** FIXED (2026-11-04, user's go-ahead) | Confidence: HIGH
+- **Cause, found on fixing:** `SplitString` (`common/mk1212_common.lua`) keeps only pieces followed by the delimiter, so any tooltip with no `||` (or, for the recruitable card, no line break) gave `nil`, not only an empty one.
+- **Likely trigger:** 1212 writes the unit card's tooltip back as `name\n\n...Left-click to select.`, with no `||`. A second hover before the engine rebuilds it found no `||`.
+- **Fix** (`src/.../mechanics_population_ui.lua`): the unit-card hover and click use `Population_UI_Unit_Card_Tooltip_Base`, which takes the text before `||`, else the text with 1212's own "Used Manpower" and "Left-click to select." lines removed, so a repeated hover gives the same tooltip instead of a longer one (found in review). The recruitable card takes the whole text when it has no line break; once 1212 has written it, it has one.
+- **Proof:** `tests/mechanics/population/population_bugs_test.lua`, "POPUI-6": unit card hover and click and the recruitable card with no delimiter (each failed before), and three hovers plus a click on a tooltip that is never rebuilt give the same text each time.
+- **Confidence reason:** UI only, on the hovering PC; tooltips with a delimiter are unchanged.
+- **In-game:** not yet tested.
 
 ### POPUI-5 MEDIUM — Recruitment cap is UI-only
 - Where: `:334-359` (`Unit_Cards` TimeTrigger disables recruit cards when manpower < cost).
