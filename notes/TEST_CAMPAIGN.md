@@ -26,8 +26,14 @@ The HRE campaign (test-trigger pack, 8 turns) ran on 2026-11-03 and passed. Its 
 **A button only acts on your own turn.** With TWASE the action lands on both PCs about 0.4 s after the click. Until then the clicking PC's button is greyed out and nothing has changed yet.
 
 ## Population (turns 1-4)
-The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree. To read a class's available manpower, hover a settlement's population bundle.
-- **Turn 1, both:** hover the population bundle of one of your own settlements, then a recruit card there. The tooltips should show population and manpower. The real comparison is the `D region:` lines in the logs.
+The tracer's `D region:` lines carry each region's population and manpower (`pop=`/`mp=`), so the logs show whether both PCs agree.
+
+Where population shows in game (1212 has no panel of its own):
+- **The "Population of" effect bundle.** Select one of your settlements. In its panel's row of effect-bundle icons, one is titled "Population of" (`mk_bundle_population_bundle_region`, on every owned region). Hovering it shows the region's population and the available manpower per class.
+- **Recruit cards:** hovering a card adds the unit's population cost and the manpower left.
+- **The faction panel's Summary tab:** the faction's total population.
+
+- **Turn 1, both:** hover the "Population of" icon of one of your settlements, then a recruit card there. **If no settlement has the icon, stop and report it:** Population did not set up in this campaign. The real comparison is the `D region:` lines in the logs.
 - **Host, turn 2:** recruit two units of the same class in one settlement.
   - Expect: on both PCs, that class's manpower in the region drops by both units' cost.
   - Then click the first queued unit to dequeue it. Manpower goes back up by one unit's cost.
