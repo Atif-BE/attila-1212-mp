@@ -6,7 +6,7 @@
 -----------------------------------------------------------------------------------------------------------------------
 -----------------------------------------------------------------------------------------------------------------------
 
-MP_SEND_PROTOCOL = "9"; -- bump whenever a handler or the message format changes
+MP_SEND_PROTOCOL = "10"; -- bump whenever a handler or the message format changes
 MP_SEND_PREFIX = "mpfix1|";
 
 local mp_send_handlers = {};
@@ -131,6 +131,16 @@ function MP_Send(action, data)
 	end
 
 	return true;
+end
+
+function MP_Send_Fits(action, data)
+	local ok, encoded = pcall(mp_send_encode, data or {});
+
+	if not ok or not mp_send_valid_key(action) then
+		return false;
+	end
+
+	return #(MP_SEND_PREFIX .. action .. "|" .. encoded) <= 255 - #"twase1|" - #"|" - #cm:get_local_faction();
 end
 
 function MP_Send_Receive(sender, text)

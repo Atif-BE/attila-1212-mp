@@ -390,7 +390,7 @@ test("Handlers act only for the sender's own characters and valid data", functio
 	eq(errors(hm), {})
 end)
 
-test("MP_SEND_PROTOCOL is 9: the population actions changed what the handlers do", function()
+test("MP_SEND_PROTOCOL is at least 9: the population actions changed what the handlers do", function()
 	local net, hm, henv = session()
-	eq(henv.MP_SEND_PROTOCOL, "9")
+	ok(tonumber(henv.MP_SEND_PROTOCOL) >= 9, henv.MP_SEND_PROTOCOL)
 end)

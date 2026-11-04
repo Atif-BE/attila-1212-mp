@@ -45,8 +45,8 @@
 -- register_session_created_callback callbacks. Tests that don't care start with the session running.
 --
 -- Known simplification: create_force runs its callback immediately. Vanilla with the command
--- queue defers it to a ScriptedForceCreated event, so tests that depend on that ordering
--- need the mock extended first.
+-- queue defers it to a ScriptedForceCreated event; tests that depend on that ordering pass
+-- opts.queue_forces and call m.create_queued_forces() where the forces would appear.
 
 local Mock = {}
 
@@ -308,10 +308,26 @@ function Mock.new(opts)
 				}))
 			end
 			local region = strict("region", {
+				is_null_interface = function() return false end,
 				name = function() return key end,
 				owning_faction = function() return faction end,
+				-- factions[i].sieges = { [region] = true }; buildings as factions[i].buildings
+				garrison_residence = function()
+					return strict("garrison_residence", {
+						is_under_siege = function() return (f.sieges or {})[key] == true end,
+						buildings = function() return list_of(buildings, "building_list") end,
+					})
+				end,
+				-- opts.adjacency = { [region] = { region keys } }
+				adjacent_region_list = function()
+					local list = {}
+					for _, other in ipairs((opts.adjacency or {})[key] or {}) do table.insert(list, region_by_key[other]) end
+					return list_of(list, "region_list")
+				end,
+				-- factions[i].positions = { [region] = { x, y } }, else (1, 2)
 				settlement = function()
-					return strict("settlement", { logical_position_x = function() return 1 end, logical_position_y = function() return 2 end })
+					local pos = (f.positions or {})[key] or { 1, 2 }
+					return strict("settlement", { logical_position_x = function() return pos[1] end, logical_position_y = function() return pos[2] end })
 				end,
 				slot_list = function() return list_of(slots, "slot_list") end,
 				has_governor = function() return governor ~= nil end,
@@ -342,7 +358,14 @@ function Mock.new(opts)
 	end
 	local region_manager = strict("region_manager", {
 		region_list = function() return list_of(regions, "region_list") end,
-		region_by_key = function(_, key) return region_by_key[key] or error("mock world: unknown region " .. tostring(key), 2) end,
+		region_by_key = function(_, key)
+			if region_by_key[key] then return region_by_key[key] end
+			-- opts.missing_regions: keys answered with a null interface
+			for _, missing in ipairs(opts.missing_regions or {}) do
+				if missing == key then return null_interface end
+			end
+			error("mock world: unknown region " .. tostring(key), 2)
+		end,
 	})
 	local world = strict("world", {
 		faction_list = function() return list_of(factions, "faction_list") end,
@@ -432,7 +455,20 @@ function Mock.new(opts)
 	function cm:create_force(faction, units, region, x, y, id, exclude_from_history, callback)
 		table.insert(m.log, record_args("create_force", faction, units, region, x, y, id, exclude_from_history, callback))
 		next_cqi = next_cqi + 1
-		if type(callback) == "function" then callback(next_cqi) end
+		if type(callback) ~= "function" then return end
+		if opts.queue_forces then
+			local cqi = next_cqi
+			table.insert(m.queued_forces, function() callback(cqi) end)
+		else
+			callback(next_cqi)
+		end
+	end
+	-- opts.queue_forces: create_force callbacks wait here, as for vanilla's command queue, until the test calls this
+	m.queued_forces = {}
+	function m.create_queued_forces()
+		local queued = m.queued_forces
+		m.queued_forces = {}
+		for _, fn in ipairs(queued) do fn() end
 	end
 
 	-- Save/load: callbacks are stored; m.save() / m.load() run them against m.saved.
