@@ -107,6 +107,19 @@ For every change:
 - **SP regression test:** for any script that already works in SP, assert that SP behaviour after our change matches `original/` for the same scenario, unless the notes record a deliberate difference.
 - Tests run from the repo root with the single command in Tooling.
 
+## Releases (Steam Workshop)
+
+The fixes pack is published as **1212 AD Submod: MP Rebirth** (Workshop item 3833820718). The user uploads updates from the Attila launcher, which reads the pack from the main install's `D:\SteamLibrary\steamapps\common\Total War Attila\data\`.
+
+- **Changelog:** `notes/workshop/changelog.txt` (Steam BBCode, newest first). Every commit that changes what players get (`src/`, the start position, loc text) adds a line under "Unreleased" in the same commit, in player terms. Say when every MP player must update (e.g. `MP_SEND_PROTOCOL` changed).
+- **"Let's deploy"** means:
+  1. Suite green and the tree committed.
+  2. Build the fixes pack (Tooling).
+  3. Copy `build/!!1212ad_mp_desync_fixes.pack` to the main install's `data\` (Attila must be closed). Never the tracer or test-trigger packs.
+  4. Rename "Unreleased" in the changelog to the next version and today's date (minor for features, patch for fixes only) and commit it.
+  5. Give the user the entry, ready to paste into the launcher's change notes.
+- `notes/workshop/description.txt` is the Workshop description. Update it when a release changes what it says.
+
 ## Load order (MP)
 
 Every player must run the same packs in the same order. Sol Invictus' fixes load first: `!1212ad_mp_fixes`, `!1212ad_performance_lods_1`, `!1212ad_performance_lods_2`. Then the 1212 packs (Scripts, Custom Cities, Base, Models 1-9, Music). Our submod's script files override the 1212 Scripts pack and its start position overrides the 1212 Base pack, so it must load above both.

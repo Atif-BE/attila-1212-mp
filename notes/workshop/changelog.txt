@@ -1,0 +1,18 @@
+Steam Workshop change notes for 1212 AD Submod: MP Rebirth (item 3833820718).
+Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's change notes when the update is uploaded.
+"Unreleased" collects changes not yet deployed; a deploy renames it to the new version and date.
+
+== Unreleased ==
+[b]Unreleased[/b]
+[list]
+[*]New main-menu button "Campaign Scripts": switch each of 1212's campaign scripts on or off (mechanics, kingdoms, story events, Mongols, Timurids and more). Sub-scripts are listed under their parent; switching a parent off switches its sub-scripts off too. The choice applies to new campaigns only and is saved with the campaign, in SP and MP.
+[*]MP: every player must set the same scripts. If they differ, every player gets a warning when the campaign loads and should restart with matching settings.
+[*]With a script switched off, other scripts no longer call into it (for example, Annex Vassals and HRE reforms skip population changes when Population is off).
+[*]Every MP player must update to this version: older and newer versions can't play together.
+[/list]
+
+== 1.0.0 (2026-11-04) ==
+[b]1.0.0[/b] (2026-11-04)
+[list]
+[*]First release: MP desync fixes, Decisions, Annex Vassals, Buffer States, Region Trading, Population, the Holy Roman Empire, crusades and occupation gifts on in MP, MP victory objectives for all 58 playable factions, and fixes for some of 1212's own bugs.
+[/list]
