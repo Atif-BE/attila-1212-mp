@@ -1,12 +1,27 @@
 # mk1212_slots.lua
-**MP status:** ACTIVE — `Add_MK1212_Slots_Listeners()` is called unconditionally (`mk1212_start.lua:61`).
+**MP status:** ACTIVE, as in SP (SLOT-2). `Add_MK1212_Slots_Listeners()` is called unconditionally (`mk1212_start.lua:61`), and `src/` no longer overrides this file.
 **Purpose:** Settlement-panel "disclaimer" button. On accept, it writes `MK1212_10slots.exe` from `lua_scripts/slots_binaries.lua` and runs it to patch the game's hardcoded building-slot limit, then records the result in the per-machine `ScriptedValueRegistry` (`svr`).
 
 ## Findings
 
+### SLOT-2 — Slots back on in MP (user, 2026-11-06)
+- **Status:** ENABLED (2026-11-06) | Confidence: MEDIUM
+- **Why:**
+  - A player asked for it.
+  - The user played with the patch in MP many times and never saw it desync.
+  - The risk is still the SLOT-1 one: a PC that patches while another doesn't diverges on slots 6+. It is left to the player rule: every player patches, or none.
+- **Fix:** `src/campaigns/main_attila/mk1212_slots.lua` is deleted, so 1212's file runs in SP and MP. That removes SLOT-1's two MP guards.
+- **Proof:** `tests/slots_test.lua`: in SP and MP, the button registers, patches (writes and runs the exe) and sets `DISCLAIMER_ACCEPTED`. MP failed before the change.
+- **Confidence reason:**
+  - Consistency still rests on the players.
+  - The tracer header `slots_patch` shows each PC's state, so a mismatch can be found after a desync.
+  - A per-PC warning in the MP_Send hello (like TOG-3) is possible later.
+- **In-game:** not yet tested (STATUS SLOT-2).
+
+
 ### SLOT-1 CRITICAL (impact UNVERIFIED) — A UI click patches the game binary on the clicking machine only
-- **Status:** FIXED (2026-10-29) with a player rule | Confidence: MEDIUM
-- **Fix:** in MP:
+- **Status:** SUPERSEDED by SLOT-2 (2026-11-06): the MP block is removed, and the player rule stays. Was FIXED (2026-10-29) with a player rule | Confidence: MEDIUM
+- **Fix (removed by SLOT-2; the lines were in the deleted `src/` copy):** in MP:
   - `src/campaigns/main_attila/mk1212_slots.lua:13-16` registers no slots UI;
   - `:217-219` makes `ModifyHardcodedLimits` a no-op even if it is called directly.
 

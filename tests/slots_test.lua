@@ -1,5 +1,5 @@
--- SLOT-1 (C1): the slots button writes and runs MK1212_10slots.exe, patching the game's
--- hard-coded slot limits on the clicking machine only. It must be unavailable in MP.
+-- SLOT-2: the slots button writes and runs MK1212_10slots.exe, patching the game's hard-coded slot
+-- limits on the clicking machine only. Back on in MP as in SP (user); every player patches or none (SLOT-1 rule).
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -37,28 +37,17 @@ local function process_or_file_calls(m)
 	return out
 end
 
-test("MP: no slots click handler is registered", function()
-	local m = slots(true)
-	eq(slot_click_listeners(m), 0)
-end)
+local PATCH = { { "io.open", "MK1212_10slots.exe", "wb" }, { "os.execute", "MK1212_10slots.exe" } }
 
-test("MP: clicking the patch button does not write or run the exe", function()
-	local m, env, patched = slots(true)
-	m.fire("ComponentLClickUp", { string = "button_exe_ok" })
-	eq(patched(), 0)
-	eq_log(process_or_file_calls(m), {})
-end)
+for _, mp in ipairs({ false, true }) do
+	local mode = mp and "MP" or "SP"
 
-test("MP: calling the patch function directly still does nothing", function()
-	local m, env = slots(true)
-	env.ModifyHardcodedLimits()
-	eq_log(process_or_file_calls(m), {})
-end)
-
-test("SP: the patch button still patches (behaviour unchanged)", function()
-	local m, env, patched = slots(false)
-	eq(slot_click_listeners(m), 1)
-	m.fire("ComponentLClickUp", { string = "button_exe_ok" })
-	eq(patched(), 1)
-	eq_log(process_or_file_calls(m), { { "io.open", "MK1212_10slots.exe", "wb" }, { "os.execute", "MK1212_10slots.exe" } })
-end)
+	test(mode .. ": the patch button patches (1212's behaviour)", function()
+		local m, env, patched = slots(mp)
+		eq(slot_click_listeners(m), 1)
+		m.fire("ComponentLClickUp", { string = "button_exe_ok" })
+		eq(patched(), 1)
+		eq_log(process_or_file_calls(m), PATCH)
+		eq(env.DISCLAIMER_ACCEPTED, true)
+	end)
+end

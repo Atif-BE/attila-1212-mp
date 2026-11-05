@@ -8,6 +8,7 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 [*]New main-menu button "Campaign Scripts": switch each of 1212's campaign scripts on or off (mechanics, kingdoms, story events, Mongols, Timurids and more). Sub-scripts are listed under their parent; switching a parent off switches its sub-scripts off too. The choice applies to new campaigns only and is saved with the campaign, in SP and MP.
 [*]MP: every player must set the same scripts. If they differ, every player gets a warning when the campaign loads and should restart with matching settings.
 [*]With a script switched off, other scripts no longer call into it (for example, Annex Vassals and HRE reforms skip population changes when Population is off).
+[*]The 1212 building-slots button in the settlement panel works in MP again. Every player should apply it, or none.
 [*]Every MP player must update to this version: older and newer versions can't play together.
 [/list]
 

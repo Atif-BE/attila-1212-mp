@@ -23,7 +23,7 @@ This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts" and "1212 B
 [h2]Notes[/h2]
 [list]
 [*]Each version is made for the current 1212 version. When 1212 updates, wait for an update of this mod.
-[*]All players should either all apply the 1212 building-slots patch or all leave it off (sessions here leave it off). In MP campaigns the in-campaign slots button is hidden.
+[*]All players should either all apply the 1212 building-slots patch (the settlement panel's slots button) or all leave it off.
 [*]Lucky Nations, Ironman and challenges are off in MP. War weariness and story rebel armies use Normal difficulty in MP, because each player's difficulty can differ.
 [*]Tested in two-player co-op on two game instances on one PC and in sessions on two PCs. Please report desyncs with the turn and what happened.
 [/list]

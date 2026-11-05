@@ -102,7 +102,7 @@ Details, proof and the reasoning behind each confidence level are in the finding
 | MPC-1 | common/mk1212_mp_choice.lua (+ 8 kingdoms, byzantium_reconquest, decisions UI) | MP decision dilemmas offer "Not yet." / "Not for 15 turns." / "Never." (user, 2026-10-30), kept per faction and dilemma and saved; a recapture ends a timed snooze; the MP panel tooltip shows the snooze. Pope money unchanged. | MEDIUM (choices seen; the fix for repeated dilemmas unseen in game, MPC-2) | MP 2026-10-31 (2 instances, 1 PC): four-choice dilemmas show; indexes 1, 2 and 3 identical in both logs and the snoozes saved. A "Never" was followed by a stale copy of the same dilemma, fixed since (MPC-2); the snooze held. Panel tooltip not checked |
 | HREL-1, HREF-2/4/6, HREG-1/2, HRED-3/4, HRER-3/4, HREV-2/3/4, HRE-1 | mechanics/hre/*.lua | HRE slice A (`notes/mechanics/hre/MP_PLAN.md`): the model no longer depends on the machine: electors, timers, once-per-round checks, events and messages. HRE is **still off in MP**. SP matches `original/` in a baseline test. | HIGH, HREF-2 MEDIUM (region transfer at a turn end unseen) | not yet |
 | HREU-1/2/3, HREL-3, HRED-1, HRER-1/2, HRE-3, HREF-1/9, HREG-5, STORY-HRE | mechanics/hre/*.lua, mechanics/main.lua, story/main.lua, story/story_sicily.lua | HRE slice B: on in MP, panel view only, old MP saves set up once, set-up no longer reads `cm:is_new_game()`, one pretender offer at a time. 1212's HRE and Sicily story on in MP; Sicily's crusade dilemma stays SP-only. Twelve-round two-machine test. | MEDIUM (Q13 unanswered, nothing seen in game) | not yet |
-| SLOT-1 | mk1212_slots.lua | No in-campaign patch in MP. Rule: all players in the same patch state (sessions here: nobody patches). | MEDIUM (depends on the player rule) | MP 2026-10-29 and 2026-10-31: both headers `slots_patch false`; panel button not checked |
+| SLOT-1, SLOT-2 | mk1212_slots.lua | Back on in MP as in SP (SLOT-2, user 2026-11-06): the settlement panel's slots button patches the PC that clicks. Rule: every player patches, or none. `src/` no longer overrides the file. | MEDIUM (depends on the player rule) | MP 2026-10-29 and 2026-10-31: both headers `slots_patch false`. The user reports the patch never caused a desync in their MP games. The MP button is unchecked since SLOT-2 |
 
 **EH-1** (`script/_lib/lib_event_handler.lua:156`): FIXED 2026-10-29, in SP and MP. Each listener and condition now runs under `pcall`, and errors are reported, so one listener's error no longer skips the later listeners. The failing listener itself still stops partway, so a machine-local error can still desync its own listener's changes. START-1 (an initializer erroring at startup) is fixed separately in the same way.
 
@@ -143,7 +143,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Area | MP state today | Worst | Notes |
 |---|---|---|---|
 | Boot (`scripting`, `mk1212_start`) | Active | LOW | START-1/BOOT-3 (protected initializers) and BOOT-1 (shared shutdown check) fixed. BOOT-2 safe today (faction scripts are UI-only). START-3 dev fog toggle accepted (hard-coded off). |
-| Slots / Change Capital | Slots SP-only since SLOT-1 fix, Capital SP-only | HIGH (Capital) | SLOT-1 fixed, relying on the same-patch-state rule. Change Capital: external exe edits the save. |
+| Slots / Change Capital | Slots on in MP again (SLOT-2), Capital SP-only | HIGH (Capital) | Slots rely on the same-patch-state rule. Change Capital: external exe edits the save. |
 | common (`mk1212_common`, vassal tracking, region loc, global UI) | Active | MEDIUM | VAS-1, VAS-2, VAS-4, COM-2, COM-5, COM-6, COM-7 fixed (VAS-3 is a dead branch, left as is). LOC-1 accepted (display only). COM-4/COM-8 skipped (S1). See COM-3, GUI. |
 | Occupation decisions | Enabled in MP with TWASE on every PC (OCC-3, user 2026-11-04): gift a captured settlement to an ally (the other human included, at once) or tracked vassal; off in MP without TWASE | MEDIUM | **A gift to the other human passed on the rig 2026-11-04 (2 instances, 1 PC).** A gift to an AI unseen. The test-trigger pack sets up a capture on turn 3 |
 | Networking | Never required | HIGH | Broken. Defines `TimeTrigger_Pope_UI`, which collides with the Pope UI handler. |
@@ -196,7 +196,7 @@ These sessions resume a dropped campaign by creating a new lobby and loading the
 1. **Done (2026-10-29): cheap, high-value MP fixes.** See the Fixed table.
    - MONG-1 and TIM-1: replace `math.random` with `cm:random_number`.
    - LUCK-1, IRON and CHAL: force off when `cm:is_multiplayer()`.
-   - SLOT-1: block in MP.
+   - SLOT-1: block in MP. (reverted by SLOT-2, 2026-11-06)
 
    Each one is test-first with a determinism test.
 2. **Done (2026-10-29): remove the real-time timer state changes** (T1: VAS-1, PFAV-2, COM-6).
@@ -239,6 +239,6 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 | MPC-1 | **Choices done on the rig 2026-10-31.** After the MPC-2 fix: no re-ask after a snooze, and the panel tooltip shows it. | 2 |
 | ANNEX-1 | **Begin path done 2026-10-30; "Not for 15 turns." and "Never." done 2026-10-31 (rig); "Not yet." done 2026-11-03 (rig: Croatia came back the next turn).** Left: two real PCs. The forced vassals were recorded in 1212's tracking this time; `annex1_ready` used Croatia for Hungary. | 2 |
 | CRUS / PUI-1 | **Start, cutscene and joins done on the rig 2026-10-31.** Left: "Not for 5 turns." and "Not this Crusade.", two real PCs, and **the crusade's end** (`MissionFailed`, defence army kill, owned-target dilemma), 20 turns on; it needs a longer campaign. | 2 |
-| SLOT-1 | In MP the settlement panel shows no slots/disclaimer button. | 2 |
+| SLOT-2 | In MP the settlement panel shows the slots button. Both players patch, and building in a 6th+ slot stays in sync (tracer `slots_patch true` on both). | 2 |
 | 1212 bug fixes (2026-11-04) | Any session: no POP-10 `SERR` for armies at sea, no POPUI-6 `SERR` on unit-card hover. When it comes up: a dead HRE emperor gets a successor at the next human turn start (HREF-8); a rebellion lowers the region's population (POP-6); an annexing master with two vassals hands one over with no error (ANNEX-5) | 1 or 2 |
 | Q13 / HRE | **First, before trusting HRE:** an MP session with HRE on and tracer v12. Compare the `A hre_stance` lines between logs by hand: the usual diff drops `A` lines. Any difference blocks HRE. Also check that `button_hre` shows for members and comes back after each turn end (1212 only sets it inactive), and that the panel opens. **HREU-4 (TWASE on both PCs):** a member votes and backs a candidate, casts and retracts a reform vote; a human emperor issues a decree and passes a reform. Each lands identically in both logs. | 2 |
