@@ -5,6 +5,11 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 == Unreleased ==
 [b]Unreleased[/b]
 [list]
+[/list]
+
+== 1.1.0 (2026-11-06) ==
+[b]1.1.0[/b] (2026-11-06)
+[list]
 [*]The 1212 building-slots button in the settlement panel works in MP again. Every player should apply it, or none.
 [*]Every MP player must update to this version.
 [/list]
