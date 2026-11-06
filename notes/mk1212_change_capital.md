@@ -63,6 +63,12 @@
   - Cause: the faction's region list at `+0x8D8` holds pointers to slots that hold the `REGION*` (the Lua `region_list`, 0x85CC80, reads `**entry`), and the check compared the entries themselves. It now dereferences each entry (TWASE `FactionCapital.hpp`, test "an empty entry in the list"; the fake objects follow the real layout).
   - Nothing was written on either PC, so they stayed in sync.
   - Also seen: the prompt still showed 1212's text about saving, running an executable and reloading. That is the layout's body (`text_tx`, loc `text_tx_NewState_Text_100047`) and the OK tooltip ("Accept & Run Executable"). In MP both are now replaced.
+- **In-game, rig 2026-11-06 21:57 (2 instances, 1 PC, host Sicily, client Ayyubids, TWASE `1.4.0-mp2` with the fix): PASSED on turn 1.**
+  - Each player changed their capital from the settlement panel and accepted (user: "seems to work, just changed both capitals").
+  - Both logs give `cap=att_reg_magna_graecia_rhegium` for Sicily and `cap=att_reg_aegyptus_oxyrhynchus` for the Ayyubids.
+  - All 1767 `D` lines and 185 `S` hashes are identical. The state calls (`C`, without UI timers) are identical. The `E` lines are identical as far as the host's log goes; the client's log has 5 more of the Zengids' turn, cut when the game closed.
+  - No `SERR` from Change Capital, and no desync.
+  - Not yet seen: a full round and the turns after, a save and reload, and the SP console check.
 - **In-game, still to check:**
   - in SP, from the console: `twase.set_faction_capital(...)`, then a save and reload;
   - on the rig: each human moves their capital, and 2+ turns pass with no desync.
