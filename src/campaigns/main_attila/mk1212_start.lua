@@ -87,9 +87,9 @@ function start_game_all_factions()
 
 	if cm:is_multiplayer() then
 		--Add_MK1212_Networking_Listeners();
-	else
-		Run_Initializer("Add_MK1212_Change_Capital_Listeners", Add_MK1212_Change_Capital_Listeners);
 	end
+
+	Run_Initializer("Add_MK1212_Change_Capital_Listeners", Add_MK1212_Change_Capital_Listeners);
 
 	if fow_disabled then
 		local region_list = cm:model():world():region_manager():region_list();

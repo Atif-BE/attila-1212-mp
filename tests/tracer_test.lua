@@ -580,14 +580,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 14", function()
+test("the header reports tracer version 15", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "14")
+	eq(version, "15")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -906,7 +906,7 @@ test("D lines: the first turn end logs every faction, character, force and regio
 	local m, env, written = booted_machine(detail_world())
 	fire_turn(m, "mk_fact_vassal")
 	local d = details_of(trace_text(written))
-	eq(d["faction:mk_fact_latinempire"], "t=2000|tax=2|l=5|religion=att_rel_pag_pagan|wars=mk_fact_vassal|allies=mk_fact_seljuks")
+	eq(d["faction:mk_fact_latinempire"], "t=2000|tax=2|l=5|cap=att_reg_thracia_constantinopolis|religion=att_rel_pag_pagan|wars=mk_fact_vassal|allies=mk_fact_seljuks")
 	eq(d["char:5"], "f=mk_fact_latinempire|@10,20|rank=3|age=40|loyalty=7|gravitas=8|leader=true|army=true")
 	eq(d["force:101"], "f=mk_fact_latinempire|general=101|@10,20|units=unit_a:100,unit_b:40")
 	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3")

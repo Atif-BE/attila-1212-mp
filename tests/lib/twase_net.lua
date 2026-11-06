@@ -31,6 +31,18 @@ function Net.new()
 				entry.handler = fn
 			end,
 		}
+		-- opts.capital: twase.set_faction_capital (TWASE src/core/FactionCapital.hpp), recorded in m.log
+		if opts.capital then
+			env.twase.set_faction_capital = function(faction, region)
+				if not faction or faction:is_null_interface() then return false, "no faction" end
+				if not region or region:is_null_interface() then return false, "no region" end
+				if region:owning_faction():name() ~= faction:name() then return false, "the faction does not own the region" end
+				if faction:has_home_region() and faction:home_region():name() == region:name() then return false, "the region is already the capital" end
+				table.insert(m.log, { "set_faction_capital", faction:name(), region:name() })
+				m.set_capital(faction:name(), region:name())
+				return true
+			end
+		end
 		return env.twase
 	end
 

@@ -6,7 +6,7 @@
 -----------------------------------------------------------------------------------------------------------------------
 -----------------------------------------------------------------------------------------------------------------------
 
-MP_SEND_PROTOCOL = "11"; -- bump whenever a handler or the message format changes
+MP_SEND_PROTOCOL = "12"; -- bump whenever a handler or the message format changes
 MP_SEND_PREFIX = "mpfix1|";
 
 local mp_send_handlers = {};
@@ -63,6 +63,14 @@ local function mp_send_is_human(faction_name)
 	return not faction:is_null_interface() and faction:is_human();
 end
 
+local function mp_send_capabilities(api)
+	if type(api.set_faction_capital) == "function" then
+		return "capital";
+	end
+
+	return "none";
+end
+
 local function mp_send_hello(request)
 	local api = mp_send_twase();
 
@@ -70,7 +78,7 @@ local function mp_send_hello(request)
 		return;
 	end
 
-	local text = MP_SEND_PREFIX .. MP_SEND_HELLO .. "|" .. mp_send_encode({p = MP_SEND_PROTOCOL, r = request and "1" or "0", t = tostring(api.version)});
+	local text = MP_SEND_PREFIX .. MP_SEND_HELLO .. "|" .. mp_send_encode({c = mp_send_capabilities(api), p = MP_SEND_PROTOCOL, r = request and "1" or "0", t = tostring(api.version)});
 	local ok, err = pcall(api.send, text);
 
 	if not ok and not mp_send_hello_failed then
@@ -166,7 +174,7 @@ function MP_Send_Receive(sender, text)
 			end
 		end
 
-		mp_send_ready[sender] = tostring(data.p) .. "|" .. tostring(data.t);
+		mp_send_ready[sender] = tostring(data.p) .. "|" .. tostring(data.t) .. "|" .. tostring(data.c);
 		return;
 	end
 

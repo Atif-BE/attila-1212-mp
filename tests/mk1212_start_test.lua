@@ -29,10 +29,11 @@ local function start(multiplayer, broken, missing)
 	return ran, errors, ok_start
 end
 
-local function all_but(skip, multiplayer)
+-- CAP-3: Change Capital starts in MP too (its MP path needs TWASE, checked by the script itself)
+local function all_but(skip)
 	local out = {}
 	for _, name in ipairs(INITIALIZERS) do
-		if not skip[name] and not (multiplayer and name == "Add_MK1212_Change_Capital_Listeners") then
+		if not skip[name] then
 			table.insert(out, name)
 		end
 	end
@@ -42,7 +43,7 @@ end
 test("an initializer that errors does not stop the later ones", function()
 	local ran, errors, ok_start = start(true, { Common_Initializer = true })
 	ok(ok_start, "the error escaped start_game_all_factions")
-	eq(ran, all_but({ Common_Initializer = true }, true))
+	eq(ran, all_but({ Common_Initializer = true }))
 	eq(#errors, 1)
 	ok(errors[1]:find("Common_Initializer", 1, true), "error does not name the initializer: " .. tostring(errors[1]))
 end)
@@ -50,12 +51,18 @@ end)
 test("an area whose file failed to load is skipped and reported; the rest still start", function()
 	local ran, errors, ok_start = start(true, nil, { Mechanic_Initializer = true })
 	ok(ok_start, "the missing initializer escaped start_game_all_factions")
-	eq(ran, all_but({ Mechanic_Initializer = true }, true))
+	eq(ran, all_but({ Mechanic_Initializer = true }))
 	eq(#errors, 1)
 end)
 
 test("SP: with no errors every initializer runs in the original order, Change Capital last", function()
 	local ran, errors = start(false)
-	eq(ran, all_but({}, false))
+	eq(ran, all_but({}))
+	eq(#errors, 0)
+end)
+
+test("CAP-3 MP: with no errors every initializer runs, Change Capital last", function()
+	local ran, errors = start(true)
+	eq(ran, all_but({}))
 	eq(#errors, 0)
 end)

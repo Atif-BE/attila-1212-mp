@@ -69,7 +69,7 @@ local RECORDED = {
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
 	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
-	"set_region_abandoned",
+	"set_region_abandoned", "autosave_at_next_opportunity",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
@@ -144,6 +144,12 @@ function Mock.new(opts)
 	end
 	function m.set_allied(a, b, on) set_relation("allied", a, b, on) end
 	function m.set_war(a, b, on) set_relation("war", a, b, on) end
+	-- m.capitals[faction] = region key: the faction's home_region (twase.set_faction_capital in lib/twase_net)
+	m.capitals = {}
+	function m.set_capital(faction, region) m.capitals[faction] = region end
+	for _, f in ipairs(opts.factions or {}) do
+		if f.capital then m.capitals[f.name] = f.capital end
+	end
 	for _, f in ipairs(opts.factions or {}) do
 		local faction
 		local faction_cqi = f.cqi or (100 + #factions + 1)
@@ -273,8 +279,12 @@ function Mock.new(opts)
 				end
 				return false
 			end,
-			home_region = function() return own_regions[1] or null_interface end,
-			has_home_region = function() return own_regions[1] ~= nil end,
+			-- factions[i].capital or m.set_capital, else the first region
+			home_region = function()
+				if m.capitals[f.name] then return region_by_key[m.capitals[f.name]] end
+				return own_regions[1] or null_interface
+			end,
+			has_home_region = function() return m.capitals[f.name] ~= nil or own_regions[1] ~= nil end,
 			has_faction_leader = function() return f.leader_cqi ~= nil end,
 			-- factions[i].leader_cqi gives the faction a leader (null interface otherwise).
 			faction_leader = function()

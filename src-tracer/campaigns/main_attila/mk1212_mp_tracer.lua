@@ -10,7 +10,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "14";
+local TRACER_VERSION = "15";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -155,6 +155,15 @@ local function faction_leader_text(faction)
 	return "?";
 end
 
+local function faction_capital_text(faction)
+	local ok, text = pcall(function()
+		if not faction:has_home_region() then return "none" end
+		return faction:home_region():name();
+	end);
+	if ok then return text end
+	return "?";
+end
+
 local function faction_fingerprint(faction)
 	local parts = {
 		faction:name(),
@@ -272,6 +281,7 @@ local function log_faction_detail(seen, faction, wars, allies)
 		"t=" .. field(faction, "treasury"),
 		"tax=" .. field(faction, "tax_level"),
 		"l=" .. faction_leader_text(faction),
+		"cap=" .. faction_capital_text(faction),
 		"religion=" .. field(faction, "state_religion"),
 		"wars=" .. table.concat(wars[name] or {}, ","),
 		"allies=" .. table.concat(allies[name] or {}, ","),
