@@ -25,6 +25,7 @@ local function setup(m, env, ui)
 	component = setmetatable({}, { __index = function(_, method)
 		return function(_, value)
 			if method == "SetVisible" then table.insert(ui.visible, value) end
+			if method == "SetStateText" or method == "SetTooltipText" then table.insert(ui.texts, value) end
 			if method == "Visible" then return ui.prompt_visible end
 			if method == "Find" or method == "CreateComponent" then return component end
 			return component
@@ -44,7 +45,7 @@ local function machine(net, local_faction, opts)
 	local m = Mock.new(world_opts(opts.multiplayer ~= false, local_faction))
 	local scripts = opts.original and { "common/mk1212_common.lua", "mk1212_change_capital.lua" } or SCRIPTS
 	local env = Scenario.load(m, scripts, { original = opts.original })
-	local ui = { visible = {}, prompt_visible = false }
+	local ui = { visible = {}, texts = {}, prompt_visible = false }
 	setup(m, env, ui)
 	if net and not opts.no_twase then net.attach(m, env, local_faction, { capital = opts.capital ~= false }) end
 	env.Add_MK1212_Common_Listeners()
@@ -177,6 +178,19 @@ test("CAP-3: without the path an MP confirm changes and sends nothing", function
 	eq(capital_log(hm), {})
 	eq(capital_log(cm_), {})
 	eq(#net.queue, 0)
+end)
+
+test("CAP-3: the MP prompt says the change is at once with no save or reload; SP keeps 1212's prompt text", function()
+	local _, hm, henv, hui = session()
+	henv.REGION_SELECTED = "att_reg_york"
+	hm.fire("ComponentLClickUp", { string = "button_change_capital", component = "c" })
+	eq(hui.texts, { "Change Capital to Unknown Region?", henv.MP_CHANGE_CAPITAL_PROMPT_TEXT, henv.MP_CHANGE_CAPITAL_ACCEPT_TOOLTIP })
+	ok(type(henv.MP_CHANGE_CAPITAL_PROMPT_TEXT) == "string" and not henv.MP_CHANGE_CAPITAL_PROMPT_TEXT:lower():find("executable", 1, true), "MP text")
+	ok(type(henv.MP_CHANGE_CAPITAL_ACCEPT_TOOLTIP) == "string" and not henv.MP_CHANGE_CAPITAL_ACCEPT_TOOLTIP:lower():find("executable", 1, true), "MP tooltip")
+	local m, env, ui = machine(nil, HOST, { multiplayer = false })
+	env.REGION_SELECTED = "att_reg_york"
+	m.fire("ComponentLClickUp", { string = "button_change_capital", component = "c" })
+	eq(ui.texts, { "change_capital_prompt_header" })
 end)
 
 test("CAP-3 SP: the confirm autosaves and runs the exe and reload as in 1212", function()

@@ -58,7 +58,12 @@
   - The Lua path follows the other `MP_Send` features, which passed on the rig.
   - The engine write matches what 1212's save edit plus reload produces (decompiled and read in the engine).
   - Not traced: whether anything cached at turn start or load keeps the old capital until it is rebuilt. That would be the same on every PC. HIGH after a rig session shows the icon moved, identical `cap=` lines, a clean next turn and a save and reload that keeps it.
-- **In-game:** not yet tested. To check:
+- **In-game, rig 2026-11-06 21:50 (2 instances, 1 PC, host Sicily, client Genoa): FAILED, fixed since.**
+  - The click sent `change_capital` and both PCs ran the handler. 1212's rule passed, but TWASE refused: `Change_Capital_MP: mk_fact_sicily to att_reg_magna_graecia_rhegium refused (the faction does not own the region)`.
+  - Cause: the faction's region list at `+0x8D8` holds pointers to slots that hold the `REGION*` (the Lua `region_list`, 0x85CC80, reads `**entry`), and the check compared the entries themselves. It now dereferences each entry (TWASE `FactionCapital.hpp`, test "an empty entry in the list"; the fake objects follow the real layout).
+  - Nothing was written on either PC, so they stayed in sync.
+  - Also seen: the prompt still showed 1212's text about saving, running an executable and reloading. That is the layout's body (`text_tx`, loc `text_tx_NewState_Text_100047`) and the OK tooltip ("Accept & Run Executable"). In MP both are now replaced.
+- **In-game, still to check:**
   - in SP, from the console: `twase.set_faction_capital(...)`, then a save and reload;
   - on the rig: each human moves their capital, and 2+ turns pass with no desync.
 

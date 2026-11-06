@@ -237,6 +237,8 @@ function Add_MK1212_Change_Capital_Listeners()
 end
 
 MP_CHANGE_CAPITAL_PROMPT_HEADER = "Change Capital to dy_region?";
+MP_CHANGE_CAPITAL_PROMPT_TEXT = "Your capital will move here at once, for every player in the campaign. The game is not saved or reloaded.";
+MP_CHANGE_CAPITAL_ACCEPT_TOOLTIP = "Accept";
 
 function Change_Capital_TWASE()
 	return type(twase) == "table" and type(twase.set_faction_capital) == "function";
@@ -326,6 +328,11 @@ function OnComponentLClickUp_Change_Capital_UI(context)
 					local heading_text = string.gsub(header, "dy_region", REGIONS_NAMES_LOCALISATION[REGION_SELECTED] or "Unknown Region");
 
 					UIComponent(change_capital_prompt_uic:Find("heading_txt")):SetStateText(heading_text);
+				end
+
+				if cm:is_multiplayer() then
+					UIComponent(change_capital_prompt_uic:Find("text_tx")):SetStateText(MP_CHANGE_CAPITAL_PROMPT_TEXT);
+					UIComponent(change_capital_prompt_uic:Find("button_change_capital_ok")):SetTooltipText(MP_CHANGE_CAPITAL_ACCEPT_TOOLTIP);
 				end
 			end
 		elseif context.string == "root" or context.string == "button_change_capital_cancel" then
