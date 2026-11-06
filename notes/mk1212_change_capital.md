@@ -68,7 +68,10 @@
   - Both logs give `cap=att_reg_magna_graecia_rhegium` for Sicily and `cap=att_reg_aegyptus_oxyrhynchus` for the Ayyubids.
   - All 1767 `D` lines and 185 `S` hashes are identical. The state calls (`C`, without UI timers) are identical. The `E` lines are identical as far as the host's log goes; the client's log has 5 more of the Zengids' turn, cut when the game closed.
   - No `SERR` from Change Capital, and no desync.
-  - Not yet seen: a full round and the turns after, a save and reload, and the SP console check.
+  - **Final logs (game closed on turn 2):** both new capitals held through the round. All 268 `cap=` lines match, and so do all 1987 `D` lines, 370 `S` hashes and the `A`/`R`/`X` lines.
+    - The only differences are the last event. On turn 2 the host answered 1212's `mk_dilemma_story_sicily_war_with_hre` and the game was closed right after the click.
+    - The client's log already has the `DilemmaChoiceMadeEvent` (choice 0) and its effects (war on the HRE, the Frankfurt mission). The host's log stops before its own copy arrived through the command queue. That's where the logs end, not a desync.
+  - Not yet seen: more turns after a change, a save and reload, the SP console check, and two real PCs.
 - **In-game, still to check:**
   - in SP, from the console: `twase.set_faction_capital(...)`, then a save and reload;
   - on the rig: each human moves their capital, and 2+ turns pass with no desync.
