@@ -214,6 +214,7 @@ In-game sessions run whenever convenient, alongside this list, and work through 
 
 ## TODO (not now)
 
+- **Script toggles (TOG-1..5), paused 2026-11-06 (user).** The main-menu Campaign Scripts list that switches 1212's scripts off for new campaigns lives on branch `script-toggles` (all its commits plus the unfinished third-version button). Main has none of it. To resume, rebase that branch onto main.
 - **Test-trigger pack** (requested 2026-10-29). Since 2026-11-03 it holds the HRE campaign (8 turns, host the HRE, client Bohemia; `notes/TEST_CAMPAIGN.md`), and the earlier scenarios left it (user). It only acts in a campaign that had it on turn 1. A test-only pack, never given to players, like the tracer.
 
 ## Queue for the next in-game session
