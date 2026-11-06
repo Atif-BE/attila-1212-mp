@@ -115,7 +115,7 @@ The fixes pack is published as **1212 AD Submod: MP Rebirth** (Workshop item 383
 - **"Let's deploy"** means:
   1. Suite green and the tree committed.
   2. Build the fixes pack (Tooling).
-  3. Copy `build/!!1212ad_mp_desync_fixes.pack` to the main install's `data\` (Attila must be closed). Never the tracer or test-trigger packs.
+  3. Copy `build/!!1212ad_mp_desync_fixes.pack` to the main install's `data\` (Attila must be closed). Never the tracer or test-trigger packs. Make sure `notes/workshop/preview.png` is next to it as `!!1212ad_mp_desync_fixes.png`: the launcher shows that image and uploads it as the Workshop preview.
   4. Rename "Unreleased" in the changelog to the next version and today's date (minor for features, patch for fixes only) and commit it.
   5. Give the user the entry, ready to paste into the launcher's change notes.
 - `notes/workshop/description.txt` is the Workshop description. Update it when a release changes what it says.
