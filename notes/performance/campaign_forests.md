@@ -187,5 +187,17 @@ Run F2 with lever 0. Make a test-only pack with an empty `trees.campaign_tree_li
 
 | variant | command | trees kept | FPS (route as FOR-8) |
 |---|---|---|---|
-| half | `--default 0.5` | 61,653 (50.1 %) | not yet run |
+| half | `--default 0.5` | 61,653 (50.1 %) | **about 105** (all trees: about 100; none: 150+). Forests looked horrible. |
 | no grass | `northern_grass=0` | 92,448 (75.1 %) | not yet run |
+
+**Reading (2026-11-07):** halving the trees bought about 5 FPS of the roughly 50 the forests cost. So the cost hardly follows the number of trees. Working assumption: it is per batch, not per tree. Each map chunk with any trees may draw every model it holds as its own batch, so halving the density leaves almost every batch in place. Thinning by share is dropped as a lever: it looks bad and gains little. The no-grass variant was not run.
+
+Rig settings for these runs (both instances' `preferences.script.txt`): 1280×720, `gfx_alpha_blend 0` (alpha test), `gfx_shadow_quality 0`, `gfx_tree_quality 1`, `gfx_grass_quality 1`.
+
+## FOR-10: one model per family (test)
+
+To test the batch assumption, every tree keeps its place, but each family draws with one of its models instead of up to four. That is 10 models in use instead of 39, and all 123,029 trees stay. Built by a throwaway script on `attila_trees` into the test-only `!!1212ad_mp_forest_test.pack`. If FPS rises clearly, the cost is per model per chunk, and fewer variants (or merged clumps) is the lever. If not, the next suspects are the tree quality setting and the vegetation shader itself.
+
+| variant | models in use | trees | FPS (route as FOR-8) |
+|---|---|---|---|
+| one model per family | 10 | 123,029 | not yet run |
