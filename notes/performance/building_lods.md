@@ -4,11 +4,27 @@ Asked by a 1212 dev (2026-11-07): "get the mk_xxx buildings on battlemaps to all
 
 ## BLOD-1: every `mk_` building draws its full mesh at every distance
 
-- **Status:** GENERATED (2026-11-07), not yet seen in game | Confidence: MEDIUM
-- **Fix:** `tools/gen_building_lods.py` writes 128 of the 133 models to `src-building-lods/`, with lower LODs added and LOD0 untouched. The pack is `!!1212ad_mp_building_lods.pack`, built on its own for now and not yet merged into Rebirth.
-- **Proof:** `tools/test_attila_rmv2.py`: all 444 building models in `Custom cities beta.pack` read and write back byte for byte. `tools/test_rmv2_lod.py`: LOD0's geometry unchanged; closed shapes stay closed with their volume; uv seams and open borders stay whole in strict levels; planar texture mapping stays put; only free levels drop small pieces; a free level retries edges a strict level refused; no bowtie in free levels; a collapse that flips only uv set 2 is refused; a skipped level's distance passes to the level before; bad indices refused; output reproducible. `tools/test_gen_building_lods.py`: only `mk_` models that gain a level are written; LOD0 is 1212's own; output reproducible; a sample of 12 real `mk_` models gets valid levels (indices in range, no degenerate triangles, finite uvs, distances rising).
-- **Confidence reason:** the format and geometry are tested, but two engine behaviours are working assumptions until seen in game. (1) A model's last LOD stays visible beyond its distance (vanilla buildings and Sol's units rely on it too). (2) Visual LODs don't touch the battle simulation, because collision and destruction come from each building's `*_tech.cs2.parsed`, which we don't ship. Raising it needs the in-game checks below.
-- **In-game:** not yet tested.
+- **Status:** GENERATED (2026-11-07), 5-LOD version not yet seen in game | Confidence: MEDIUM
+- **Fix:** `tools/gen_building_lods.py` writes 128 of the 133 models to `src-building-lods/`, each with 5 LODs (LOD0 untouched). The pack is `!!1212ad_mp_building_lods.pack`, built on its own for now and not yet merged into Rebirth.
+- **Proof:** `tools/test_attila_rmv2.py`: all 444 building models in `Custom cities beta.pack` read and write back byte for byte. `tools/test_rmv2_lod.py`: LOD0's geometry unchanged; closed shapes stay closed with their volume; uv seams and open borders stay whole in strict levels; planar texture mapping stays put; only free levels drop small pieces; a free level retries edges a strict level refused; no bowtie in free levels; a collapse that flips only uv set 2 is refused; a changed model always gets all 5 LODs, a level that saves nothing repeats the one before, and a model whose last level saves under 10 % is left alone; bad indices refused; output reproducible. `tools/test_gen_building_lods.py`: only `mk_` models that gain a level are written; LOD0 is 1212's own; output reproducible; a sample of 12 real `mk_` models gets valid levels (indices in range, no degenerate triangles, finite uvs, distances rising).
+- **Confidence reason:** the format and geometry are tested, and how the game picks a LOD is now known from a game test (BLOD-2). Still open until seen in game: that the 5-LOD levels show no gaps up close, and that visual LODs don't touch the battle simulation (collision and destruction come from each building's `*_tech.cs2.parsed`, which we don't ship). Raising it needs the in-game checks below.
+- **In-game:** 2026-11-07, 1 PC, Krakau siege: the first pack showed gaps up close (BLOD-2, fixed by the 5-LOD levels); no vanishing buildings; zoomed out it looked fine. Baseline without the pack: about 120 FPS average (Windows/driver overlay, no fixed path yet). The 5-LOD pack is not yet seen in game.
+
+### How the game picks a LOD (BLOD-2, found in game 2026-11-07)
+
+The game ignores the distance stored in each model's LOD table. It picks the level from the DB table `warscape_rigid_lod_range`, whose rows are keyed `<LOD count>_<LOD number>` (the value is where that LOD ends; 0 means no end). Sol Invictus' `!1212ad_performance_lods_1.pack` overrides vanilla's table (`!mk1212_lod_range`), and 1212 sessions run it:
+
+| LODs in the model | vanilla (`data.pack`) | Sol's (1212) |
+|---|---|---|
+| 1 | always LOD0 | always LOD0 |
+| 2 | 600 m | 600 m |
+| 3 | 600 / 1200 m | 600 / 1200 m |
+| 4 | 200 / 400 / 750 m | **40 / 80 / 160 m** |
+| 5 | 200 / 400 / 750 / 1500 m | **50 / 100 / 200 / 400 m** |
+
+How it was found: the first pack (levels made for 100 / 200 / 400 / 500 / 1000 m, with levels saving under 10 % left out, so most models had 4 LODs) showed gaps between pieces up close in the Krakau siege, and none without the pack. A diagnostic copy that lifted LOD *k* by 2*k* m showed the gappy buildings about 4 m up at deployment (LOD2) and jumping to about 8 m farther out. Under Sol's table, LOD2 of a 4-LOD model shows from 40–80 m, but it had been made for 400 m or more.
+
+Since 2026-11-07 every changed model has exactly 5 LODs, and the levels are made for Sol's 5-LOD ranges (one pixel at 50 / 100 / 200 / 400 m). Sol's table drives his unit LODs, so we leave it alone. Under vanilla's table the same models switch later, which is safer still.
 
 ### What 1212 has (read from `source-packs/`)
 
@@ -29,27 +45,29 @@ Quadric edge collapse onto existing positions:
 - Normals and tangents are byte-copied. Bounds, shader parameters and material blocks are copied from LOD0's group.
 - Refused: triangles that flip in space or in either uv set; collapses failing the link condition; in free levels, joining two border points across an interior edge (a bowtie). Edges shared by three or more triangles lock their ends.
 - When the first free level starts, every live edge goes back on the queue, so edges the strict levels refused get another try.
-- A level that saves less than 10 % on the one before is left out, and the level before takes over its distance. Each level therefore only shows from the distance its error limit was set for: if LOD1 is skipped, LOD0 stays until 200 m.
+- Every changed model gets all 5 LODs, because the LOD count decides the switch distances. A level that saved nothing repeats the one before. A model whose last level saves less than 10 % is left as 1212 made it.
 
-The levels are in `gen_building_lods.BUILDING_LEVELS`:
+The levels are in `gen_building_lods.BUILDING_LEVELS` (since 2026-11-07, after BLOD-2):
 
-| level | distance | min share | error limit | rules |
+| level | shows (Sol's table) | min share | error limit | rules |
 |---|---|---|---|---|
-| LOD1 | 200 | 0.66 | 0.08 m | strict: seams and open borders stay on their lines |
-| LOD2 | 400 | 0.38 | 0.15 m | strict |
-| LOD3 | 500 | 0.18 | 0.30 m | free: seams/borders may move; pieces < 0.6 m dropped |
-| LOD4 | 1000 | 0.037 | 0.77 m | free; pieces < 1.54 m dropped |
+| LOD1 | 50–100 m | 0.66 | 0.04 m | strict: seams and open borders stay on their lines |
+| LOD2 | 100–200 m | 0.38 | 0.08 m | strict |
+| LOD3 | 200–400 m | 0.18 | 0.15 m | strict |
+| LOD4 | 400 m and beyond | 0.037 | 0.30 m | free: seams/borders may move; pieces < 0.6 m dropped |
 
-Error limits are about one pixel (two for the last level) at the distance where a level starts showing, assuming 1080p and a 45° field of view (0.00077 m per metre). The error is the root of the summed squared distances to the surfaces merged into a position, so it is never less than the largest single distance. Averaging (the RMS) was tried first and dropped: it let a 2 m box collapse into a wedge at the far level.
+The distances stored in the models (200 / 400 / 500 / 1000) are vanilla building values and only informative.
 
-### Result (2026-11-07)
+Error limits are about one pixel at the distance where a level starts showing under Sol's table, assuming 1080p and a 45° field of view (0.00077 m per metre). The error is the root of the summed squared distances to the surfaces merged into a position, so it is never less than the largest single distance. Averaging (the RMS) was tried first and dropped: it let a 2 m box collapse into a wedge at the far level.
 
-- **128 of 133** models gain levels; the 5 that don't are 12-triangle boxes. 917,557 triangles at LOD0, **128,825 at the last LOD (14.0 %)**. Per model: `building_lods.tsv`.
-- LOD0 still shows to 100 m on 78 models, to 200 m on 23 and to 400 m on 32 (their strict levels saved too little, e.g. `mk_gho_mosque_03`: 31,387 triangles to 400 m, then 13,036 to 500 m, then 8,961).
-- Runtime about 60 s for all 133 (pure Python, no dependencies). The pack is 123 MB with 128 files.
-- In free levels, borders may move, so open-edge length can change slightly (first run: `mk_gho_tower_round_slender_*_destruct02` 9.2 m to 19.2 m at the last LOD, `mk_gho_rus_tower_02` 115.8 m to 126.5 m). Look for pinholes on those at 500 m and beyond.
-- Review (2026-11-07, separate reviewer) found: free levels never retried edges refused by strict levels; a skipped level's distance was lost (55 models showed a 400–500 m level from 100 m); possible bowties in free levels; uv set 2 flips unchecked; no index range check. All fixed before the first commit. A second review found the bowtie test vacuous and the uv set 2 check untested; both now have tests that fail without their fix (checked by removing each fix from a scratch copy).
-- Vanilla reaches about 4 % at its last level. We stop at 14 % because of the error limits. Loosening them is the first lever if the FPS gain is too small, once the look is approved.
+### Result (2026-11-07, after BLOD-2)
+
+- **128 of 133** models change, each with 5 LODs. The 5 that don't change are 12-triangle boxes. Per model: `building_lods.tsv`.
+- Triangles across all 133 models (unchanged ones counted at LOD0): 917,557 / 760,885 / 743,909 / 694,575 / **288,296**, so **100 / 83 / 81 / 76 / 31 %** for 0–50 / 50–100 / 100–200 / 200–400 / 400+ m.
+- The near levels gain little: under Sol's table they show close up, and one pixel there leaves little room. Most of the gain is beyond 400 m. Raising LOD1–3's limits is the lever if the FPS gain is too small, but it brings back the risk of visible gaps.
+- First run (superseded): levels for 100–1000 m and a variable LOD count gave 14 % at the last LOD, and visible gaps up close (BLOD-2).
+- Review (2026-11-07, separate reviewer) found: free levels never retried edges refused by strict levels; a skipped level's distance was lost; possible bowties in free levels; uv set 2 flips unchecked; no index range check. All fixed before the first commit. A second review found the bowtie test vacuous and the uv set 2 check untested; both now have tests that fail without their fix (checked by removing each fix from a scratch copy).
+- Vanilla's own buildings reach about 4 % at their last level.
 
 ### Test map
 

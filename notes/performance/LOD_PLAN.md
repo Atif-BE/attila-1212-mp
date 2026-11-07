@@ -11,8 +11,10 @@ The user works with the 1212 team, so building on Sol's packs is allowed. Sol's 
 | Phase 0: RMV2 reader/writer (`tools/attila_rmv2.py`) | **done 2026-11-07.** Round-trips all 444 building models in Custom Cities byte for byte. Units (weighted vertices) not yet tried. |
 | Phase 0: `packtool build --with` (merge), `.rigid_model_v2` packing | **done 2026-11-07** |
 | Phase 1: decimator (`tools/rmv2_lod.py`) | **done for static buildings 2026-11-07.** Pure Python, no meshoptimizer: it has no Windows wheels, and the only compiler here is a 32-bit MinGW. Bone weights (units) not supported yet. |
-| Phase B: `mk_` building LODs | **generated 2026-11-07:** `!!1212ad_mp_building_lods.pack`, 128 models, last LOD 16 % of LOD0. In-game checks open. See `building_lods.md` (BLOD-1). |
+| Phase B: `mk_` building LODs | **generated 2026-11-07, revised the same day:** `!!1212ad_mp_building_lods.pack`, 128 models with 5 LODs each. The game picks LODs from `warscape_rigid_lod_range` by LOD count, not from the model (BLOD-2); under Sol's table 5 LODs switch at 50/100/200/400 m. In-game checks open. See `building_lods.md`. |
 | Track F: campaign-map forests | surveyed, see below |
+
+**Applies to the unit LODs too (phases 1–3):** the LOD count decides the switch distances. Sol's 4-LOD units switch at 40 / 80 / 160 m, so any unit we give LODs must use a count whose ranges fit its error limits.
 
 ## What we found (2026-11-07, read-only scan of `source-packs/`)
 

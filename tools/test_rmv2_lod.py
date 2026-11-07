@@ -254,10 +254,10 @@ class FreeLevelTest(unittest.TestCase):
     def test_a_free_level_retries_edges_a_strict_level_refused(self):
         src = unwelded_plane(4)
         out = rmv2_lod.make_lods(src, [L(200.0, 0.66, 0.06, False), L(1000.0, 0.0, 0.06, True)])
-        self.assertEqual(len(out.lods), 2)
-        self.assertEqual(out.lods[1].distance, 1000.0)
-        self.assertLessEqual(tri_count(out.lods[1]), 4)
-        self.assertAlmostEqual(area(out.lods[1]), 16.0, places=4)
+        self.assertEqual(len(out.lods), 3)
+        self.assertEqual(tri_count(out.lods[1]), tri_count(src.lods[0]))
+        self.assertLessEqual(tri_count(out.lods[2]), 4)
+        self.assertAlmostEqual(area(out.lods[2]), 16.0, places=4)
 
     def test_free_levels_make_no_bowtie_across_a_strip(self):
         """Two quads in a row; collapsing the bottom middle point onto the top middle one along the interior edge
@@ -293,25 +293,27 @@ class UvTest(unittest.TestCase):
         self.assertIsNone(s._plan(p, q))
 
 
-class SkippedLevelTest(unittest.TestCase):
-    def test_the_lod_before_a_skipped_level_takes_its_distance(self):
+class SameLevelTest(unittest.TestCase):
+    def test_a_level_that_gains_nothing_repeats_the_one_before(self):
         src = sphere(16, 24)
-        out = rmv2_lod.make_lods(src, [L(200.0, 0.99, 0.001, False), L(400.0, 0.5, 0.05, False)])
-        self.assertEqual([lod.distance for lod in out.lods], [200.0, 400.0])
+        out = rmv2_lod.make_lods(src, [L(200.0, 0.99, 0.0001, False), L(400.0, 0.5, 0.05, False)])
+        self.assertEqual([lod.distance for lod in out.lods], [100.0, 200.0, 400.0])
+        counts = [tri_count(lod) for lod in out.lods]
+        self.assertEqual(counts[0], counts[1])
+        self.assertLess(counts[2], counts[1])
         self.assertIs(out.lods[0].groups, src.lods[0].groups)
-        self.assertEqual(src.lods[0].distance, 100.0)
 
 
 class SmallModelTest(unittest.TestCase):
     def test_a_plain_box_gets_no_new_levels(self):
-        out = rmv2_lod.make_lods(cube(1), LEVELS)
-        self.assertEqual(len(out.lods), 1)
+        src = cube(1)
+        self.assertIs(rmv2_lod.make_lods(src, LEVELS), src)
 
-    def test_levels_that_save_little_are_left_out(self):
-        out = rmv2_lod.make_lods(sphere(16, 24), LEVELS)
-        counts = [tri_count(lod) for lod in out.lods]
-        for prev, cur in zip(counts, counts[1:]):
-            self.assertLessEqual(cur, 0.9 * prev)
+    def test_a_last_level_saving_under_a_tenth_leaves_the_model_alone(self):
+        src = sphere(16, 24)
+        self.assertIs(rmv2_lod.make_lods(src, [L(200.0, 0.95, 1.0, False)]), src)
+        self.assertIs(rmv2_lod.make_lods(src, [L(200.0, 0.99, 1.0, False), L(400.0, 0.92, 1.0, False)]), src)
+        self.assertEqual(len(rmv2_lod.make_lods(src, [L(200.0, 0.85, 1.0, False)]).lods), 2)
 
 
 class RefusalTest(unittest.TestCase):

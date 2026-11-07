@@ -78,8 +78,10 @@ class RealModels(unittest.TestCase):
                 distances = [lod.distance for lod in out.lods]
                 self.assertEqual(distances, sorted(set(distances)))
                 counts = [sum(len(g.indices) // 3 for g in lod.groups) for lod in out.lods]
-                for prev, cur in zip(counts, counts[1:]):
-                    self.assertLessEqual(cur, rmv2_lod.MIN_GAIN * prev)
+                self.assertIn(len(counts), (1, len(gen.BUILDING_LEVELS) + 1))
+                self.assertEqual(counts, sorted(counts, reverse=True))
+                if len(counts) > 1:
+                    self.assertLessEqual(counts[-1], rmv2_lod.MIN_GAIN * counts[0])
                 for lod in out.lods[1:]:
                     for g in lod.groups:
                         self.assertEqual(len(g.indices) % 3, 0)

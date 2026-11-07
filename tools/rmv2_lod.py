@@ -17,9 +17,11 @@ than twice its error limit.
 Each Level gives its visibility distance, the smallest share of LOD0's triangles it may keep, an error limit in
 model units (metres: the root of the summed squared distances to the surfaces merged into a node, so never
 less than the largest of them) and whether it is free. Levels are made
-one after the other from the same mesh; when a level turns free, every live edge is tried again. Levels that save
-less than 10 % on the one before are left out, and the level before takes over their distance, so each level shows
-only from the distance its error limit was set for.
+one after the other from the same mesh; when a level turns free, every live edge is tried again.
+
+The game ignores the distances stored in a model: it picks the LOD from warscape_rigid_lod_range by the model's
+LOD count (in 1212 with Sol's table, 5 LODs switch at 50 / 100 / 200 / 400 m). So a model that changes gets every
+level, even one that saved nothing, and a model whose last level saves less than 10 % is returned unchanged.
 The output depends only on the input bytes.
 """
 import collections
@@ -400,14 +402,12 @@ def make_lods(model, levels):
     s = _Simplifier(lod0.groups)
     total = s.alive_count
     snaps = s.run([(int(lv.share * total), lv.max_error, lv.free) for lv in levels])
-    lods = [rmv2.Lod(distance=lod0.distance, groups=lod0.groups, unset_sizes=lod0.unset_sizes)]
-    prev = sum(len(g.indices) // 3 for g in lod0.groups)
-    for lv, snap in zip(levels, snaps):
-        if not snap or len(snap) > MIN_GAIN * prev:
-            lods[-1].distance = lv.distance
-            continue
-        lods.append(s.lod(lv.distance, snap))
-        prev = len(snap)
-    if len(lods) == 1:
+    if not snaps[-1] or len(snaps[-1]) > MIN_GAIN * total:
         return model
+    lods = [lod0]
+    for lv, snap in zip(levels, snaps):
+        if len(snap) == total:
+            lods.append(rmv2.Lod(distance=lv.distance, groups=lod0.groups))
+        else:
+            lods.append(s.lod(lv.distance, snap))
     return rmv2.Model(version=model.version, uk1=model.uk1, skeleton=model.skeleton, lods=lods)
