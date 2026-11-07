@@ -36,4 +36,8 @@ The building simplifier (`rmv2_lod.py`, see `building_lods.md`) with a vertex la
 1. Custom battle with lots of 1212 infantry and cavalry, pack enabled: up close nothing changes; zoom out past 40, 80 and 160 m and look for holes, stretched cloth, missing shields or helmets, flickering back faces.
 2. FPS with and without the pack, same battle and camera.
 3. MP battle on the rig, then two PCs.
-4. Then decide with the team: merge into the fixes pack (it would grow by about 500 MB) or ship as its own Workshop item (`LOD_PLAN.md` I4).
+4. Then merge into the fixes pack (decided below).
+
+### Release (decided by the user, 2026-11-07)
+
+Both: the unit LODs stay buildable as their own pack (`!!1212ad_mp_unit_lods.pack`), and once the in-game checks pass they also go into the fixes pack (Rebirth), as the building LODs did. The fixes pack then grows by about 500 MB, to about 700 MB. Until then the fixes pack is built without them. The merge: build with `--with src-building-lods --with src-unit-lods`, make the build require `src-unit-lods` as it requires `src-building-lods`, add a changelog line (every MP player must update), and update the load-order note (the pack overrides 1212's Models packs, so it must load above them too). The standalone pack must not be loaded next to a fixes pack that already carries the models.

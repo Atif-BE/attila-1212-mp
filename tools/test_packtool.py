@@ -334,6 +334,13 @@ class ModelPackTest(unittest.TestCase):
             with mock.patch.object(sys, "argv", ["packtool.py", "build", lods, os.path.join(tmp, "out.pack")]),                  self.assertRaisesRegex(SystemExit, "gen_building_lods.py"):
                 packtool.main()
 
+    def test_the_unit_lods_tree_must_be_generated_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lods = os.path.join(tmp, "src-unit-lods")
+            os.makedirs(lods)
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", lods, os.path.join(tmp, "out.pack")]),                     self.assertRaisesRegex(SystemExit, "gen_unit_lods.py"):
+                packtool.main()
+
 
 if __name__ == "__main__":
     unittest.main()

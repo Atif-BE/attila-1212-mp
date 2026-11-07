@@ -116,7 +116,7 @@ Smallest set, static meshes and an explicit ask, so it goes first and tests the 
 - **I1** What does `imposter_model` actually do in Attila's renderer?
 - **I2** What made Sol's duplicate imposters desync? (ask Sol)
 - **I3** Can our imposter pack ship Sol-edited `.variantmeshdefinition` files, or must Sol/1212 fold the change in themselves?
-- **I4** Merge into one Rebirth pack (one Workshop download, but every script update re-downloads about 0.5 GB) or keep the LODs as a separate Workshop item? Plan assumes merge, as asked.
+- **I4** ~~Merge into one Rebirth pack or keep the LODs as a separate item?~~ **Decided 2026-11-07 (user): both.** Each LOD set stays buildable as its own pack, and goes into Rebirth once it passes in game (`unit_lods.md`, "Release").
 - **I5** Can Sol share how their LODs were made (tool, settings), so ours match exactly?
 - **I6** Does "mk_xxx buildings" mean only the 133 `rigidmodels/buildings/mk_*` models, or also the 84 other 1-LOD buildings on 1212 maps? Which battle maps does the team use to check them (benchmark map)?
 
