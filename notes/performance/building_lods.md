@@ -53,17 +53,19 @@ Error limits are about one pixel (two for the last level) at the distance where 
 
 ### Test map
 
-Map choice is from counting `mk_gho_*` references in each battle map's `building_list` and `.xml` (Custom Cities):
+Map choice is from counting `mk_gho_*` references in each battle map's `building_list` and `.xml` (Custom Cities). The game lists a map by the `display_name` in its `map_info.xml`, not by its folder, and large and small versions share a name. Only 7 large maps have `<type>siege</type>`: Krakau, Prag, Wien, Frankfurt, Riga, Lubeck (`oslo large`) and Danzig (`roskilde large`). The rest, Nuremberg among them, have an empty type, and may not be offered as siege maps in custom battle (unconfirmed).
 
-- **Benchmark: Nuremberg (large)**, the most `mk_` instances (about 1,769 references, 51 distinct models).
-- **Visual coverage: Krakau (large)**, the most distinct models (56).
-
-Others close behind: Prag large (51 / 1,513), Köln large (49), Wien large (47).
+| use | folder | shown as | type | `mk_` models / references |
+|---|---|---|---|---|
+| visual coverage | `krakau large` | **Krakau** | siege | 56 / 1,375 |
+| FPS benchmark | `prag large` | **Prag** | siege | 51 / 1,513 |
+| (benchmark if selectable) | `nuremberg large` | Nuremberg | empty | 51 / 1,769 |
+| other | `wien large` | Wien | siege | 47 / 1,228 |
 
 ### In-game checks (to raise confidence)
 
-1. **Load:** both rig `used_mods.txt` files have `mod "!!1212ad_mp_building_lods.pack";` above `mod "Custom cities beta.pack";` (added 2026-11-07; the old lists are `used_mods.txt.bak`). For the without-pack FPS run, comment that line out in both. A custom battle siege on Krakau large must load with no crash.
-2. **Look:** zoom out slowly from a street to the whole city. Buildings must not vanish, get holes, or have textures slide. At the 200 / 400 / 500 / 1000 m switches there should be no obvious pop. Fire on a building: the damaged state (`destruct02`) still swaps in.
-3. **FPS:** Nuremberg large, the same army sizes, a saved replay played back twice (without our pack, then with it). Note average FPS and 1 % lows at a fixed camera, close and zoomed out.
+1. **Load:** both rig `used_mods.txt` files have `mod "!!1212ad_mp_building_lods.pack";` above `mod "Custom cities beta.pack";` (added 2026-11-07; the old lists are `used_mods.txt.bak`). For the without-pack FPS run, comment that line out in both. A custom battle siege on **Krakau** (folder `krakau large`) must load with no crash.
+2. **Look:** on Krakau, zoom out slowly from a street to the whole city. Buildings must not vanish, get holes, or have textures slide. At the 200 / 400 / 500 / 1000 m switches there should be no obvious pop. Fire on a building: the damaged state (`destruct02`) still swaps in.
+3. **FPS:** siege on **Prag** (folder `prag large`), the same army sizes, a saved replay played back twice (without our pack, then with it). Note average FPS and 1 % lows at a fixed camera, close and zoomed out.
 4. **MP:** one siege on the rig (2 instances, 1 PC) with the pack on both instances. No desync expected (render only), but battles are lockstep, so it needs proving. Then two real PCs.
 5. **Merge into Rebirth** only after 1–4: `python tools/packtool.py build src "build/!!1212ad_mp_desync_fixes.pack" --with src-building-lods`, plus a changelog line that every MP player must update.
