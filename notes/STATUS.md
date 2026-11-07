@@ -224,7 +224,7 @@ Items that are FIXED or ENABLED but not yet seen in game, plus open questions to
 
 | Item | What to check | Environments |
 |---|---|---|
-| BLOD-1 | Building LODs (`notes/performance/building_lods.md`), standalone pack `!!1212ad_mp_building_lods.pack`, not in Rebirth yet. **SP passed 2026-11-07:** no gaps on Krakau, about 120 → 130–135 FPS. Left: one rig siege with the pack on both instances (no desync), then merge into Rebirth | 2 |
+| BLOD-1 | Building LODs (`notes/performance/building_lods.md`), in the fixes pack since 2026-11-07 (Unreleased). **SP passed** (no gaps on Krakau, about 120 → 130–135 FPS) and **an MP siege on the rig passed** (2 instances, 1 PC). Left: a siege on two real PCs | 2 |
 | VICT-1 | **SP first, before anyone else gets the pack:** the faction-selection screen and a new campaign as England (four objectives), Milan and Portugal (none, as before). Then a new MP campaign in versus (co-op shown 2026-10-31). Does a co-op win need both allies, and do their provinces count together? | 1, then 2 |
 | MPC-2 | Test campaign turns 2-8: each question comes once, late or not; an answer always counts; no question after "Never" or during a snooze. Turn 4: save and reload with a question on screen; it must come back. After any resync, note whether an open question comes back. Left the test campaign 2026-11-03 (user): needs ordinary play. | 2 |
 | TRC-1 | Any session: each PC's log has `H script_error_wrapped true` and a `SERR` "Tried to load faction script ...". If the `SERR` is missing, "no `SERR`" still proves nothing. The header's `load_script_error*` lines tell the candidates apart (`PLAYBOOK.md`). | 1 |

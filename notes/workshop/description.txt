@@ -7,6 +7,7 @@ A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign de
 [*]Fixes script desyncs in MP campaigns: unsynced random numbers (Mongol and Timurid spawns), per-PC timers, choices made from one player's faction, Pope succession, vassal tracking and more.
 [*]Turns on in MP: Decisions, Annex Vassals, Buffer States, Region Trading, Population, the Holy Roman Empire, crusades, occupation gifts and Change Capital.
 [*]Adds MP victory objectives (versus and co-op) for all 58 playable factions, in new campaigns.
+[*]Faster city battles: 1212's city buildings get lower-detail versions for the distance (about 10 % more FPS in sieges), in SP and MP.
 [*]Fixes a few bugs of 1212's own, in SP too: a dead Holy Roman Emperor now gets a successor, rebellions cost population, armies at sea no longer cause script errors, and others.
 [/list]
 
@@ -18,7 +19,7 @@ A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign de
 [/list]
 
 [h2]Load order[/h2]
-This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts" and "1212 Base"). Then 1212's own packs as 1212 asks.
+This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts", "1212 Custom Cities" and "1212 Base"). Then 1212's own packs as 1212 asks. Sol Invictus' 1212 MP fix and LOD packs, if you use them, go at the very top.
 
 [h2]Notes[/h2]
 [list]
@@ -32,4 +33,5 @@ This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts" and "1212 B
 [list]
 [*]The Medieval Kingdoms 1212 AD team, for the mod this builds on.
 [*]rfuzzo and contributors, for TWASE (MIT).
+[*]Frodo45127 and contributors, whose RPFM model-format code (MIT) was the reference for the building LOD tool.
 [/list]

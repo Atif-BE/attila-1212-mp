@@ -156,6 +156,9 @@ def main():
                 sys.exit(f"{GENERATED_STARTPOS} is missing from {root}: run python tools/gen_mp_victory.py first")
             if name == BUILDING_LODS and not any(f.endswith(".rigid_model_v2") for _, _, fs in os.walk(root) for f in fs):
                 sys.exit(f"{root} has no models: run python tools/gen_building_lods.py first")
+        if os.path.basename(os.path.normpath(src_root)) == "src" and not any(
+                os.path.basename(os.path.normpath(r)) == BUILDING_LODS for r in extra):
+            sys.exit("The fixes pack carries the building LODs (BLOD-1): add --with src-building-lods")
         count = build(src_root, out, extra)
         print(f"{out}: packed {count} files from {', '.join(roots)}")
         if os.path.normcase(os.path.dirname(os.path.abspath(out))) == os.path.normcase(BUILD_DIR):

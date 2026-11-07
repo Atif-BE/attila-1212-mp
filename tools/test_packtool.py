@@ -304,6 +304,20 @@ class ModelPackTest(unittest.TestCase):
             with mock.patch.object(sys, "argv", ["packtool.py", "build", lods, os.path.join(tmp, "o.pack"), "--with", src]),                  self.assertRaisesRegex(SystemExit, "gen_mp_victory.py"):
                 packtool.main()
 
+    def test_the_fixes_pack_needs_the_building_lods(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src")
+            write(src, "campaigns/main_attila/a.lua", b"x")
+            write(src, packtool.GENERATED_STARTPOS.replace(os.sep, "/"), b"esf")
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", src, os.path.join(tmp, "o.pack")]),                  self.assertRaisesRegex(SystemExit, "--with src-building-lods"):
+                packtool.main()
+            lods = os.path.join(tmp, "src-building-lods")
+            write(lods, "rigidmodels/buildings/mk_a/a.rigid_model_v2", b"m")
+            out = os.path.join(tmp, "o.pack")
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", src, out, "--with", lods]),                  contextlib.redirect_stdout(io.StringIO()):
+                packtool.main()
+            self.assertEqual(len(packtool.read_index(out)), 3)
+
     def test_the_building_lods_tree_must_be_generated_first(self):
         with tempfile.TemporaryDirectory() as tmp:
             lods = os.path.join(tmp, "src-building-lods")
