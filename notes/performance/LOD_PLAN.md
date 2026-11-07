@@ -113,7 +113,7 @@ Smallest set, static meshes and an explicit ask, so it goes first and tests the 
 
 ## Open questions
 
-- **I1** What does `imposter_model` actually do in Attila's renderer?
+- **I1** What does `imposter_model` actually do in Attila's renderer? **Count (2026-11-08, `.variantmeshdefinition` files with Sol's `!1212ad_mp_fixes` winning over 1212's packs):** 15,262 definition files; 217,516 `VARIANT_MESH` entries still have `imposter_model` equal to `model` (186,052 of them in files Sol already edited), 15,157 point at another mesh. Vanilla Attila's own packs do the same: 192,086 entries with `imposter_model` equal to `model`, 18,471 different, 297,047 without one. So `imposter_model` = `model` is CA's normal pattern (most likely "draw this part in the far unit render"), not a 1212 duplication error, and the remaining entries are not a bug to fix. What Sol removed (small parts) and why it desynced is still I2.
 - **I2** What made Sol's duplicate imposters desync? (ask Sol)
 - **I3** Can our imposter pack ship Sol-edited `.variantmeshdefinition` files, or must Sol/1212 fold the change in themselves?
 - **I4** ~~Merge into one Rebirth pack or keep the LODs as a separate item?~~ **Decided 2026-11-07 (user): both.** Each LOD set stays buildable as its own pack, and goes into Rebirth once it passes in game (`unit_lods.md`, "Release").
