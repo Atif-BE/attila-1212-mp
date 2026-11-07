@@ -4,11 +4,11 @@ Phases 1–3 of `LOD_PLAN.md`, started 2026-11-07 after the building LODs (user:
 
 ## ULOD-1: about 3,800 unit models draw their full mesh at every distance
 
-- **Status:** FIXED (generated, standalone test pack only; not in the fixes pack) | Confidence: LOW
+- **Status:** FIXED (generated, standalone test pack only; not in the fixes pack) | Confidence: MEDIUM
 - **Fix:** `tools/gen_unit_lods.py` reads every `variantmeshes/**.rigid_model_v2` in 1212's model packs (Models 1–9, Custom Cities, Base) and gives 4 LODs to each model that has one LOD or only copies of LOD0, that no Sol pack overrides, and whose materials the simplifier knows. Output: 3,789 models in `src-unit-lods/` (491 MB), built as `!!1212ad_mp_unit_lods.pack` (504 MB). Triangles: 6.31 M at LOD0, 0.82 M at the last LOD (13.1 %). Per-model results: `unit_lods.tsv`.
 - **Proof:** `tools/test_rmv2_lod.py`: WeightedTest (a skinned sphere stays closed in any pose, every record keeps an original position with its own skin, its own normal and tangents; strict levels keep the joint ring; planar uv mapping stays put; reproducible; mixed layouts refused), SkinTest (coincident records with different skins stay separate nodes and keep their skin; strict levels never queue a collapse between different skins), DoubleSidedTest (a double-sided sheet is left alone without pairing and reduces with it; every front face keeps its back face; both sides keep their area and uv mapping), TwinPairingTest (only opposite winding pairs). `tools/test_gen_unit_lods.py`: target selection (Sol overrides, conflicting copies, fake LODs, real LODs, unsupported materials, non-unit paths), 4 LODs with LOD0 unchanged, reproducible, a sample of real models from `1212models2.pack` gets valid levels. The three tests added after review were each shown to fail with their fix removed (scratch copies).
-- **Confidence reason:** geometry and format are tested, and the building LODs made the same way work in game. Not yet seen in game at all: skinned meshes animate, and nothing yet shows that the far levels look right on moving soldiers.
-- **In-game:** not yet.
+- **Confidence reason:** geometry and format are tested, and an SP battle showed the far levels look right on moving soldiers. Not yet measured (FPS) or run in MP.
+- **In-game:** SP custom battle, 2026-11-07 (user): Aragon vs Makuria, 20 units each of different types, zoomed in and out: everything looked right (no holes, stretched cloth, missing gear or flicker). FPS not measured: the Game Bar counter did not work; to be measured on the Host copy alone.
 
 ### What 1212's unit models are (read from `source-packs/`, 2026-11-07)
 
@@ -33,7 +33,7 @@ The building simplifier (`rmv2_lod.py`, see `building_lods.md`) with a vertex la
 
 ### In-game checks (to raise confidence)
 
-1. Custom battle with lots of 1212 infantry and cavalry, pack enabled: up close nothing changes; zoom out past 40, 80 and 160 m and look for holes, stretched cloth, missing shields or helmets, flickering back faces.
+1. **Passed 2026-11-07.** Custom battle with lots of 1212 infantry and cavalry, pack enabled: up close nothing changes; zoom out past 40, 80 and 160 m and look for holes, stretched cloth, missing shields or helmets, flickering back faces.
 2. FPS with and without the pack, same battle and camera.
 3. MP battle on the rig, then two PCs.
 4. Then merge into the fixes pack (decided below).
