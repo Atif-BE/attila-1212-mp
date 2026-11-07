@@ -59,7 +59,7 @@ Keep a status table in `notes/STATUS.md` (script, MP state, test status, in-game
 - `reference/1212base/`: 1212's faction names (`text/db/factions.loc` from `1212compbuild_v2.pack`, via `totext`), the input of `tools/gen_annex_dilemmas.py`. Git-ignored.
 - `reference/vanilla/`: vanilla Attila scripts extracted from the game's `data.pack`, for reading CA library behaviour (e.g. `lib_campaign_manager.lua`). Git-ignored. Re-extract with `python tools/packtool.py extract "<Attila>/data/data.pack" reference/vanilla script/_lib/`.
 - `reference/1212ad_*/`: readable parts of Sol Invictus' MP-fix and LOD packs. Git-ignored, because their credits forbid copying or redistribution. The packs contain no scripts.
-- `src-building-lods/`: generated building models with lower LODs (`tools/gen_building_lods.py`; git-ignored). Findings and status in `notes/performance/`.
+- `src-building-lods/`: generated building models with lower LODs (`tools/gen_building_lods.py`; git-ignored). `src-unit-lods/`: the same for unit models (`tools/gen_unit_lods.py`; git-ignored). Findings and status in `notes/performance/`.
 - `build/`: built `.pack` files (git-ignored).
 - `source-packs/`: original 1212 packs (git-ignored, about 38 GB; never modify).
 - `tools/packtool.py`: PFH4 lister, extractor and pack builder (see Tooling).

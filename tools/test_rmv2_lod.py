@@ -18,7 +18,7 @@ LEVELS = [L(200.0, 0.66, 0.01, False), L(400.0, 0.38, 0.03, False), L(500.0, 0.1
 
 def make_group(material, verts, tris, blob=b"M" * 40):
     return rmv2.Group(material=material, flags=0, bounds=struct.pack("<6f", -1, -1, -1, 1, 1, 1), params=b"P" * 32,
-                      material_blob=blob, vertices=b"".join(verts), stride=32,
+                      material_blob=blob, vertices=b"".join(verts), stride=len(verts[0]) if verts else 32,
                       indices=[i for t in tris for i in t], extra=b"")
 
 
@@ -316,6 +316,220 @@ class SmallModelTest(unittest.TestCase):
         self.assertEqual(len(rmv2_lod.make_lods(src, [L(200.0, 0.85, 1.0, False)]).lods), 2)
 
 
+def to_weighted(model, skin):
+    """model's static records as weighted ones (material 65, 28 bytes): position, the 4 skin bytes skin(position)
+    gives (2 bone indices, weight, pad), normal, uv set 1, tangent, bitangent."""
+    groups = []
+    for g in model.lods[0].groups:
+        verts = []
+        for i in range(g.vertex_count()):
+            v = g.vertex(i)
+            verts.append(v[:8] + skin(g.position(i)) + v[16:20] + v[8:12] + v[20:28])
+        tris = [tuple(g.indices[k:k + 3]) for k in range(0, len(g.indices), 3)]
+        groups.append(make_group(65, verts, tris, blob=g.material_blob))
+    return rmv2.Model(version=6, uk1=0, skeleton=b"rome_man_game" + bytes(115),
+                      lods=[rmv2.Lod(distance=100.0, groups=groups)])
+
+
+LOWER, UPPER, JOINT = bytes([0, 0, 255, 0]), bytes([1, 1, 255, 0]), bytes([0, 1, 127, 0])
+UNIT = [L(100.0, 0.55, 0.03, False), L(200.0, 0.28, 0.06, False), L(400.0, 0.12, 0.12, True)]
+
+
+def two_bones(pos):
+    return JOINT if abs(pos[1]) < 1e-3 else UPPER if pos[1] > 0 else LOWER
+
+
+def node_edge_use(lod):
+    """Edge use keyed by a record's position and skin bytes, the parts that move it when the model animates."""
+    use = collections.Counter()
+    for g in lod.groups:
+        for k in range(0, len(g.indices), 3):
+            t = [(g.position(i), g.vertex(i)[8:12]) for i in g.indices[k:k + 3]]
+            for j in range(3):
+                use[frozenset((t[j], t[(j + 1) % 3]))] += 1
+    return use
+
+
+class WeightedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.src = to_weighted(sphere(16, 24), two_bones)
+        cls.out = rmv2_lod.make_lods(cls.src, UNIT)
+
+    def test_levels_reduce_and_keep_the_shape(self):
+        counts = [tri_count(lod) for lod in self.out.lods]
+        self.assertEqual(len(counts), 4)
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertLess(counts[-1], 0.5 * counts[0])
+        v0 = signed_volume(self.src.lods[0])
+        for lod in self.out.lods[1:]:
+            self.assertGreater(signed_volume(lod) / v0, 0.9)
+
+    def test_every_level_stays_closed_in_any_pose(self):
+        for lod in self.out.lods:
+            self.assertTrue(all(n == 2 for n in node_edge_use(lod).values()))
+
+    def test_records_keep_an_original_position_with_its_own_skin_and_their_own_normals(self):
+        orig = self.src.lods[0].groups[0]
+        nodes = {orig.vertex(i)[:12] for i in range(orig.vertex_count())}
+        normals = {orig.vertex(i)[12:16] for i in range(orig.vertex_count())}
+        tails = {orig.vertex(i)[20:] for i in range(orig.vertex_count())}
+        for lod in self.out.lods[1:]:
+            g = lod.groups[0]
+            self.assertEqual((g.material, g.stride), (65, 28))
+            for i in range(g.vertex_count()):
+                v = g.vertex(i)
+                self.assertIn(v[:12], nodes)
+                self.assertIn(v[12:16], normals)
+                self.assertIn(v[20:], tails)
+
+    def test_strict_levels_keep_the_joint_between_the_bones(self):
+        for lod in self.out.lods[1:3]:
+            g = lod.groups[0]
+            for k in range(0, len(g.indices), 3):
+                skins = {g.vertex(i)[8:12] for i in g.indices[k:k + 3]}
+                self.assertFalse({LOWER, UPPER} <= skins)
+
+    def test_planar_texture_mapping_stays_put(self):
+        out = rmv2_lod.make_lods(to_weighted(cube(8), lambda p: LOWER), UNIT)
+        side = out.lods[-1].groups[0]
+        for i in range(side.vertex_count()):
+            x, y, z = side.position(i)
+            u, v = struct.unpack_from("<2e", side.vertex(i), 16)
+            if abs(x - 1) < 1e-6 and 0 < y < 1 and 0 < z < 1:
+                self.assertAlmostEqual(u, (y + 1) / 2, delta=2e-3)
+                self.assertAlmostEqual(v, (z + 1) / 2, delta=2e-3)
+        self.assertAlmostEqual(signed_volume(out.lods[-1]), 8.0, places=3)
+
+    def test_output_is_reproducible(self):
+        again = rmv2_lod.make_lods(to_weighted(sphere(16, 24), two_bones), UNIT)
+        self.assertEqual(rmv2.write(again), rmv2.write(self.out))
+
+    def test_weighted_and_static_groups_together_are_refused(self):
+        m = cube(2)
+        m.lods[0].groups[0] = to_weighted(m, lambda p: LOWER).lods[0].groups[0]
+        with self.assertRaisesRegex(ValueError, "unsupported materials 65 .stride 28., 63"):
+            rmv2_lod.make_lods(m, UNIT)
+
+
+FRONT, BACK = bytes([128, 255, 128, 0]), bytes([128, 1, 128, 0])  # normals
+
+
+def double_sided_sheet(n):
+    """A weighted 2 x 2 sheet bent into a roof along x = 0, with a back face for every triangle: the same nodes in
+    opposite winding, records of their own with the normal flipped and the uv shifted by 3."""
+    verts, tris = face_grid(n, (-1, -1, 0), (2, 0, 0), (0, 2, 0))
+    verts = [struct.pack("<4e", x, y, 0.5 - 0.5 * abs(x), w) + v[8:]
+             for v in verts for x, y, _, w in [struct.unpack_from("<4e", v)]]
+    back = [v[:8] + struct.pack("<e", struct.unpack_from("<e", v, 8)[0] + 3.0) + v[10:16]
+            + BACK + v[20:] for v in verts]
+    base = len(verts)
+    model = rmv2.Model(version=6, uk1=0, skeleton=bytes(128), lods=[rmv2.Lod(distance=100.0, groups=[
+        make_group(68, verts + back, tris + [(base + a, base + c, base + b) for a, b, c in tris])])])
+    return to_weighted(model, lambda p: LOWER)
+
+
+def faces(group):
+    """Each triangle as (its position+skin nodes in a canonical rotation, its records)."""
+    out = []
+    for k in range(0, len(group.indices), 3):
+        recs = [group.vertex(i) for i in group.indices[k:k + 3]]
+        nodes = [(group.position(i), group.vertex(i)[8:12]) for i in group.indices[k:k + 3]]
+        r = nodes.index(min(nodes))
+        out.append((tuple(nodes[r:] + nodes[:r]), recs))
+    return out
+
+
+class DoubleSidedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.src = double_sided_sheet(8)
+        cls.out = rmv2_lod.make_lods(cls.src, UNIT, double_sided=True)
+
+    def test_without_pairing_the_sheet_is_left_alone(self):
+        self.assertIs(rmv2_lod.make_lods(self.src, UNIT), self.src)
+
+    def test_with_pairing_it_reduces(self):
+        counts = [tri_count(lod) for lod in self.out.lods]
+        self.assertEqual(len(counts), 4)
+        self.assertLessEqual(counts[1], 0.55 * counts[0])
+        self.assertLessEqual(counts[-1], 0.12 * counts[0] + 2)
+
+    def test_every_front_face_keeps_its_back_face(self):
+        for lod in self.out.lods[1:]:
+            front, back = collections.Counter(), collections.Counter()
+            for (a, b, c), recs in faces(lod.groups[0]):
+                sides = {r[12:16] for r in recs}
+                self.assertIn(sides, ({FRONT}, {BACK}))
+                if sides == {FRONT}:
+                    front[(a, b, c)] += 1
+                else:
+                    back[(a, c, b)] += 1  # reversed winding, still starting at the smallest node
+            self.assertEqual(front, back)
+
+    def test_both_sides_keep_their_area_and_uv_mapping(self):
+        for lod in self.out.lods[1:]:
+            g = lod.groups[0]
+            self.assertAlmostEqual(area(lod), area(self.src.lods[0]), places=4)
+            for i in range(g.vertex_count()):
+                x, y, _ = g.position(i)
+                u, v = struct.unpack_from("<2e", g.vertex(i), 16)
+                shift = 3.0 if g.vertex(i)[12:16] == BACK else 0.0
+                self.assertAlmostEqual(u, (x + 1) / 2 + shift, delta=2e-3)
+                self.assertAlmostEqual(v, (y + 1) / 2, delta=2e-3)
+
+
+def skin_seam(n):
+    """A weighted 2 x 2 plane, the left half on bone 0 and the right half on bone 1, split along x = 0 into two
+    pieces whose records share positions there (right half uv shifted by 5)."""
+    left = face_grid(n, (-1, -1, 0), (1, 0, 0), (0, 2, 0))
+    right = face_grid(n, (0, -1, 0), (1, 0, 0), (0, 2, 0), uv_offset=5.0)
+    model = rmv2.Model(version=6, uk1=0, skeleton=bytes(128), lods=[rmv2.Lod(distance=100.0, groups=[
+        make_group(68, *merge([left, right]))])])
+    flat = model.lods[0].groups[0]
+    split = len(left[0])
+    verts = [flat.vertex(i) for i in range(flat.vertex_count())]
+    model = to_weighted(model, lambda p: LOWER)
+    g = model.lods[0].groups[0]
+    g.vertices = b"".join(g.vertex(i)[:8] + (UPPER if i >= split else LOWER) + g.vertex(i)[12:]
+                          for i in range(len(verts)))
+    return model
+
+
+class SkinTest(unittest.TestCase):
+    def test_coincident_records_with_different_skins_are_separate_nodes(self):
+        src = skin_seam(4)
+        s = rmv2_lod._Simplifier(src.lods[0].groups, rmv2_lod.WEIGHTED)
+        self.assertEqual(len(s.node_pos), 2 * 5 * 5)
+        out = rmv2_lod.make_lods(src, UNIT)
+        self.assertGreater(len(out.lods), 1)
+        for lod in out.lods[1:]:
+            g = lod.groups[0]
+            for i in range(g.vertex_count()):
+                u = struct.unpack_from("<e", g.vertex(i), 16)[0]
+                self.assertEqual(g.vertex(i)[8:12], UPPER if u >= 5.0 else LOWER)
+
+    def test_strict_levels_never_queue_a_collapse_between_different_skins(self):
+        s = rmv2_lod._Simplifier(to_weighted(sphere(8, 12), two_bones).lods[0].groups, rmv2_lod.WEIGHTED)
+        skin = [raw[8:] for raw in s.node_raw]
+        self.assertTrue(s.heap)
+        self.assertTrue(all(skin[p] == skin[q] for _, p, q, _, _ in s.heap))
+        s.strict = False
+        s.heap = []
+        s._push_all()
+        self.assertTrue(any(skin[p] != skin[q] for _, p, q, _, _ in s.heap))
+
+
+class TwinPairingTest(unittest.TestCase):
+    def test_only_opposite_winding_pairs(self):
+        verts = [vertex(0, 0, 0), vertex(1, 0, 0), vertex(0, 1, 0), vertex(0, 0, 0, u=1), vertex(1, 0, 0, u=1),
+                 vertex(0, 1, 0, u=1)]
+        same = rmv2_lod._Simplifier([make_group(68, verts, [(0, 1, 2), (4, 5, 3)])], double_sided=True)
+        self.assertEqual(same.twin, {})
+        back = rmv2_lod._Simplifier([make_group(68, verts, [(0, 1, 2), (3, 5, 4)])], double_sided=True)
+        self.assertEqual(back.twin, {0: 1})
+
+
 class RefusalTest(unittest.TestCase):
     def test_an_index_past_its_group_is_refused(self):
         m = cube(1)
@@ -330,7 +544,7 @@ class RefusalTest(unittest.TestCase):
             rmv2_lod.make_lods(m, LEVELS)
         m = cube(2)
         m.lods[0].groups[0].material = 65
-        with self.assertRaisesRegex(ValueError, "material 65"):
+        with self.assertRaisesRegex(ValueError, "unsupported materials 65 .stride 32"):
             rmv2_lod.make_lods(m, LEVELS)
 
 

@@ -33,7 +33,23 @@ import attila_rmv2 as rmv2
 
 Level = collections.namedtuple("Level", "distance share max_error free")
 
-STATIC_MATERIALS = {63, 68}  # tiled dirtmap, default
+
+class Layout(collections.namedtuple("Layout", "node_end uv_offset uv_halves skinned")):
+    """Where a vertex record keeps what the simplifier needs. Bytes [0, node_end) belong to the node (position,
+    plus the bone indices and weight of a skinned vertex), so a moved record takes all of them from its target."""
+
+    def uvs(self, rec):
+        return struct.unpack_from(f"<{self.uv_halves}e", rec, self.uv_offset)
+
+    def moved(self, rec, node_raw, uvs):
+        end = self.uv_offset + 2 * self.uv_halves
+        return node_raw + rec[self.node_end:self.uv_offset] + struct.pack(f"<{self.uv_halves}e", *uvs) + rec[end:]
+
+
+STATIC = Layout(node_end=8, uv_offset=8, uv_halves=4, skinned=False)  # position, uv, uv2, normal, ...
+WEIGHTED = Layout(node_end=12, uv_offset=16, uv_halves=2, skinned=True)  # position, 2 bones, weight, pad, normal, uv, ...
+LAYOUTS = {(63, 32): STATIC, (68, 32): STATIC, (65, 28): WEIGHTED}  # tiled dirtmap, default, weighted
+STATIC_MATERIALS = {63, 68}
 MIN_GAIN = 0.9
 MIN_NORMAL_DOT = 0.2
 UV_TOLERANCE = 0.1  # share of the uv size of the record's triangles
@@ -76,10 +92,6 @@ def _eval(q, p):
             + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9])
 
 
-def _uvs(rec):
-    return struct.unpack_from("<4e", rec, 8)
-
-
 def _uv_area(a, b, c):
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
@@ -93,12 +105,12 @@ def _affine_uv(ps, uvs, x):
         return None
     r1, r2 = _dot(d, e1), _dot(d, e2)
     s, t = (c * r1 - b * r2) / det, (a * r2 - b * r1) / det
-    return tuple(uvs[0][k] + s * (uvs[1][k] - uvs[0][k]) + t * (uvs[2][k] - uvs[0][k]) for k in range(4))
+    return tuple(uvs[0][k] + s * (uvs[1][k] - uvs[0][k]) + t * (uvs[2][k] - uvs[0][k]) for k in range(len(uvs[0])))
 
 
 class _Simplifier:
-    def __init__(self, groups):
-        self.groups = groups
+    def __init__(self, groups, layout=STATIC, double_sided=False):
+        self.groups, self.layout = groups, layout
         self.strict = True
         self.rec, self.rec_group, self.rec_node = [], [], []
         self.node_pos, self.node_raw, node_of_pos = [], [], {}
@@ -107,13 +119,13 @@ class _Simplifier:
         for gi, g in enumerate(groups):
             base.append(len(self.rec))
             for i in range(g.vertex_count()):
-                pos = g.position(i)
-                n = node_of_pos.get(pos)
-                if n is None:
-                    n = node_of_pos[pos] = len(self.node_pos)
-                    self.node_pos.append(pos)
-                    self.node_raw.append(g.position_key(i))
                 v = g.vertex(i)
+                key = (g.position(i), v[8:layout.node_end])
+                n = node_of_pos.get(key)
+                if n is None:
+                    n = node_of_pos[key] = len(self.node_pos)
+                    self.node_pos.append(g.position(i))
+                    self.node_raw.append(v[:layout.node_end])
                 self.rec_ids[gi].setdefault(v, len(self.rec))
                 self.rec.append(v)
                 self.rec_group.append(gi)
@@ -137,6 +149,9 @@ class _Simplifier:
                 if ok:
                     for n in ns:
                         self.node_tris[n].add(tid)
+        self.twin = {}
+        if double_sided:
+            self._pair_twins()
         self.alive_count = sum(self.alive_tri)
         self.quadric = [[0.0] * 10 for _ in range(nodes)]
         edge_use = {}
@@ -169,6 +184,28 @@ class _Simplifier:
         self.heap = []
         self._push_all()
 
+    def _pair_twins(self):
+        """Pairs each triangle with a back face on the same nodes in opposite winding. The back face leaves the
+        mesh and repeats every change made to its front face, so both sides stay together."""
+        first = {}
+        for tid, t in enumerate(self.tris):
+            if not self.alive_tri[tid]:
+                continue
+            ns = tuple(self.rec_node[a] for a in t)
+            o = first.get(frozenset(ns))
+            if o is None:
+                first[frozenset(ns)] = tid
+                continue
+            if o in self.twin:
+                continue
+            mo = [self.rec_node[a] for a in self.tris[o]]
+            back = list(reversed(ns))
+            if any(back[k:] + back[:k] == mo for k in range(3)):
+                self.twin[o] = tid
+                self.alive_tri[tid] = False
+                for n in ns:
+                    self.node_tris[n].discard(tid)
+
     def _push_all(self):
         edges = set()
         for n, tids in enumerate(self.node_tris):
@@ -188,48 +225,50 @@ class _Simplifier:
     def _push(self, p, q):
         if self.locked[p] or not self.alive_node[p] or not self.alive_node[q]:
             return
+        if self.strict and self.layout.skinned and self.node_raw[p][8:] != self.node_raw[q][8:]:
+            return
         heapq.heappush(self.heap, (self._err(p, q), p, q, self.version[p], self.version[q]))
 
-    def _moved_record(self, a, p, q):
-        """Record a (at node p) moved to node q, with its uvs re-derived there; None when its triangles disagree."""
+    def _moved_record(self, a, p, q, tids):
+        """Record a (at node p) moved to node q, with its uvs re-derived there from its triangles among tids;
+        None when they disagree."""
         target = self.node_pos[q]
         partners = set()
-        for tid in sorted(self.node_tris[p]):
+        for tid in tids:
             t = self.tris[tid]
             if a in t:
-                partners.update(_uvs(self.rec[x]) for x in t if self.rec_node[x] == q)
+                partners.update(self.layout.uvs(self.rec[x]) for x in t if self.rec_node[x] == q)
         if len(partners) > 1:
             return None
         if partners:
-            return self.node_raw[q] + struct.pack("<4e", *partners.pop()) + self.rec[a][16:]
+            return self.layout.moved(self.rec[a], self.node_raw[q], partners.pop())
         if self.strict:
             return None
         found, size = [], 0.0
-        for tid in sorted(self.node_tris[p]):
+        for tid in tids:
             t = self.tris[tid]
             if a not in t:
                 continue
             ps = [self.node_pos[self.rec_node[x]] for x in t]
-            uvs = [_uvs(self.rec[x]) for x in t]
+            uvs = [self.layout.uvs(self.rec[x]) for x in t]
             uv = _affine_uv(ps, uvs, target)
             if uv is None:
                 continue
             found.append(uv)
-            for k in range(4):
+            for k in range(len(uvs[0])):
                 vals = [u[k] for u in uvs]
                 size = max(size, max(vals) - min(vals))
         if not found:
             return None
         tol = UV_TOLERANCE * size + 1e-4
         for uv in found[1:]:
-            if max(abs(uv[k] - found[0][k]) for k in range(4)) > tol:
+            if max(abs(uv[k] - found[0][k]) for k in range(len(uv))) > tol:
                 return None
-        avg = [sum(u[k] for u in found) / len(found) for k in range(4)]
+        avg = [sum(u[k] for u in found) / len(found) for k in range(len(found[0]))]
         try:
-            packed = struct.pack("<4e", *avg)
+            return self.layout.moved(self.rec[a], self.node_raw[q], avg)
         except OverflowError:
             return None
-        return self.node_raw[q] + packed + self.rec[a][16:]
 
     def _plan(self, p, q):
         """(triangles removed, triangles kept, new record per old record) for collapsing p into q, or None."""
@@ -257,23 +296,26 @@ class _Simplifier:
             if lo > 0.0 and _dot(old, new) / (lo * ln) < MIN_NORMAL_DOT:
                 return None
         mapping = {}
-        for tid in others:
-            for a in tris[tid]:
-                if rec_node[a] == p and a not in mapping:
-                    moved = self._moved_record(a, p, q)
-                    if moved is None:
-                        return None
-                    mapping[a] = moved
-        for tid in others:
+        around = sorted(self.node_tris[p])
+        back_others = [self.twin[tid] for tid in others if tid in self.twin]
+        for faces, tids in ((others, around), (back_others, [self.twin[t] for t in around if t in self.twin])):
+            for tid in faces:
+                for a in tris[tid]:
+                    if rec_node[a] == p and a not in mapping:
+                        moved = self._moved_record(a, p, q, tids)
+                        if moved is None:
+                            return None
+                        mapping[a] = moved
+        for tid in others + back_others:
             t = tris[tid]
-            old = [_uvs(self.rec[x]) for x in t]
-            new = [_uvs(mapping[x]) if x in mapping else _uvs(self.rec[x]) for x in t]
-            for k in (0, 2):
+            old = [self.layout.uvs(self.rec[x]) for x in t]
+            new = [self.layout.uvs(mapping[x]) if x in mapping else self.layout.uvs(self.rec[x]) for x in t]
+            for k in range(0, self.layout.uv_halves, 2):
                 ao = _uv_area(*[u[k:k + 2] for u in old])
                 an = _uv_area(*[u[k:k + 2] for u in new])
                 if ao != 0.0 and (an == 0.0 or (ao > 0) != (an > 0)):
                     return None
-        return edge, others, mapping
+        return edge, others + back_others, mapping
 
     def _record_id(self, group, data):
         ids = self.rec_ids[group]
@@ -300,7 +342,8 @@ class _Simplifier:
             for k in range(3):
                 if t[k] in ids:
                     t[k] = ids[t[k]]
-            self.node_tris[q].add(tid)
+            if self.alive_tri[tid]:
+                self.node_tris[q].add(tid)
         self.node_tris[p].clear()
         self.alive_node[p] = False
         _add(self.quadric[q], self.quadric[p])
@@ -361,7 +404,9 @@ class _Simplifier:
                 plan = self._plan(p, q)
                 if plan is not None:
                     self._collapse(p, q, plan)
-            snaps.append([(tid, tuple(self.tris[tid])) for tid, ok in enumerate(self.alive_tri) if ok])
+            live = [tid for tid, ok in enumerate(self.alive_tri) if ok]
+            live = sorted(live + [self.twin[tid] for tid in live if tid in self.twin])
+            snaps.append([(tid, tuple(self.tris[tid])) for tid in live])
         return snaps
 
     def lod(self, distance, snap):
@@ -391,17 +436,17 @@ def bounds_diagonal(groups):
     return math.dist(lo, hi) if lo[0] != math.inf else 0.0
 
 
-def make_lods(model, levels):
-    """levels: Level tuples, nearest first."""
+def make_lods(model, levels, double_sided=False):
+    """levels: Level tuples, nearest first. double_sided: simplify back faces together with their front faces."""
     if len(model.lods) != 1:
         raise ValueError(f"model already has {len(model.lods)} LODs")
     lod0 = model.lods[0]
-    for g in lod0.groups:
-        if g.material not in STATIC_MATERIALS or g.stride != 32 or g.extra:
-            raise ValueError(f"material {g.material} (stride {g.stride}) is not a static building material")
-    s = _Simplifier(lod0.groups)
-    total = s.alive_count
-    snaps = s.run([(int(lv.share * total), lv.max_error, lv.free) for lv in levels])
+    layouts = {LAYOUTS.get((g.material, g.stride)) for g in lod0.groups}
+    if None in layouts or len(layouts) != 1 or any(g.extra for g in lod0.groups):
+        raise ValueError("unsupported materials " + ", ".join(f"{g.material} (stride {g.stride})" for g in lod0.groups))
+    s = _Simplifier(lod0.groups, layouts.pop(), double_sided)
+    total = s.alive_count + len(s.twin)
+    snaps = s.run([(int(lv.share * s.alive_count), lv.max_error, lv.free) for lv in levels])
     if not snaps[-1] or len(snaps[-1]) > MIN_GAIN * total:
         return model
     lods = [lod0]
