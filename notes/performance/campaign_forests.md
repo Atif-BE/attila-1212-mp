@@ -200,4 +200,6 @@ To test the batch assumption, every tree keeps its place, but each family draws 
 
 | variant | models in use | trees | FPS (route as FOR-8) |
 |---|---|---|---|
-| one model per family | 10 | 123,029 | not yet run |
+| one model per family | 10 | 123,029 | **about 81**: lower than with all 39 models (about 100) |
+
+**Reading (2026-11-07):** fewer models made it slower, not faster, so the batch-per-model assumption is wrong too, at least in that simple form. Three single runs (100, 105, 81) with no fixed path also leave open how much of the spread is run-to-run noise. Next: (1) the same route twice with vanilla trees, to see how much runs differ; (2) the in-game tree quality setting at 0 (`gfx_tree_quality`, now 1), with no test pack. No more tree-list variants until those two are known.
