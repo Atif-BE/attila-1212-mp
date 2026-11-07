@@ -171,3 +171,10 @@ Anything shipped in a pack goes to every MP player at the same version (project 
 ## Recommended next step
 
 Run F2 with lever 0. Make a test-only pack with an empty `trees.campaign_tree_list` (header only), then on one PC fly a fixed campaign camera path over Krakow, Vilnius and Ryazan with and without it, at native and at a lower resolution. That gives the most any tree change can win, and whether the limit is CPU or fill. If the gain is worth it, build lever 2 (deterministic thinning, starting with `northern_grass` and the densest cells) and measure it against that bound.
+
+## FOR-8: no-trees test (lever 0), set up 2026-11-07
+
+- **Test pack:** `!!1212ad_mp_forest_test.pack`, test-only and never for players. It holds one file: vanilla's `trees.campaign_tree_list` with its header and all 39 model paths, but 0 instances each (3,431 bytes instead of 1.85 MB). It was built by a throwaway script from `data.pack`; the script is not in the repo, because the format is in FOR-2 and lever 3 will need a real tool.
+- **Rig:** copied to both `data` folders and listed in both `used_mods.txt` files, above `mod "1-1212scripts.pack";`. To measure without it, take that line out of `used_mods.txt` (or ask Claude). Remove it from both after the test.
+- **Test:** one PC, an SP campaign, the same campaign camera route over Kraków, Vilnius and Ryazan, with and without the pack. Native resolution, and then a lower one if possible, to tell a CPU limit from overdraw.
+- **Result:** not yet run.
