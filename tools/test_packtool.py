@@ -246,5 +246,71 @@ class BuildCommandTest(unittest.TestCase):
             self.assertEqual(os.listdir(good), [])
 
 
+class ModelPackTest(unittest.TestCase):
+    def test_packs_rigid_models_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src-building-lods")
+            write(src, "rigidmodels/buildings/mk_a/mk_a_piece01_destruct01.rigid_model_v2", b"RMV2model")
+            out = os.path.join(tmp, "out.pack")
+            packtool.build(src, out)
+            entries = packtool.read_index(out)
+            self.assertEqual([n for n, _, _ in entries], ["rigidmodels/buildings/mk_a/mk_a_piece01_destruct01.rigid_model_v2"])
+            with open(out, "rb") as f:
+                f.seek(entries[0][1])
+                self.assertEqual(f.read(entries[0][2]), b"RMV2model")
+
+    def test_with_merges_other_trees_into_one_sorted_pack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, lods = os.path.join(tmp, "src"), os.path.join(tmp, "src-building-lods")
+            write(src, "campaigns/main_attila/z.lua", b"z")
+            write(lods, "rigidmodels/buildings/mk_a/a.rigid_model_v2", b"m")
+            out = os.path.join(tmp, "out.pack")
+            self.assertEqual(packtool.build(src, out, extra_roots=[lods]), 2)
+            self.assertEqual([n for n, _, _ in packtool.read_index(out)],
+                             ["campaigns/main_attila/z.lua", "rigidmodels/buildings/mk_a/a.rigid_model_v2"])
+
+    def test_with_refuses_a_path_in_two_trees(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = os.path.join(tmp, "a"), os.path.join(tmp, "b")
+            write(a, "rigidmodels/X.rigid_model_v2", b"1")
+            write(b, "RigidModels/x.rigid_model_v2", b"2")
+            with self.assertRaisesRegex(ValueError, r"X\.rigid_model_v2 is in more than one tree"):
+                packtool.build(a, os.path.join(tmp, "out.pack"), extra_roots=[b])
+
+    def test_build_command_takes_with(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, lods = os.path.join(tmp, "src-tracer"), os.path.join(tmp, "src-building-lods")
+            write(src, "campaigns/main_attila/a.lua", b"x")
+            write(lods, "rigidmodels/buildings/mk_a/a.rigid_model_v2", b"m")
+            out = os.path.join(tmp, "out.pack")
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", src, out, "--with", lods]),                  contextlib.redirect_stdout(io.StringIO()):
+                packtool.main()
+            self.assertEqual(len(packtool.read_index(out)), 2)
+
+    def test_build_command_rejects_other_flags_and_a_missing_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src-tracer")
+            write(src, "campaigns/main_attila/a.lua", b"x")
+            out = os.path.join(tmp, "out.pack")
+            for extra in (["--with"], ["--merge", src], ["--with", src, "--with"]):
+                with self.subTest(extra=extra), mock.patch.object(sys, "argv", ["packtool.py", "build", src, out, *extra]),                      self.assertRaisesRegex(SystemExit, "usage"):
+                    packtool.main()
+
+    def test_with_src_still_needs_the_generated_start_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lods, src = os.path.join(tmp, "src-building-lods"), os.path.join(tmp, "src")
+            write(lods, "rigidmodels/buildings/mk_a/a.rigid_model_v2", b"m")
+            write(src, "campaigns/main_attila/a.lua", b"x")
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", lods, os.path.join(tmp, "o.pack"), "--with", src]),                  self.assertRaisesRegex(SystemExit, "gen_mp_victory.py"):
+                packtool.main()
+
+    def test_the_building_lods_tree_must_be_generated_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lods = os.path.join(tmp, "src-building-lods")
+            os.makedirs(lods)
+            with mock.patch.object(sys, "argv", ["packtool.py", "build", lods, os.path.join(tmp, "out.pack")]),                  self.assertRaisesRegex(SystemExit, "gen_building_lods.py"):
+                packtool.main()
+
+
 if __name__ == "__main__":
     unittest.main()
