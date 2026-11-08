@@ -47,10 +47,18 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "gl_vab0": [],  # vfxuser + no GL_ARB_vertex_attrib_binding (ATTILA_VAB=0; loader default 1)
     "vfxnd": [],  # vfxuser + game-file patch group_needs_destroy (CONFIG_FILE_PATCHES)
     "vfxtree": [],  # vfxuser + game-file patch tree_fire_thinning
+    "vfxoff": [],  # vfxuser + VFX_ENABLE false: no effects at all (ceiling for particle reductions)
+    "fx_blood": ["!!1212ad_exp_blood.pack"],  # vfxuser + every blood effect emitter off (test pack src-exp-blood, git-ignored)
+    "fx_fire": ["!!1212ad_exp_fire.pack"],  # vfxuser + every fire effect emitter off (test pack src-exp-fire, git-ignored)
+    "fx_smoke": ["!!1212ad_exp_smoke.pack"],  # vfxuser + every smoke effect emitter off (test pack src-exp-smoke, git-ignored)
+    "fx_dust": ["!!1212ad_exp_dust.pack"],  # vfxuser + every dust effect emitter off (test pack src-exp-dust, git-ignored)
+    "fx_all": ["!!1212ad_exp_all.pack"],  # vfxuser + every emitter in every effect file off (effect instances still exist)
 }
 PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
     "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL, "vfxtree": PARALLEL,
+    "vfxoff": PARALLEL + ["VFX_ENABLE false;"],
+    "fx_blood": PARALLEL, "fx_fire": PARALLEL, "fx_smoke": PARALLEL, "fx_dust": PARALLEL, "fx_all": PARALLEL,
 }
 OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "tree_fire_thinning"]  # 64-bit only: applied for the configs that list them, reverted for all others
 CONFIG_FILE_PATCHES = {

@@ -250,3 +250,23 @@ Plan (user): 1. the loader's GL switches; 2. fewer effect instances; 3. cheaper 
 - **The limits now:** the battle model thread (single, about 75 % busy, must stay deterministic for MP), OpenGL draw submission on the main thread, and the GPU (about 20 ms in the melee at 3440x1440, max64).
 - **Next real levers:** GPU work (unit LODs, measured +6 % in the melee; grass and trees), or the battle model thread, which is MP-risky.
 - Baseline drift over the evening: 49.2 → 51.1 → 53.1 FPS on the same config, as other load on the PC fell. That's why every comparison here is paired in the same session.
+
+## BENCH-5: particle amounts against effect-system overhead (2026-11-09)
+
+Question (user): which particles run, in what amounts, and does reducing them raise FPS? Baseline `vfxuser` (patched file + parallel effects), `field_4v4`, `max64`. One pair per step, same session.
+
+| Config | What | Whole run | Change | Melee |
+|---|---|---|---|---|
+| `vfxuser` | baseline | 47.7 / 47.6 / 50.0 | | 31.6 / 32.1 / 33.4 |
+| `vfxoff` | `VFX_ENABLE false;`: no effect system at all | 58.7 | **+23 %** (advance +40 %, clash +38 %) | 36.1 |
+| `fx_blood` | 60 emitters in 14 blood files off | 47.2 | −1 % | 32.3 |
+| `fx_fire` | 323 emitters in 69 fire/burn/flame/ember files off | 49.0 | +3 % | 31.7 |
+| `fx_smoke` | 125 emitters in 36 smoke files off | 49.2 | +3 % | 31.0 |
+| `fx_dust` | 298 emitters in 62 dust/footstep/impact files off | 49.2 | +3 % | 32.0 |
+| `fx_all` | **all 1,004 emitters in all 311 effect files off** | 50.6 | **+1 % (noise)** | 35.9 |
+
+- **Particles themselves are nearly free.** With every emitter off, nothing spawns or draws, and FPS is within noise of the baseline. The single-category results are noise too. Reducing particle counts or density won't raise FPS.
+- **The cost is the effect system's instance overhead:** `VFX_ENABLE false` gains 23 % while emitters-off gains nothing. `ATTILA_COUNT_VFX` shows 36,660 instances pre-allocated during loading (31,922 `burning_flora`, about 87 %), and the per-frame passes run over them whether or not they emit.
+- **The lever is the number of instances,** above all the `burning_flora` pool. It is not created in `TREE_DISPLAY::set_instance_on_fire` (thinning that path changed nothing, BENCH-4) nor in the constructor's per-tree loop `$_11` (`0xa95830`, terrain and scene registration only). **The pool's creator is not located yet.**
+- **Effects tweakers found** (settable by name in `user.script.txt`): `VFX_ENABLE`, `VFX_RENDER_PARTICLES`, `VFX_FAR_DISTANCE_CULLING_BIAS` (float at `+0x64`, added to each emitter's far-cull distance in the 5 emitter `update` functions), `VFX_SORT_PARTICLES`, `VFX_DEBUG_SHOW_PARTICLE_COUNT` (on-screen counter), and `VFX_AREA_SCALE_FACTOR` / `VFX_VOLUME_SCALE_FACTOR` (no direct reader found).
+- Test packs `src-exp-<blood|fire|smoke|dust|all>` (git-ignored) are built from the vanilla `vfx/*.xml` files with `enable="true"` changed to `enable="false"`.
