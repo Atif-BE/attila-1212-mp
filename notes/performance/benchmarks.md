@@ -170,3 +170,32 @@ Medians of 3 runs each, alternating, same patched file (2026-11-08, PC in use).
   - The built exe, run on a test file: install patched both regions and wrote the line; undo left the file byte-identical and removed the script.
   - **The `user.script.txt` route works in game** (`--config vfxuser`, one profiled 4v4): `VFX_INSTANCE_IMPL::update` and `update_emitter_data` ran on the worker threads, with no crash (7 of 7 clean 4v4 runs with the updater on).
 - If Steam or the 64-bit installer replaces the game file, the patcher reports an unknown version, and a new patch version (new original bytes and addresses) is needed.
+
+## BENCH-4: main-thread work after BENCH-3 (features 1-4, user 2026-11-08)
+
+Plan (user): 1. the loader's GL switches; 2. fewer effect instances; 3. cheaper effects bookkeeping; 4. skip redundant texture binds. Each starts from a measured baseline, then records the improvement or regression.
+
+- **Baseline for all four:** patched game file + `VFX_PARALLEL_UPDATER true;` in `user.script.txt` (config `vfxuser`), `field_4v4`, `max64`. Medians from BENCH-3: whole run 48.7, advance 49.3, clash 34.1, melee 33.2, overview 69.2.
+- **Main thread with the baseline** (profile, melee windows):
+  - effects bookkeeping about 27 % of game code: `VFX_GROUP_INSTANCE_IMPL::needs_destroy` 10.5 %, `VFX_IMPL::total_drawn_particles` 6.4 %, `CONTINUOUS_MESH_EMITTER_INSTANCE::calculate_estimated_alive_particles` 4.0 %, `EMITTER_INSTANCE::get_num_visible_particles` 2.9 %;
+  - OpenGL submission about 27 %: `OPENGL_SHADER::set_shader_resources` 8.0 %, `SHADER_RESOURCE::operator=(TEXTURE)` 4.8 %, `set_constants` 2.3 %, plus the AMD GL driver (`atio6axx.dll`) at 10.7 % of all main-thread samples.
+- **Measuring rule** (learned 2026-11-08): no heavy analysis (binary scans) on the PC while a benchmark runs. It takes a core from a CPU-bound game. Runs that overlapped a scan are re-run.
+
+### Feature 1: the loader's GL switches (done 2026-11-08): no gain, keep the defaults
+
+- **What they are** (read from the game file):
+  - `ATTILA_UBM` sets Feral's `WARSCAPE::gl_uniform_buffer_mode`, read only in `OPENGL_CONSTANT_BUFFER::update` (`0x33dc770`) on every constant upload to `GL_UNIFORM_BUFFER`. 2 = `glBufferSubData` (loader default), 0 = map, `memcpy`, unmap, 1 = `glBufferData(GL_STATIC_DRAW)`, which re-specifies (orphans) the buffer.
+  - `ATTILA_VAB` sets `enable_vertex_attrib_binding`, read once in `OPENGL_RENDER_DEVICE::create_device`.
+- **Screening, 1 run each:** UBM 0 31.5 FPS whole run (−30 %, **regression**); VAB 0 44.5 (no gain, worse 1 % lows); UBM 1 47.9 against a baseline of 45.1. That baseline overlapped binary scans on the PC, so it was low.
+- **Clean confirmation, 2 runs each, alternating:**
+
+  | Segment | baseline (UBM 2) | UBM 1 |
+  |---|---|---|
+  | whole run | 49.2 (49.0–49.4) | 48.5 (48.4–48.5), −1.4 % |
+  | advance | 51.4 | 47.0 |
+  | clash | 35.2 | 36.4 |
+  | melee | 34.1 | 33.0 |
+  | 1 % low, whole run | 21.3 | 22.9 |
+
+- **Verdict:** keep the loader's defaults (UBM 2, VAB 1). On the AMD driver, map/unmap is much slower and orphaning gains nothing. Configs `gl_ubm0`, `gl_ubm1` and `gl_vab0` stay in `bench.py` for other GPUs (for example NVIDIA, whose GL driver behaves differently).
+- **New baseline for features 2–4** (`vfxuser`, same clean session): whole run **49.2**, advance 51.4, clash 35.2, melee 34.1, overview 68.5.

@@ -42,15 +42,20 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "vfxpar": [],  # experiment: parallel VFX instance update, see CONFIG_ENV
     "vfxline": [],  # the same, switched on by name in the startup script (CONFIG_LINES) instead of ATTILA_POKE
     "vfxuser": [],  # the same, switched on in the 64-bit user.script.txt, the way players get it (CONFIG_USER_LINES)
+    "gl_ubm0": [],  # vfxuser + shader constants uploaded by map/memcpy/unmap (ATTILA_UBM=0; loader default 2 = glBufferSubData)
+    "gl_ubm1": [],  # vfxuser + shader constants re-specified with glBufferData (ATTILA_UBM=1)
+    "gl_vab0": [],  # vfxuser + no GL_ARB_vertex_attrib_binding (ATTILA_VAB=0; loader default 1)
 }
+PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
-    "vfxuser": ["VFX_PARALLEL_UPDATER true;"],
+    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL,
 }
 CONFIG_LINES = {  # script commands added before game_startup_mode (tweakers can be set by name)
     "vfxline": ["VFX_PARALLEL_UPDATER true"],
 }
 CONFIG_ENV = {  # 64-bit only: loader variables per config (ATTILA_POKE=<hex address>:<byte>, in the game's data area 0x4c00000-0x527ffff)
     "vfxpar": {"ATTILA_POKE": "526f272:1"},  # tweaker VFX_PARALLEL_UPDATER (bool at +0x62 of 0x526f210): VFX_IMPL::update runs instances on TBB workers
+    "gl_ubm0": {"ATTILA_UBM": "0"}, "gl_ubm1": {"ATTILA_UBM": "1"}, "gl_vab0": {"ATTILA_VAB": "0"},  # Feral's GL settings gl_uniform_buffer_mode / enable_vertex_attrib_binding
 }
 
 
