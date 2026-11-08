@@ -115,7 +115,6 @@ class ApplyRevertTest(unittest.TestCase):
         with open(self.path, "rb") as f:
             return f.read()
 
-    @unittest.skipUnless(ap.keystone, "keystone not installed")
     def test_apply_then_revert_restores_the_file(self):
         self.assertEqual(ap.status(self.path), {n: "original" for n in ap.PATCHES})
         ap.apply(self.path, list(ap.PATCHES))
@@ -135,6 +134,24 @@ class ApplyRevertTest(unittest.TestCase):
             ap.apply(self.path, [p.name])
         with self.assertRaises(SystemExit):
             ap.revert(self.path, [p.name])
+
+
+class PrebuiltBytesTest(unittest.TestCase):
+    @unittest.skipUnless(ap.keystone, "keystone not installed")
+    def test_shipped_bytes_match_the_assembly_source(self):
+        for p in ap.PATCHES.values():
+            for r in p.regions:
+                self.assertEqual(r.assembled_bytes(), r.new_bytes(), f"{p.name} at {r.address:#x}: rebuild PREBUILT")
+
+    def test_patching_needs_no_assembler(self):
+        saved = ap.keystone
+        ap.keystone = None
+        try:
+            for p in ap.PATCHES.values():
+                for r in p.regions:
+                    self.assertEqual(len(r.new_bytes()), len(r.original))
+        finally:
+            ap.keystone = saved
 
 
 @unittest.skipUnless(os.path.exists(ap.GAME_ELF), "64-bit game not installed")

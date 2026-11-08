@@ -9,7 +9,8 @@ Usage:
 Each patch knows the exact original bytes it replaces: apply and revert refuse a file whose bytes are neither the
 original nor the patched version, so a different game build is never touched. Revert writes the original bytes back.
 The game file is loaded at its link addresses (non-PIE, text at file offset = address - 0x400000). Assembling needs
-keystone-engine (pip install keystone-engine); tests disassemble with capstone.
+keystone-engine only to rebuild the shipped bytes from the source (a test checks they match); patching itself needs
+nothing beyond Python. Tests disassemble with capstone.
 Findings: notes/performance/benchmarks.md (BENCH-3) and the attila-atlas engine notes.
 """
 import argparse, os, sys
@@ -138,17 +139,20 @@ def file_offset(address):
 
 
 class Region:
-    def __init__(self, address, original, build):
+    """A run of bytes in the game file: the original, the patched bytes as shipped, and the source that builds them."""
+
+    def __init__(self, address, original, build, prebuilt):
         self.address, self.original, self.build = address, original, build
+        self.prebuilt = bytes.fromhex(prebuilt)
         self.offset = file_offset(address)
-        self._new = None
+        if len(self.prebuilt) != len(self.original):
+            raise SystemExit(f"{self.address:#x}: {len(self.prebuilt)} patched bytes for a {len(self.original)}-byte region")
 
     def new_bytes(self):
-        if self._new is None:
-            self._new = self.build()
-            if len(self._new) != len(self.original):
-                raise SystemExit(f"{self.address:#x}: built {len(self._new)} bytes for a {len(self.original)}-byte region")
-        return self._new
+        return self.prebuilt
+
+    def assembled_bytes(self):
+        return self.build()
 
 
 class Patch:
@@ -174,10 +178,16 @@ def build_burst_stub():
 
 
 PATCHES = {p.name: p for p in [
-    Patch("emitter_pool_lock", [Region(GET_FREE_INSTANCE, EMITTER_POOL_ORIGINAL, build_emitter_pool_lock)],
+    Patch("emitter_pool_lock", [Region(GET_FREE_INSTANCE, EMITTER_POOL_ORIGINAL, build_emitter_pool_lock,
+                                       "f00fba2dc7c9d901007304f390ebf18b471485c07435ffc8488b4f180fb704418906ff4f14488b47208b0e8b50"
+                                       "7039ca0f47d18950708b507439ca0f42d1895074b001c60586c9d90100c3c706ffffffff31c0c60576c9d90100"
+                                       "c3cccccccccccccccccccccccccccccccccccccccccc534883ec104889f3f00fba2d4fc9d9010072f58b0383f8"
+                                       "ff74194883c710668944240e488d74240ee8b33b45fec703ffffffffc60526c9d901004883c4105bc3")],
           "spinlock around the shared VFX emitter instance pool (needed for the parallel VFX updater)"),
-    Patch("burst_rigid_lock", [Region(CAVE, CAVE_ORIGINAL, build_burst_stub),
-                               Region(BURST_VTABLE_SLOT, BURST_UPDATE_EMITTER.to_bytes(8, "little"), lambda: CAVE.to_bytes(8, "little"))],
+    Patch("burst_rigid_lock", [Region(CAVE, CAVE_ORIGINAL, build_burst_stub,
+                                      "f00fba2d6b1ad704007304f390ebf14883ec08e80871f9024883c408c605511ad70400c3cccccccccccccccccccccccc"),
+                               Region(BURST_VTABLE_SLOT, BURST_UPDATE_EMITTER.to_bytes(8, "little"), lambda: CAVE.to_bytes(8, "little"),
+                                      "90b0500000000000")],
           "burst rigid emitters update one at a time (their scratch vectors are shared statics)"),
 ]}
 
@@ -192,7 +202,7 @@ def region_state(path, r):
     now = _read(path, r)
     if now == r.original:
         return "original"
-    if keystone is not None and now == r.new_bytes():
+    if now == r.new_bytes():
         return "patched"
     return "unknown"
 
@@ -219,8 +229,6 @@ def apply(path, names):
         if s == "unknown":
             raise SystemExit(f"{n}: the game file's bytes at {p.regions[0].address:#x} are not the known original; not touching it")
         if s == "original":
-            for r in p.regions:
-                r.new_bytes()
             for r in p.regions:
                 _write(path, r, r.new_bytes())
 

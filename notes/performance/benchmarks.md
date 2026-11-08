@@ -152,4 +152,21 @@ Medians of 3 runs each, alternating, same patched file (2026-11-08, PC in use).
 1. Prague siege with the updater on (buildings on fire, siege engines): a stability check.
 2. Visual check by the user: watch one run for missing or flickering effects.
 3. Combined: patch plus unit LODs.
-4. How players get it: the patcher plus the startup line, never the game file itself.
+4. Done: how players get it (one-click patcher, below).
+
+### One-click patcher (2026-11-08)
+
+- **`Attila64 Effects Patch.exe`**: build with `python tools/build_effects_patcher.py`, which runs the tests first; output in `build/patcher/` (git-ignored). Source: `tools/attila64_effects_patcher.py`. The exe is 12.8 MB, needs no Python, and has a window with Install, Undo, Choose folder and Close. The same exe takes `--status`, `--install` and `--undo` (`--game`, `--script`) for support.
+- **Install:**
+  - finds Total War: ATTILA through Steam (registry, then `libraryfolders.vdf`);
+  - refuses while `attila64.exe` runs, or when `attila64\Attila` isn't the known version (then nothing is changed);
+  - writes both patches;
+  - adds `VFX_PARALLEL_UPDATER true;` to `%USERPROFILE%\attila64_home\.Creative Assembly\Attila\scripts\user.script.txt`, keeping the player's own lines.
+
+  **Undo** writes the original bytes back and removes only that line (and the file, if it held nothing else).
+- The patch bytes ship pre-built in `attila64_patch.py`, so players need no assembler; a test checks they equal the assembly source (shown to fail with one byte changed).
+- **Proof:**
+  - `tools/test_attila64_effects_patcher.py`: Steam library discovery, the startup line (added once, player's lines kept byte for byte, file removed when empty), install then undo restoring the file, an unknown version refused with nothing changed, and refusal while the game runs.
+  - The built exe, run on a test file: install patched both regions and wrote the line; undo left the file byte-identical and removed the script.
+  - **The `user.script.txt` route works in game** (`--config vfxuser`, one profiled 4v4): `VFX_INSTANCE_IMPL::update` and `update_emitter_data` ran on the worker threads, with no crash (7 of 7 clean 4v4 runs with the updater on).
+- If Steam or the 64-bit installer replaces the game file, the patcher reports an unknown version, and a new patch version (new original bytes and addresses) is needed.

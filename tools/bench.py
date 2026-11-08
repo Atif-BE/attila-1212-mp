@@ -41,6 +41,10 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "noflora": ["!!1212ad_exp_noflora.pack"],  # experiment: burning_flora emitters off (src-exp-noflora, git-ignored)
     "vfxpar": [],  # experiment: parallel VFX instance update, see CONFIG_ENV
     "vfxline": [],  # the same, switched on by name in the startup script (CONFIG_LINES) instead of ATTILA_POKE
+    "vfxuser": [],  # the same, switched on in the 64-bit user.script.txt, the way players get it (CONFIG_USER_LINES)
+}
+CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
+    "vfxuser": ["VFX_PARALLEL_UPDATER true;"],
 }
 CONFIG_LINES = {  # script commands added before game_startup_mode (tweakers can be set by name)
     "vfxline": ["VFX_PARALLEL_UPDATER true"],
@@ -115,6 +119,23 @@ def settings_drift(wanted, written):
 
 
 def run_once(config, bench, out_dir, timeout, shots, profile, build="32", env=None):
+    user_script = os.path.join(os.path.dirname(BUILDS[build][4]), "user.script.txt")
+    user_own = open(user_script, "rb").read() if os.path.exists(user_script) else None
+    if CONFIG_USER_LINES.get(config):
+        with open(user_script, "ab") as f:
+            f.write(("\r\n" + "\r\n".join(CONFIG_USER_LINES[config]) + "\r\n").encode())
+    try:
+        return _run_once_prefs(config, bench, out_dir, timeout, shots, profile, build, env)
+    finally:
+        if user_own is None:
+            if os.path.exists(user_script):
+                os.remove(user_script)
+        else:
+            with open(user_script, "wb") as f:
+                f.write(user_own)
+
+
+def _run_once_prefs(config, bench, out_dir, timeout, shots, profile, build="32", env=None):
     prefs = BUILDS[build][4]
     own = None
     if os.path.exists(prefs):
