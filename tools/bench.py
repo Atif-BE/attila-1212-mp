@@ -40,6 +40,10 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "unit_lods": ["!!1212ad_mp_unit_lods.pack"],
     "noflora": ["!!1212ad_exp_noflora.pack"],  # experiment: burning_flora emitters off (src-exp-noflora, git-ignored)
     "vfxpar": [],  # experiment: parallel VFX instance update, see CONFIG_ENV
+    "vfxline": [],  # the same, switched on by name in the startup script (CONFIG_LINES) instead of ATTILA_POKE
+}
+CONFIG_LINES = {  # script commands added before game_startup_mode (tweakers can be set by name)
+    "vfxline": ["VFX_PARALLEL_UPDATER true"],
 }
 CONFIG_ENV = {  # 64-bit only: loader variables per config (ATTILA_POKE=<hex address>:<byte>, in the game's data area 0x4c00000-0x527ffff)
     "vfxpar": {"ATTILA_POKE": "526f272:1"},  # tweaker VFX_PARALLEL_UPDATER (bool at +0x62 of 0x526f210): VFX_IMPL::update runs instances on TBB workers
@@ -69,10 +73,11 @@ def game_args(config, bench, build):
         if d and d not in dirs:
             dirs.append(d)
     city = bench.split("_")[0]
+    extra = [f"{c};" for c in CONFIG_LINES.get(config, [])]
     if build == "64":
         dirs.insert(0, os.path.join(G64, "packs").replace("\\", "/"))
         packs = [*packs, "attila_8player_lobby.pack", "attila_8v8_battle.pack"]
-    return " ".join([*(f'add_working_directory "{d}";' for d in dirs), *(f'mod "{p}";' for p in packs),
+    return " ".join([*(f'add_working_directory "{d}";' for d in dirs), *(f'mod "{p}";' for p in packs), *extra,
                      f'game_startup_mode battle "script/benchmarks/mk1212_{city}/{bench}.xml";', "exit_after_battle true;"])
 
 

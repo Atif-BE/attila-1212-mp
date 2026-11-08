@@ -45,12 +45,38 @@ def demangle(names):
     return dict(zip(names, res)) if len(res) == len(names) else {n: n for n in names}
 
 
+def crash_stack(run):
+    log = os.path.join(run, "attila64_log.txt") if os.path.isdir(run) else run
+    lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+    at = next((i for i, l in enumerate(lines) if l.startswith("CRASH")), None)
+    if at is None:
+        print("no CRASH line")
+        return
+    syms = load_symbols(GAME_ELF)
+    starts = [s[0] for s in syms]
+    rows = []
+    for l in lines[at:at + 60]:
+        if "Attila+" in l:
+            addr = int(l.rsplit("Attila+", 1)[1].split()[0], 16)
+            i = bisect.bisect_right(starts, addr) - 1
+            rows.append((l.split(":")[0].strip(), addr, syms[i][2] if i >= 0 else "?"))
+        elif l.strip().startswith(("CRASH", "rax", "in ", "stack-exe")):
+            rows.append((l.strip(), None, None))
+    names = demangle(sorted({r[2] for r in rows if r[2]}))
+    for label, addr, name in rows:
+        print(label if addr is None else f"  {label}: {addr:#x}  {names.get(name, name)[:150]}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("run")
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--windows", help="comma list of window numbers to include (default: all)")
+    ap.add_argument("--crash", action="store_true", help="name the crash stack in <run>/attila64_log.txt instead")
     a = ap.parse_args(argv)
+    if a.crash:
+        crash_stack(a.run)
+        return
     files = sorted(glob.glob(os.path.join(a.run, "attila64_profile_*.txt")), key=lambda p: int(p.rsplit("_", 1)[1].split(".")[0]))
     if a.windows:
         keep = {int(w) for w in a.windows.split(",")}

@@ -117,3 +117,39 @@ Load about 90 s, peak working set 5.1-6.0 GB (more than the 32-bit game can addr
 2. Fewer effect instances, not just fewer particles (`burning_flora` spawn rate or spread).
 3. Report the `VFX_PARALLEL_UPDATER` race to Sol Invictus.
 4. Repeat the deciding comparisons with the PC idle.
+
+## BENCH-3: effects updated on the worker threads (64-bit, code patch)
+
+- **Status:** FIXED (crash-free in 6 of 6 4v4 runs) | Confidence: MEDIUM
+- **What:** the engine already has a parallel effects updater (tweaker `VFX_PARALLEL_UPDATER`, off by default) that crashed because two pieces of shared effects state have no lock. `tools/attila64_patch.py` patches the 64-bit game file (`attila64\Attila`), checking the exact original bytes:
+  - `emitter_pool_lock`: the shared emitter instance pool's free list is locked inside its two functions, rewritten in place;
+  - `burst_rigid_lock`: burst rigid emitters, whose scratch vectors are function-local statics, update one at a time, through a stub in dead code and their vtable slot.
+
+  Then `VFX_PARALLEL_UPDATER true;` in the startup script switches the updater on. Engine details: attila-atlas `engine/attila64.md`.
+- **Run:**
+  - `python tools/attila64_patch.py status | apply | revert`. The unpatched file's SHA-256 is in `build/attila64_original.sha256` (`217e1435…fd8784`).
+  - Benchmark configs: `vfxpar` (`ATTILA_POKE`) and `vfxline` (script line), both with the patched file.
+- **Proof:**
+  - `tools/test_attila64_patch.py`: both pool functions keep their entry points and take and release the lock on every path (shown to fail with the release or the lock removed); the stub calls the original, uses its own lock and leaves the argument registers alone; the vtable slot points at it; apply then revert restores the file; a different file is refused; the installed file is in a known state.
+  - In game: before the patches 4 of 4 runs crashed, with heap corruption c0000374 in the pool's dead list. With the pool lock only, 2 of 2 crashed later, in the burst emitters' static vectors. With both, 6 of 6 ran clean.
+- **Confidence reason:** stable in one battle type (land, 160 units, fire). Sieges (Prague: buildings, fire, siege engines) and MP not run yet. No visual check of the effects yet (desktop screenshots don't capture the OpenGL window).
+
+| Segment | updater off | updater on | change |
+|---|---|---|---|
+| overview | 62.9 | 69.2 | +10 % |
+| advance | 37.4 | 49.3 | +32 % |
+| clash_wide | 31.9 | 34.1 | +7 % |
+| melee_close | 30.8 | 33.2 | +8 % |
+| whole run | 45.0 | 48.7 | +8 % |
+
+Medians of 3 runs each, alternating, same patched file (2026-11-08, PC in use).
+
+- **Where the melee is limited now:** the battle model thread, OpenGL draw submission on the main thread, and the GPU (about 21 ms). Unit LODs add about 6 % in the melee (BENCH-2).
+- **Effects code with function-local statics** (callers of the static guard): no other mutable scratch on the per-instance path, so no further races are expected from that pattern.
+
+### Open
+
+1. Prague siege with the updater on (buildings on fire, siege engines): a stability check.
+2. Visual check by the user: watch one run for missing or flickering effects.
+3. Combined: patch plus unit LODs.
+4. How players get it: the patcher plus the startup line, never the game file itself.
