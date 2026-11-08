@@ -45,11 +45,24 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "gl_ubm0": [],  # vfxuser + shader constants uploaded by map/memcpy/unmap (ATTILA_UBM=0; loader default 2 = glBufferSubData)
     "gl_ubm1": [],  # vfxuser + shader constants re-specified with glBufferData (ATTILA_UBM=1)
     "gl_vab0": [],  # vfxuser + no GL_ARB_vertex_attrib_binding (ATTILA_VAB=0; loader default 1)
+    "vfxnd": [],  # vfxuser + game-file patch group_needs_destroy (CONFIG_FILE_PATCHES)
 }
 PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
-    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL,
+    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL,
 }
+OPTIONAL_FILE_PATCHES = ["group_needs_destroy"]  # 64-bit only: applied for the configs that list them, reverted for all others
+CONFIG_FILE_PATCHES = {
+    "vfxnd": ["group_needs_destroy"],
+}
+
+
+def set_file_patches(config):
+    import attila64_patch
+    wanted = CONFIG_FILE_PATCHES.get(config, [])
+    attila64_patch.apply(attila64_patch.GAME_ELF, [p for p in OPTIONAL_FILE_PATCHES if p in wanted])
+    attila64_patch.revert(attila64_patch.GAME_ELF, [p for p in OPTIONAL_FILE_PATCHES if p not in wanted])
+    return {n: s for n, s in attila64_patch.status(attila64_patch.GAME_ELF).items()}
 CONFIG_LINES = {  # script commands added before game_startup_mode (tweakers can be set by name)
     "vfxline": ["VFX_PARALLEL_UPDATER true"],
 }
@@ -124,6 +137,9 @@ def settings_drift(wanted, written):
 
 
 def run_once(config, bench, out_dir, timeout, shots, profile, build="32", env=None):
+    file_patches = set_file_patches(config) if build == "64" else None
+    if file_patches:
+        print(f"  game file patches: {file_patches}", flush=True)
     user_script = os.path.join(os.path.dirname(BUILDS[build][4]), "user.script.txt")
     user_own = open(user_script, "rb").read() if os.path.exists(user_script) else None
     if CONFIG_USER_LINES.get(config):

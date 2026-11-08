@@ -108,7 +108,7 @@ def remove_line(script):
 
 
 def game_state(game):
-    states = set(ap.status(game).values())
+    states = {s for n, s in ap.status(game).items() if n in ap.SHIPPED}
     return states.pop() if len(states) == 1 else "unknown"
 
 
@@ -129,7 +129,7 @@ def _check(game):
 def install(game, script):
     _check(game)
     try:
-        ap.apply(game, list(ap.PATCHES))
+        ap.apply(game, ap.SHIPPED)
     except SystemExit as e:
         raise PatchError(str(e))
     except PermissionError:
@@ -140,7 +140,7 @@ def install(game, script):
 def undo(game, script):
     _check(game)
     try:
-        ap.revert(game, list(ap.PATCHES))
+        ap.revert(game, ap.SHIPPED)
     except SystemExit as e:
         raise PatchError(str(e))
     except PermissionError:

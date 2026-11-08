@@ -136,6 +136,31 @@ class ApplyRevertTest(unittest.TestCase):
             ap.revert(self.path, [p.name])
 
 
+@unittest.skipUnless(capstone, "capstone not installed")
+class NeedsDestroyTest(unittest.TestCase):
+    def setUp(self):
+        r = ap.PATCHES["group_needs_destroy"].regions[0]
+        self.ins = [i for i in disasm(r.new_bytes(), r.address) if i.mnemonic != "int3"]
+        self.text = [f"{i.mnemonic} {i.op_str}".strip() for i in self.ins]
+        self.original = [f"{i.mnemonic} {i.op_str}".strip() for i in disasm(r.original, r.address)]
+
+    def test_no_atomic_operations(self):
+        self.assertTrue(any(t.startswith("lock") for t in self.original), "the original has the atomic refcount pair")
+        self.assertFalse(any(t.startswith("lock") or "xadd" in t for t in self.text))
+
+    def test_reads_the_same_fields_as_the_original(self):
+        for field in ("rdi + 8]", "rdi + 0x4c]", "rdi + 0x50]", "+ 0x8a], 0"):
+            self.assertTrue(any(field in t for t in self.text), field)
+            self.assertTrue(any(field in t for t in self.original), field)
+
+    def test_one_loop_with_an_early_exit(self):
+        back = [i for i in self.ins if i.mnemonic.startswith("j") and int(i.op_str, 16) < i.address]
+        self.assertEqual(len(back), 1, "one loop")
+        exits = [i for i in self.ins if i.mnemonic == "je" and int(i.op_str, 16) > i.address]
+        self.assertGreaterEqual(len(exits), 2, "leaves on an unset group flag and on the first unfinished child")
+        self.assertFalse(any(i.mnemonic == "call" for i in self.ins), "no calls")
+
+
 class PrebuiltBytesTest(unittest.TestCase):
     @unittest.skipUnless(ap.keystone, "keystone not installed")
     def test_shipped_bytes_match_the_assembly_source(self):

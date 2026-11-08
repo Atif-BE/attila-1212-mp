@@ -98,6 +98,14 @@ class InstallUndoTest(unittest.TestCase):
         self.assertEqual(self.read(), self.pristine)
         self.assertFalse(os.path.exists(self.script))
 
+    def test_installs_only_the_shipped_patches(self):
+        ep.install(self.game, self.script)
+        states = ap.status(self.game)
+        for name in ap.PATCHES:
+            self.assertEqual(states[name], "patched" if name in ap.SHIPPED else "original", name)
+        self.assertEqual(ep.status(self.game, self.script), ("patched", True))
+        self.assertNotEqual(set(ap.SHIPPED), set(ap.PATCHES), "an unproven patch exists to test this with")
+
     def test_refuses_an_unknown_game_version_and_changes_nothing(self):
         p = next(iter(ap.PATCHES.values()))
         with open(self.game, "r+b") as f:

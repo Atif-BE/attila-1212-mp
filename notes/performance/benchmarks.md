@@ -199,3 +199,19 @@ Plan (user): 1. the loader's GL switches; 2. fewer effect instances; 3. cheaper 
 
 - **Verdict:** keep the loader's defaults (UBM 2, VAB 1). On the AMD driver, map/unmap is much slower and orphaning gains nothing. Configs `gl_ubm0`, `gl_ubm1` and `gl_vab0` stay in `bench.py` for other GPUs (for example NVIDIA, whose GL driver behaves differently).
 - **New baseline for features 2–4** (`vfxuser`, same clean session): whole run **49.2**, advance 51.4, clash 35.2, melee 34.1, overview 68.5.
+
+### Feature 3: cheaper effects bookkeeping (done 2026-11-08): no measurable gain, not shipped
+
+- **Analysis** (main thread, baseline profile):
+  - `VFX_GROUP_INSTANCE_IMPL::needs_destroy` (`0x34b20e0`, 10.5 % of game code) runs once per group per frame from `VFX_GROUP_IMPL::update`. It answers "group finished (`+8`) and every child finished (child `+0x8a`)", but copies each child's shared pointer (two `lock xadd`) to read one byte, and keeps looping after the answer is known.
+  - `VFX_SCENE_NODE::total_drawn_particles` (`0x32fba50`; 6.4 % plus `calculate_estimated_alive_particles` 4.0 % and `get_num_visible_particles` 2.9 % under it) walks every effect and emitter twice per frame (`add_view_instances`, `render`), unless `VFX_DEBUG_FORCE_CPU_SIMULATION` (debug, moves particle simulation to the CPU) is set. Its result sizes the particle draw, so it was not changed. Caching it between the two calls could hand `render` a stale count for views `add_view_instances` skipped; not done.
+- **Patch `group_needs_destroy`** (`tools/attila64_patch.py`): same answer in 45 bytes, in place, with no atomics, stopping at the first unfinished child. Tests: no `lock` (the original has it), reads the same fields, one loop with early exits, no calls; shipped bytes match the source; apply/revert. The benchmark runner toggles it per config (`vfxnd`, `CONFIG_FILE_PATCHES`).
+- **Result** (`vfxuser` against `vfxnd`, 2 pairs, PC idle):
+
+  | | baseline | patch |
+  |---|---|---|
+  | whole run | 49.6, 51.1 | 50.0, 51.2 (+0.5 %) |
+  | 1 % low | 18.4, 24.4 | 22.6, 24.5 |
+  | melee | 34.1, 34.3 | 32.8, 35.1 |
+
+- **Verdict:** within noise. Removing this main-thread work doesn't move the frame rate, because other limits (battle model thread, draw submission, GPU about 20 ms) sit right behind it. The patch stays in the tool but is **not shipped**: `attila64_patch.SHIPPED` lists what the one-click patcher installs (tested: it leaves unshipped patches original), and the game file was reverted to the shipped state.

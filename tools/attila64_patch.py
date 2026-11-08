@@ -37,6 +37,40 @@ BURST_UPDATE_EMITTER = 0x34A21B0  # WARSCAPE::BURST_RIGID_EMITTER_INSTANCE::upda
 BURST_VTABLE_SLOT = 0x3C5F968  # its slot in the vtable for BURST_RIGID_EMITTER_INSTANCE (the only reference to it)
 BURST_LOCK_ADDR = LOCK_ADDR + 4  # separate lock: update_emitter takes pool slots, which takes LOCK_ADDR
 
+NEEDS_DESTROY = 0x34B20E0  # WARSCAPE::VFX_GROUP_INSTANCE_IMPL::needs_destroy() const, called once per group per frame from VFX_GROUP_IMPL::update
+NEEDS_DESTROY_ORIGINAL = bytes.fromhex(
+    "55415741564154534883ec10448a7708448b7f4c4d85ff0f84e1000000488b6f5049c1e7044883c50841bc509a400090"
+    "488b5d004885db7429488d43084d85e4741eb901000000f00fc108894c24048b442404eb0d66662e0f1f840000000000"
+    "ff004584f675094531f6eb130f1f4000488b45f880b88a00000000410f95c64885db746c488d43084d85e47413b9ffff"
+    "fffff00fc108894c24088b4c2408eb078b088d51ff891083f9017544488b034889dfff5010488d430c4d85e47413b9ff"
+    "fffffff00fc108894c240c8b4c240ceb078b088d51ff891083f9017513488b034889dfff5018662e0f1f840000000000"
+    "4883c5104983c7f00f8532ffffff4488f04883c4105b415c415e415f5dc3")
+# The original copies each child's shared pointer (atomic increment and decrement) just to read the child's finished
+# flag, and keeps looping after the answer is known. Same result here: the group's own flag (+8), then every child's
+# flag (+0x8a), stopping at the first unfinished child; with no children the flag byte is returned as before.
+NEEDS_DESTROY_ASM = """
+    mov al, byte ptr [rdi + 8]
+    test al, al
+    je nd_no
+    mov ecx, dword ptr [rdi + 0x4c]
+    test ecx, ecx
+    je nd_done
+    mov rdx, qword ptr [rdi + 0x50]
+nd_loop:
+    mov r8, qword ptr [rdx]
+    cmp byte ptr [r8 + 0x8a], 0
+    je nd_no
+    add rdx, 0x10
+    dec ecx
+    jne nd_loop
+    mov al, 1
+nd_done:
+    ret
+nd_no:
+    xor eax, eax
+    ret
+"""
+
 EMITTER_POOL_ORIGINAL = bytes.fromhex(
     "8b471485c0742effc8488b4f180fb704418906ff4f14488b47208b0e8b507039"
     "ca0f47d18950708b507439ca0f42d1895074b001c3c706ffffffff31c0c36690"
@@ -177,6 +211,11 @@ def build_burst_stub():
     return code + bytes([0xCC]) * (len(CAVE_ORIGINAL) - len(code))
 
 
+def build_needs_destroy():
+    code = assemble(NEEDS_DESTROY_ASM, NEEDS_DESTROY)
+    return code + bytes([0xCC]) * (len(NEEDS_DESTROY_ORIGINAL) - len(code))
+
+
 PATCHES = {p.name: p for p in [
     Patch("emitter_pool_lock", [Region(GET_FREE_INSTANCE, EMITTER_POOL_ORIGINAL, build_emitter_pool_lock,
                                        "f00fba2dc7c9d901007304f390ebf18b471485c07435ffc8488b4f180fb704418906ff4f14488b47208b0e8b50"
@@ -189,7 +228,12 @@ PATCHES = {p.name: p for p in [
                                Region(BURST_VTABLE_SLOT, BURST_UPDATE_EMITTER.to_bytes(8, "little"), lambda: CAVE.to_bytes(8, "little"),
                                       "90b0500000000000")],
           "burst rigid emitters update one at a time (their scratch vectors are shared statics)"),
+    Patch("group_needs_destroy", [Region(NEEDS_DESTROY, NEEDS_DESTROY_ORIGINAL, build_needs_destroy,
+                                         "8a470884c074238b4f4c85c9741b488b57504c8b024180b88a00000000740b4883c210ffc975ebb001c331c0c3"
+                                         + "cc" * 225)],
+          "effect groups check their children without atomic refcount churn, stopping at the first unfinished child"),
 ]}
+SHIPPED = ["emitter_pool_lock", "burst_rigid_lock"]  # what the one-click patcher installs: only patches with a measured gain (BENCH-3, BENCH-4)
 
 
 def _read(path, r):
