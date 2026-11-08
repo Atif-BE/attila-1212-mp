@@ -268,6 +268,16 @@ class ModelPackTest(unittest.TestCase):
             self.assertEqual([n for n, _, _ in packtool.read_index(out)],
                              ["campaign_maps/main_attila_map/display/trees/trees.campaign_tree_list"])
 
+    def test_packs_battle_setup_xml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src-bench")
+            write(src, "script/benchmarks/mk1212_prag/prag_siege.xml", b"<battle/>")
+            write(src, "script/benchmarks/mk1212_prag/prag_siege.lua", b"x")
+            out = os.path.join(tmp, "out.pack")
+            packtool.build(src, out)
+            self.assertEqual([n for n, _, _ in packtool.read_index(out)],
+                             ["script/benchmarks/mk1212_prag/prag_siege.lua", "script/benchmarks/mk1212_prag/prag_siege.xml"])
+
     def test_with_merges_other_trees_into_one_sorted_pack(self):
         with tempfile.TemporaryDirectory() as tmp:
             src, lods = os.path.join(tmp, "src"), os.path.join(tmp, "src-building-lods")
