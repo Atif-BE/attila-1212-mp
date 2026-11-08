@@ -77,6 +77,216 @@ CITIES = {
 }
 
 
+FIELD_ROLES = ("gen", "cav", "cav", "cav", "cav", "inf", "inf", "inf", "inf", "inf", "inf", "inf", "inf", "inf",
+               "mis", "mis", "mis", "mis", "mis", "mis")
+FIELD_ARMIES = {  # faction, then unit keys by role, cycled
+    "boh": ("mk_fact_bohemia", {"gen": ["mk_boh_t2_general_bodyguard"], "cav": ["mk_boh_t2_knights", "mk_boh_t2_mounted_sergeants"],
+            "inf": ["mk_boh_t2_halberdiers", "mk_boh_t2_pavise_spearmen", "mk_boh_t2_sergeants"],
+            "mis": ["mk_boh_t2_crossbowmen", "mk_boh_t2_archers"]}),
+    "hun": ("mk_fact_hungary", {"gen": ["mk_hun_t2_general_bodyguard"], "cav": ["mk_hun_t2_knight", "mk_hun_t2_light_lancer"],
+            "inf": ["mk_hun_t2_pavise_spearmen", "mk_hun_t2_sword", "mk_hun_t2_militia_spear"],
+            "mis": ["mk_hun_t2_crossbowmen", "mk_hun_t2_archers"]}),
+    "pol": ("mk_fact_lesserpoland", {"gen": ["mk_pol_t2_general_bodyguard"], "cav": ["mk_pol_t2_knight", "mk_pol_t2_mounted_sergeants"],
+            "inf": ["mk_pol_t2_halberdier", "mk_pol_t2_pavise_spearmen", "mk_pol_t2_sergeant_swordsmen"],
+            "mis": ["mk_pol_t2_heavy_crossbowmen", "mk_pol_t2_lithuanian_archers"]}),
+    "gpl": ("mk_fact_greaterpoland", {"gen": ["mk_pol_t2_general_bodyguard"], "cav": ["mk_pol_t2_lithuanian_cavalry", "mk_pol_t2_mounted_sergeants"],
+            "inf": ["mk_pol_t2_heavy_axemen", "mk_pol_t2_levy_spearmen", "mk_pol_t2_german_maa"],
+            "mis": ["mk_pol_t2_levy_crossbowmen", "mk_pol_t2_lithuanian_archers"]}),
+    "hre": ("mk_fact_hre", {"gen": ["mk_hre_t2_reichshauptmann_und_gefolge"], "cav": ["mk_hre_t2_glevener", "mk_hre_t2_renner"],
+            "inf": ["mk_hre_t2_fussknecht_spiesser", "mk_hre_t2_fussknecht", "mk_hre_t2_burgerwehr_spiesser"],
+            "mis": ["mk_hre_t2_armbrustschutzen", "mk_hre_t2_bogenschutzen"]}),
+    "eng": ("mk_fact_england", {"gen": ["mk_eng_t2_general_bodyguard"], "cav": ["mk_eng_t2_knights", "mk_eng_t2_mounted_serjeants"],
+            "inf": ["mk_eng_t2_billmen", "mk_eng_t2_serjeants", "mk_eng_t2_spearmen"],
+            "mis": ["mk_eng_t2_longbowmen", "mk_eng_t2_welsh_longbowmen"]}),
+    "sil": ("mk_fact_silesia", {"gen": ["mk_pol_t2_general_bodyguard"], "cav": ["mk_pol_t2_knight", "mk_hre_t2_renner"],
+            "inf": ["mk_hre_t2_fussknecht_spiesser", "mk_pol_t2_halberdier", "mk_pol_t2_sergeant_swordsmen"],
+            "mis": ["mk_pol_t2_heavy_crossbowmen", "mk_hre_t2_bogenschutzen"]}),
+}
+FIELDS = {
+    "field": {
+        "map": "terrain/battles/catalaunian_plains/",  # vanilla, open plain (its historical battle has 4 armies)
+        "climate": None,
+        "playable": 1924,
+        "line_y": 160,  # each alliance's front line, metres from the centre
+        "alliances": (("boh", "hun", "pol", "gpl"), ("hre", "eng", "sil", "hre")),
+        # camera segments: name, seconds, from (x, height above ground, y), look at (x, height, y), to (x, h, y), look at (x, h, y)
+        "camera": [
+            ("overview", 15, (0, 260, -700), (0, 0, 0), (450, 260, -600), (0, 0, 0)),
+            ("advance", 15, (-450, 35, -320), (-200, 0, -60), (450, 35, -320), (200, 0, -60)),
+            ("clash_wide", 20, (-350, 70, -200), (0, 0, 0), (350, 70, -200), (0, 0, 0)),
+            ("melee_close", 20, (-120, 14, -45), (-40, 2, 0), (120, 14, -45), (40, 2, 0)),
+            ("overview_end", 15, (-450, 220, 600), (0, 0, 0), (0, 220, 700), (0, 0, 0)),
+        ],
+    },
+}
+
+
+def field_units(army_i, side, key_set, cx, line_y, facing):
+    sign = -1 if side == 0 else 1
+    rows = {"inf": (0, 7), "mis": (1, 6), "cav": (2, 5), "gen": (2, 5)}
+    slot = {"inf": 0, "mis": 0, "cav": 0, "gen": 0}
+    out = []
+    for i, role in enumerate(FIELD_ROLES):
+        keys = key_set[role]
+        key = keys[slot[role] % len(keys)]
+        row = rows[role][0]
+        col = slot[role] if role != "cav" else slot[role] + (1 if slot[role] >= 2 else 0)
+        if role == "gen":
+            col = 2
+        n = rows[role][1]
+        x = cx + (col - (n - 1) / 2) * 30
+        y = sign * (line_y + row * 40)
+        slot[role] += 1
+        out.append(f"\t\t\t<unit script_name=\"a{side}{army_i}_{i + 1:02d}\">\n\t\t\t\t<unit_type type=\"{key}\"/>\n"
+                   f"\t\t\t\t<position x=\"{x:.1f}\" y=\"{y:.1f}\"/>\n\t\t\t\t<orientation radians=\"{facing}\"/>\n"
+                   f"\t\t\t\t<width metres=\"28\"/>\n\t\t\t</unit>")
+    return "\n".join(out)
+
+
+def field_xml(name, field, script):
+    alliances = []
+    for side, armies in enumerate(field["alliances"]):
+        facing = 0.0 if side == 0 else 3.1416
+        body = []
+        for ai, army in enumerate(armies):
+            faction, keys = FIELD_ARMIES[army]
+            cx = (ai - 1.5) * 210
+            dep_y = -field["line_y"] - 40 if side == 0 else field["line_y"] + 40
+            body.append(f"\t\t<army>\n\t\t\t<faction>{faction}</faction>\n\t\t\t<deployment_area>\n\t\t\t\t<centre x=\"0\" y=\"{dep_y}\"/>\n"
+                        f"\t\t\t\t<width metres=\"900\"/>\n\t\t\t\t<height metres=\"200\"/>\n\t\t\t\t<orientation radians=\"0\"/>\n"
+                        f"\t\t\t</deployment_area>\n{field_units(ai, side, keys, cx, field['line_y'], facing)}\n\t\t</army>")
+        alliances.append(f"\t<alliance id=\"{side}\">\n" + "\n".join(body) +
+                         "\n\t\t<victory_condition>\n\t\t\t<kill_or_rout_enemy/>\n\t\t</victory_condition>\n"
+                         "\t\t<rout_position x=\"0\" y=\"0\"/>\n\t</alliance>")
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<battle>\n" + "\n".join(alliances) +
+            f"\n\t<battle_description>\n\t\t<battle_script prepare_for_fade_in=\"true\">{script}</battle_script>\n"
+            "\t\t<time_of_day>day</time_of_day>\n\t\t<season>Summer</season>\n\t\t<precipitation_type>dry</precipitation_type>\n"
+            "\t\t<type>land_normal</type>\n\t\t<duration>1800</duration>\n\t\t<timeout_winning_alliance_index>0</timeout_winning_alliance_index>\n"
+            "\t</battle_description>\n\t<weather>\n\t\t<prevailing_wind x=\"1\" y=\"0\"/>\n\t</weather>\n\t<skip_deployment></skip_deployment>\n"
+            f"\t<battle_map_definition>\n\t\t<name>{field['map']}</name>\n\t</battle_map_definition>\n"
+            f"\t<playable_area dimension=\"{field['playable']}\"></playable_area>\n</battle>\n")
+
+
+def field_lua(name, field):
+    n_armies = [len(a) for a in field["alliances"]]
+    n = len(FIELD_ROLES)
+    t, cam = 0, []
+    for seg, secs, (x0, h0, y0), (lx0, lh0, ly0), (x1, h1, y1), (lx1, lh1, ly1) in field["camera"]:
+        cam.append(f"\tCS:action(function() Mark(\"{seg}\") cam:move_to(v({x0}, G + {h0}, {y0}), v({lx0}, G + {lh0}, {ly0}), 0, true, 40) end, {t * 1000});")
+        cam.append(f"\tCS:action(function() cam:move_to(v({x1}, G + {h1}, {y1}), v({lx1}, G + {lh1}, {ly1}), {secs}, true, 40) end, {t * 1000});")
+        t += secs
+    total = t
+    return "\n".join([
+        "system.ClearRequiredFiles();",
+        "require \"lua_scripts.Battle_Script_Header\";",
+        "bm = battle_manager:new(empire_battle:new());",
+        f"bm:out(\"mk1212 benchmark: {name}\");",
+        "",
+        "function Mark(label)",
+        "\tlocal ok, f = pcall(io.open, \"bench_marks.txt\", \"a\");",
+        "\tif ok and f then",
+        f"\t\tf:write(\"{name}\\t\", label, \"\\n\");",
+        "\t\tf:close();",
+        "\tend;",
+        "end;",
+        "",
+        "function Quit()",
+        "\tMark(\"end\");",
+        "\tif not pcall(CliExecute, \"quit\") then bm:end_benchmark() end;",
+        "end;",
+        "",
+        "Alliances = bm:alliances();",
+        "Side, UC = {}, {};",
+        "for s = 1, 2 do",
+        "\tSide[s] = {};",
+        f"\tfor a = 1, {max(n_armies)} do",
+        "\t\tlocal army = Alliances:item(s):armies():item(a);",
+        "\t\tlocal uc = unitcontroller_from_army(army);",
+        "\t\tuc:take_control();",
+        "\t\ttable.insert(UC, uc);",
+        "\t\tSide[s][a] = {};",
+        f"\t\tfor i = 1, {n} do Side[s][a][i] = script_unit:new(army, string.format(\"a%d%d_%02d\", s - 1, a - 1, i)) end;",
+        "\tend;",
+        "end;",
+        "",
+        f"CS = cutscene:new(\"Benchmark\", UC[1], {(total + 2) * 1000}, function() Quit() end);",
+        "cam = CS:camera();",
+        "CS:set_skippable(false, nil);",
+        "G = 0;",
+        "",
+        "function Orders(fn)",
+        f"\tfor s = 1, 2 do for a = 1, {max(n_armies)} do for i = 1, {n} do pcall(fn, s, a, i, Side[s][a][i]) end end end;",
+        "end;",
+        "",
+        "function Start()",
+        "\tlocal ok, y = pcall(function() return Side[1][1][1].unit:position():get_y() end);",
+        "\tif ok and y then G = y end;",
+        "\tMark(\"start\");",
+        "\tMark(\"#ground \" .. tostring(G));",
+        "\tCS:action(function() cam:fade(false, 0.5) end, 0);",
+        "\tCS:action(function() Orders(function(s, a, i, su)",
+        "\t\tlocal p = su.unit:position();",
+        f"\t\tsu.uc:goto_location(v(p:get_x(), (s == 1) and -15 or 15), true);",
+        "\tend) end, 0);",
+        "\tCS:action(function() Orders(function(s, a, i, su)",
+        "\t\tsu.uc:attack_unit(Side[3 - s][a][i].unit, true, true);",
+        "\tend) end, 12000);",
+        *cam,
+        f"\tCS:action(function() cam:fade(true, 0.5) end, {total * 1000});",
+        "\tCS:start();",
+        "end;",
+        "",
+        "bm:setup_battle(function() Start() end);",
+        "",
+    ])
+
+
+PROBE_PATHS = ("bench_marks.txt", "C:/Users/Public/bench_marks_abs.txt", "C:\\Users\\Public\\bench_marks_win.txt")
+
+
+def probe_xml():
+    units = []
+    for side, (faction, key, y, facing) in enumerate((("att_fact_western_roman_empire", "att_rom_magister_militum", -100, 0.0),
+                                                      ("att_fact_hunni", "att_nom_scirii_warriors", 100, 3.1416))):
+        units.append(f"\t<alliance id=\"{side}\">\n\t\t<army>\n\t\t\t<faction>{faction}</faction>\n\t\t\t<deployment_area>\n"
+                     f"\t\t\t\t<centre x=\"0\" y=\"{y}\"/>\n\t\t\t\t<width metres=\"400\"/>\n\t\t\t\t<height metres=\"100\"/>\n"
+                     f"\t\t\t\t<orientation radians=\"0\"/>\n\t\t\t</deployment_area>\n\t\t\t<unit script_name=\"p{side}\">\n"
+                     f"\t\t\t\t<unit_type type=\"{key}\"/>\n\t\t\t\t<position x=\"0\" y=\"{y}\"/>\n\t\t\t\t<orientation radians=\"{facing}\"/>\n"
+                     f"\t\t\t\t<width metres=\"28\"/>\n\t\t\t</unit>\n\t\t</army>\n\t\t<victory_condition>\n\t\t\t<kill_or_rout_enemy/>\n"
+                     f"\t\t</victory_condition>\n\t\t<rout_position x=\"0\" y=\"0\"/>\n\t</alliance>")
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<battle>\n" + "\n".join(units) +
+            "\n\t<battle_description>\n\t\t<battle_script prepare_for_fade_in=\"true\">probe.lua</battle_script>\n"
+            "\t\t<time_of_day>day</time_of_day>\n\t\t<season>Summer</season>\n\t\t<precipitation_type>dry</precipitation_type>\n"
+            "\t\t<type>land_normal</type>\n\t\t<duration>600</duration>\n\t\t<timeout_winning_alliance_index>0</timeout_winning_alliance_index>\n"
+            "\t</battle_description>\n\t<weather>\n\t\t<prevailing_wind x=\"1\" y=\"0\"/>\n\t</weather>\n\t<skip_deployment></skip_deployment>\n"
+            f"\t<battle_map_definition>\n\t\t<name>{FIELDS['field']['map']}</name>\n\t</battle_map_definition>\n"
+            f"\t<playable_area dimension=\"{FIELDS['field']['playable']}\"></playable_area>\n</battle>\n")
+
+
+def probe_lua():
+    paths = ", ".join('"' + p.replace("\\", "\\\\") + '"' for p in PROBE_PATHS)
+    return "\n".join([
+        "system.ClearRequiredFiles();",
+        "require \"lua_scripts.Battle_Script_Header\";",
+        "bm = battle_manager:new(empire_battle:new());",
+        f"Paths = {{{paths}}};",
+        "function Mark(label)",
+        "\tfor k, p in ipairs(Paths) do",
+        "\t\tlocal ok, f = pcall(io.open, p, \"a\");",
+        "\t\tif ok and f then f:write(\"probe\\t\", label, \"\\n\"); f:close() end;",
+        "\tend;",
+        "end;",
+        "function Start()",
+        "\tMark(\"start\");",
+        "\tMark(\"#io \" .. tostring(io ~= nil) .. \" home \" .. tostring(os.getenv and os.getenv(\"HOME\")));",
+        "\tbm:callback(function() Mark(\"probe_seg\") end, 1000);",
+        "\tbm:callback(function() Mark(\"end\"); if not pcall(CliExecute, \"quit\") then bm:end_benchmark() end end, 6000);",
+        "end;",
+        "bm:setup_battle(function() Start() end);",
+        "",
+    ])
+
+
 def deployment_area():
     corners = [(-976, 972), (972, 972), (972, -976), (-976, -976)]
     pts = "\n".join(f"\t\t\t\t<position x=\"{x}\" y=\"{y}\"/>" for x, y in corners)
@@ -204,6 +414,15 @@ def main():
             write(f"{folder}/{name}.xml", battle_xml(name, city, (city["defender"][0], d), (city["attacker"][0], a), f"{name}.lua"))
             write(f"{folder}/{name}.lua", lua(name, city, siege, len(d), len(a)))
             print(f"{folder}/{name}.xml + .lua")
+    write("script/benchmarks/mk1212_probe/probe.xml", probe_xml())
+    write("script/benchmarks/mk1212_probe/probe.lua", probe_lua())
+    print("script/benchmarks/mk1212_probe/probe.xml + .lua")
+    for fname, field in FIELDS.items():
+        folder = f"script/benchmarks/mk1212_{fname}"
+        name = f"{fname}_4v4"
+        write(f"{folder}/{name}.xml", field_xml(name, field, f"{name}.lua"))
+        write(f"{folder}/{name}.lua", field_lua(name, field))
+        print(f"{folder}/{name}.xml + .lua")
 
 
 if __name__ == "__main__":

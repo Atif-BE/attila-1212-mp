@@ -11,14 +11,22 @@ markers (bench_marks.txt) are timestamped on the same performance counter. Confi
 Results: build/bench/<timestamp>/ (per-run JSON, PresentMon CSV, summary.md). Findings: notes/performance/benchmarks.md.
 Needs: build/!!1212ad_bench.pack (gen_bench.py + packtool build), PresentMon in C:\\Tools\\PresentMon.
 """
-import argparse, csv, datetime, glob, json, os, statistics, subprocess, sys, threading, time
+import argparse, csv, datetime, glob, json, os, shutil, statistics, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = r"C:\AttilaTest\Host"
+MAIN = r"D:\SteamLibrary\steamapps\common\Total War Attila"
+G64 = os.path.join(MAIN, "attila64")  # Sol Invictus' Attila 64-bit beta: Feral's 64-bit Linux game run on Windows (OpenGL); needs Steam running
+BUILDS = {  # exe, working folder, process name, marker files, preferences file
+    "32": (os.path.join(GAME, "Attila.exe"), GAME, "Attila.exe",
+           (r"C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\bench_marks.txt", os.path.join(GAME, "bench_marks.txt")),  # Host runs in Sandboxie box Attila1
+           r"C:\Sandbox\Atif\Attila1\user\current\AppData\Roaming\The Creative Assembly\Attila\scripts\preferences.script.txt"),
+    "64": (os.path.join(G64, "attila64.exe"), G64, "attila64.exe",
+           (os.path.join(G64, "bench_marks.txt"), os.path.join(MAIN, "bench_marks.txt"), os.path.join(G64, "Attila", "bench_marks.txt")),
+           os.path.join(os.path.expanduser("~"), "attila64_home", ".Creative Assembly", "Attila", "scripts", "preferences.script.txt")),
+}
 WORKSHOP = r"D:\SteamLibrary\steamapps\workshop\content\325610"
 PRESENTMON = r"C:\Tools\PresentMon\PresentMon-2.6.0-x64.exe"
-MARKS = (r"C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\bench_marks.txt", os.path.join(GAME, "bench_marks.txt"))  # Host runs in Sandboxie box Attila1
-PREFS = r"C:\Sandbox\Atif\Attila1\user\current\AppData\Roaming\The Creative Assembly\Attila\scripts\preferences.script.txt"  # the Host's own (sandboxed) graphics settings
 PROFILES = os.path.join(ROOT, "tools", "bench_profiles")  # <name>.script.txt: max = every graphics setting at maximum, 3440x1440 (default, user 2026-11-08); player = main install; rig_low = the rig's 1280x720
 BENCH_PACK = "!!1212ad_bench.pack"
 PACKS_1212 = ["!1212ad_mp_fixes.pack", "!1212ad_performance_lods_1.pack", "!1212ad_performance_lods_2.pack",
@@ -30,35 +38,49 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "rebirth": ["!!1212ad_mp_desync_fixes.pack"],
     "building_lods": ["!!1212ad_mp_building_lods.pack"],
     "unit_lods": ["!!1212ad_mp_unit_lods.pack"],
+    "noflora": ["!!1212ad_exp_noflora.pack"],  # experiment: burning_flora emitters off (src-exp-noflora, git-ignored)
+    "vfxpar": [],  # experiment: parallel VFX instance update, see CONFIG_ENV
+}
+CONFIG_ENV = {  # 64-bit only: loader variables per config (ATTILA_POKE=<hex address>:<byte>, in the game's data area 0x4c00000-0x527ffff)
+    "vfxpar": {"ATTILA_POKE": "526f272:1"},  # tweaker VFX_PARALLEL_UPDATER (bool at +0x62 of 0x526f210): VFX_IMPL::update runs instances on TBB workers
 }
 
 
-def find_pack(name):
-    if os.path.exists(os.path.join(GAME, "data", name)):
+def find_pack(name, build):
+    data = os.path.join(GAME if build == "32" else MAIN, "data")
+    if os.path.exists(os.path.join(data, name)):
         return None
+    if build == "64" and os.path.exists(os.path.join(ROOT, "build", name)):
+        return os.path.join(ROOT, "build").replace("\\", "/")
     hits = glob.glob(os.path.join(WORKSHOP, "*", name))
     if not hits:
-        raise SystemExit(f"{name}: not in {GAME}\\data or any workshop folder")
+        raise SystemExit(f"{name}: not in {data} or any workshop folder")
     return os.path.dirname(hits[0]).replace("\\", "/")
 
 
-def game_args(config, bench):
-    packs = [BENCH_PACK, *CONFIGS[config], *PACKS_1212]
+EXTRA_MARKS = (r"C:\Users\Public\bench_marks_abs.txt", r"C:\Users\Public\bench_marks_win.txt")  # absolute paths the probe also tries
+
+
+def game_args(config, bench, build):
+    packs = [BENCH_PACK] if bench == "probe" else [BENCH_PACK, *CONFIGS[config], *PACKS_1212]
     dirs = []
     for p in packs:
-        d = find_pack(p)
+        d = find_pack(p, build)
         if d and d not in dirs:
             dirs.append(d)
     city = bench.split("_")[0]
+    if build == "64":
+        dirs.insert(0, os.path.join(G64, "packs").replace("\\", "/"))
+        packs = [*packs, "attila_8player_lobby.pack", "attila_8v8_battle.pack"]
     return " ".join([*(f'add_working_directory "{d}";' for d in dirs), *(f'mod "{p}";' for p in packs),
                      f'game_startup_mode battle "script/benchmarks/mk1212_{city}/{bench}.xml";', "exit_after_battle true;"])
 
 
-def working_set_mb():
-    out = subprocess.run(["tasklist", "/fi", "imagename eq Attila.exe", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
+def working_set_mb(proc="Attila.exe"):
+    out = subprocess.run(["tasklist", "/fi", f"imagename eq {proc}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
     total = 0
     for row in csv.reader(out.splitlines()):
-        if len(row) >= 5 and row[0].lower() == "attila.exe":
+        if len(row) >= 5 and row[0].lower() == proc.lower():
             total += int(row[4].replace("K", "").replace(".", "").replace(",", "").replace("\xa0", "").strip() or 0)
     return total // 1024
 
@@ -73,45 +95,90 @@ def screenshot(path):
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
 
 
-def run_once(config, bench, out_dir, timeout, shots, profile):
-    with open(PREFS, "rb") as f:
-        rig_prefs = f.read()
+def parse_prefs(data):
+    out = {}
+    for part in data.decode("utf-8", "replace").replace("#", "\n").splitlines():
+        bits = part.strip().rstrip(";").split(None, 1)
+        if len(bits) == 2 and (bits[0].startswith("gfx_") or bits[0] in ("x_res", "y_res")) and not bits[1].startswith("<"):
+            out[bits[0]] = bits[1].strip().rstrip(";").strip()
+    return out
+
+
+def settings_drift(wanted, written):
+    w, g = parse_prefs(wanted), parse_prefs(written)
+    return {k: [w[k], g.get(k)] for k in w if k not in ("gfx_first_run", "gfx_gpu") and g.get(k) != w[k]}
+
+
+def run_once(config, bench, out_dir, timeout, shots, profile, build="32", env=None):
+    prefs = BUILDS[build][4]
+    own = None
+    if os.path.exists(prefs):
+        with open(prefs, "rb") as f:
+            own = f.read()
     with open(os.path.join(PROFILES, f"{profile}.script.txt"), "rb") as f:
         wanted = f.read()
-    with open(PREFS, "wb") as f:
+    os.makedirs(os.path.dirname(prefs), exist_ok=True)
+    with open(prefs, "wb") as f:
         f.write(wanted)
     try:
-        result = _run_once(config, bench, out_dir, timeout, shots)
+        result = _run_once(config, bench, out_dir, timeout, shots, build, env or {})
+        written = sorted(glob.glob(os.path.join(out_dir, "preferences_written_*.script.txt")))
+        result["settings_written_by_game"] = len(written)
+        result["settings_drift"] = settings_drift(wanted, open(written[-1], "rb").read()) if written else {}
     finally:
-        with open(PREFS, "wb") as f:  # the game rewrites its preferences at exit; the rig keeps its own
-            f.write(rig_prefs)
+        os.makedirs(out_dir, exist_ok=True)
+        if os.path.exists(prefs):
+            shutil.copy(prefs, os.path.join(out_dir, "preferences_after.script.txt"))
+        if own is None:  # the game rewrites its preferences at exit; the install keeps its own
+            os.remove(prefs)
+        else:
+            with open(prefs, "wb") as f:
+                f.write(own)
     result["profile"] = profile
+    result["build"] = build
     with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
     return result
 
 
-def _run_once(config, bench, out_dir, timeout, shots):
+def _run_once(config, bench, out_dir, timeout, shots, build, extra_env):
+    exe, cwd, proc, marks_files, prefs = BUILDS[build]
+    prefs_stamp = os.stat(prefs).st_mtime_ns if os.path.exists(prefs) else None
+    zero_reads = 0
     os.makedirs(out_dir, exist_ok=True)
-    if working_set_mb():
-        raise SystemExit("another Attila.exe is running; close it first")
-    for m in MARKS:
+    if working_set_mb() or working_set_mb("attila64.exe"):
+        raise SystemExit("another Attila is running; close it first")
+    marks_files = (*marks_files, *EXTRA_MARKS)
+    for m in marks_files:
         if os.path.exists(m):
             os.remove(m)
     csv_path = os.path.join(out_dir, "presentmon.csv")
     pm = subprocess.Popen([PRESENTMON, "--no_console_stats", "--qpc_time_ms", "--session_name", "bench",
-                           "--stop_existing_session", "--process_name", "Attila.exe", "--output_file", csv_path],
+                           "--stop_existing_session", "--process_name", proc, "--output_file", csv_path],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2)
     t_launch = time.perf_counter() * 1000
-    subprocess.Popen(f'"{os.path.join(GAME, "Attila.exe")}" {game_args(config, bench)}', cwd=GAME)  # raw line: list form would quote it
-    marks, seen, peak, next_ws, exited = [], 0, 0, 0, False
+    args = game_args(config, bench, build)
+    if build == "32":
+        subprocess.Popen(f'"{exe}" {args}', cwd=cwd)  # raw line: list form would quote it
+    else:
+        script = os.path.join(ROOT, "build", "bench_args_64.txt")  # the game opens each word of ATTILA_ARGS as a script file, so the commands go in one (path without spaces)
+        if " " in script:
+            raise SystemExit(f"{script}: the 64-bit game splits ATTILA_ARGS on spaces; move the repo to a path without spaces")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("\n".join(c.strip() + ";" for c in args.split(";") if c.strip()) + "\n")
+        env = dict(os.environ, ATTILA_ARGS=script.replace("\\", "/") + ";", ATTILA_NO_PICKER="1", ATTILA_NO_MODS="1", **{**CONFIG_ENV.get(config, {}), **extra_env})
+        subprocess.Popen([exe], cwd=cwd, env=env)
+    with open(os.path.join(out_dir, "args.txt"), "w", encoding="utf-8") as f:
+        f.write(args + "\n" + json.dumps(extra_env) + "\n")
+    marks, seen, peak, next_ws, exited, source, warned = [], 0, 0, 0, False, None, False
     time.sleep(3)
     while True:
         now = time.perf_counter() * 1000
         el = (now - t_launch) / 1000
-        for m in MARKS:
-            if os.path.exists(m):
+        for m in marks_files:
+            if os.path.exists(m) and source in (None, m):
+                source = m
                 with open(m, encoding="utf-8", errors="replace") as f:
                     lines = [l.rstrip("\n").split("\t")[-1] for l in f if l.strip()]
                 for label in lines[seen:]:
@@ -121,14 +188,24 @@ def _run_once(config, bench, out_dir, timeout, shots):
                         threading.Timer(shots, screenshot, (shot,)).start()  # off the polling loop, so mark times stay exact
                 seen = len(lines)
         if el >= next_ws:
-            ws = working_set_mb()
-            if ws == 0 and el > 10:
+            ws = working_set_mb(proc)
+            stamp = os.stat(prefs).st_mtime_ns if os.path.exists(prefs) else None
+            if stamp != prefs_stamp and stamp is not None:  # the game writes the settings it actually uses
+                prefs_stamp = stamp
+                n_written = len(glob.glob(os.path.join(out_dir, "preferences_written_*.script.txt"))) + 1
+                shutil.copy(prefs, os.path.join(out_dir, f"preferences_written_{n_written:02d}.script.txt"))
+                print(f"  game wrote its settings at {el:.0f} s", flush=True)
+            zero_reads = zero_reads + 1 if ws == 0 else 0
+            if zero_reads >= 3 and el > 10:  # one empty tasklist read under load is not an exit
                 exited = True
                 break
             peak, next_ws = max(peak, ws), el + 2
-        if el > timeout or (not marks and el > 300):
-            print("  battle never started (menu or crash?)" if not marks else "  timeout", flush=True)
-            subprocess.run(["taskkill", "/f", "/im", "Attila.exe"], capture_output=True)
+        if not marks and el > 300 and not warned:
+            print("  no marker after 300 s: the battle may not have started, or the marker file is not reaching us; waiting for --timeout", flush=True)
+            warned = True
+        if el > timeout:
+            print("  timeout, killing the game", flush=True)
+            subprocess.run(["taskkill", "/f", "/im", proc], capture_output=True)
             break
         time.sleep(0.05)
     time.sleep(2)
@@ -140,7 +217,27 @@ def _run_once(config, bench, out_dir, timeout, shots):
     result = {"config": config, "bench": bench, "exited_by_itself": exited, "peak_working_set_mb": peak,
               "marks": [(l, round(t - t_launch)) for l, t in marks],
               "load_s": round((marks[0][1] - t_launch) / 1000, 1) if marks else None,
-              "segments": segment_stats(csv_path, marks)}
+              "notes": [l for l, _ in marks if l.startswith("#")],
+              "marker_file": source, "marker_files_written": [m for m in marks_files if os.path.exists(m)],
+              "segments": segment_stats(csv_path, marks, proc)}
+    if build == "64" and os.path.exists(os.path.join(cwd, "attila64_log.txt")):
+        shutil.copy(os.path.join(cwd, "attila64_log.txt"), out_dir)
+        for prof in glob.glob(os.path.join(cwd, "attila64_profile_*.txt")) + glob.glob(os.path.join(MAIN, "attila64_profile_*.txt")):
+            shutil.move(prof, os.path.join(out_dir, os.path.basename(prof)))
+        with open(os.path.join(cwd, "attila64_log.txt"), encoding="utf-8", errors="replace") as f:
+            log = f.read().splitlines()
+        bad = [l.strip() for l in log if l.startswith("fopen failed:") and ("bench_args_64" in l or "game_startup_mode" in l)]
+        if bad:
+            result["launch_error"] = bad
+            print(f"  LAUNCH ERROR: the game could not read the benchmark commands: {bad}", flush=True)
+        crash = [l.strip() for l in log if l.startswith("CRASH")]
+        if crash:
+            result["crash"] = crash
+    labels = [l for l, _ in marks]
+    if marks and "end" not in labels:
+        result.setdefault("crash", []).append(f"no end marker; last segment {labels[-1]}")
+    if result.get("crash"):
+        print(f"  CRASHED: {result['crash']}", flush=True)
     with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
     return result
@@ -167,15 +264,15 @@ def frame_stats(frames):
             "cpu_busy_ms": round(statistics.mean(cpu), 2) if cpu else None}
 
 
-def segment_stats(csv_path, marks):
+def segment_stats(csv_path, marks, proc="Attila.exe"):
     if not os.path.exists(csv_path) or not marks:
         return {}
     with open(csv_path, encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
     tcol = next((c for c in rows[0] if "QPC" in c or c == "TimeInMs"), None) if rows else None
     frames = [{"t": num(r[tcol]), "ft": num(r["MsBetweenPresents"]), "gpu": num(r.get("MsGPUBusy")), "cpu": num(r.get("MsCPUBusy"))}
-              for r in rows if r.get("Application") == "Attila.exe" and num(r.get(tcol)) is not None]
-    bounds = [(l, t) for l, t in marks if l not in ("start",)]
+              for r in rows if (r.get("Application") or "").lower() == proc.lower() and num(r.get(tcol)) is not None]
+    bounds = [(l, t) for l, t in marks if l != "start" and not l.startswith("#")]
     out = {}
     for i, (label, t0) in enumerate(bounds):
         if label == "end":
@@ -207,9 +304,9 @@ def summary(results):
             med = lambda k: statistics.median(v[k] for v in vals if v[k] is not None) if any(v[k] is not None for v in vals) else float("nan")
             spread = lambda k: f" ({min(v[k] for v in vals)}–{max(v[k] for v in vals)})" if len(vals) > 1 else ""
             lines.append(f"| {cfg} | {len(vals)} | {med('avg_fps'):.1f}{spread('avg_fps')} | {med('low1_fps'):.1f} | {med('p99_ms'):.2f} | {med('gpu_busy_ms'):.2f} | {med('cpu_busy_ms'):.2f} |")
-    lines.append("\n| run | config | load s | peak MB | exited by itself |\n|---|---|---|---|---|")
+    lines.append("\n| run | config | load s | peak MB | exited by itself | crashed |\n|---|---|---|---|---|---|")
     for i, r in enumerate(results, 1):
-        lines.append(f"| {i} | {r['config']} | {r['load_s']} | {r['peak_working_set_mb']} | {r['exited_by_itself']} |")
+        lines.append(f"| {i} | {r['config']} | {r['load_s']} | {r['peak_working_set_mb']} | {r['exited_by_itself']} | {'; '.join(r.get('crash') or []) or 'no'} |")
     return "\n".join(lines)
 
 
@@ -221,26 +318,31 @@ def main(argv=None):
     ap.add_argument("--profile", default="max", choices=sorted(f[:-len(".script.txt")] for f in os.listdir(PROFILES) if f.endswith(".script.txt")),
                     help="graphics settings for the run (tools/bench_profiles); the rig's own are put back afterwards")
     ap.add_argument("--timeout", type=int, default=480)
+    ap.add_argument("--build", default="32", choices=sorted(BUILDS), help="32: the rig's Host copy (default); 64: the Attila 64-bit beta on the main install")
+    ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="64-bit only: extra loader variables, e.g. ATTILA_FPS_CAP=0")
     ap.add_argument("--shots", type=int, default=0, help="screenshot N s after each segment starts (visual check of the camera path; perturbs timing)")
     a = ap.parse_args(argv)
     configs = a.config or ["base"]
-    for exe, what in ((PRESENTMON, "PresentMon"), (os.path.join(GAME, "data", BENCH_PACK), "the bench pack (gen_bench.py, packtool build)")):
+    pack = os.path.join(GAME, "data", BENCH_PACK) if a.build == "32" else os.path.join(ROOT, "build", BENCH_PACK)
+    env = dict(e.split("=", 1) for e in a.env)
+    for exe, what in ((PRESENTMON, "PresentMon"), (pack, "the bench pack (gen_bench.py, packtool build)"), (BUILDS[a.build][0], "the game")):
         if not os.path.exists(exe):
             raise SystemExit(f"missing {what}: {exe}")
-    if working_set_mb():
-        raise SystemExit("another Attila.exe is running; close it first (it shares the GPU and PresentMon would see it)")
+    if working_set_mb() or working_set_mb("attila64.exe"):
+        raise SystemExit("another Attila is running; close it first (it shares the GPU and PresentMon would see it)")
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    base = os.path.join(ROOT, "build", "bench", f"{stamp}_{a.bench}_{a.profile}")
+    base = os.path.join(ROOT, "build", "bench", f"{stamp}_{a.bench}_{a.profile}" + ("_64" if a.build == "64" else ""))
     results = []
     for run in range(a.runs):
         for cfg in configs:
             n = len(results) + 1
             print(f"run {n}: {cfg} / {a.bench}", flush=True)
-            r = run_once(cfg, a.bench, os.path.join(base, f"{n:02d}_{cfg}"), a.timeout, a.shots, a.profile)
+            r = run_once(cfg, a.bench, os.path.join(base, f"{n:02d}_{cfg}"), a.timeout, a.shots, a.profile, a.build, env)
+            print(f"  marker file {r.get('marker_file')}, notes {r.get('notes')}, settings the game changed: {r.get('settings_drift')}", flush=True)
             print(f"  load {r['load_s']} s, peak {r['peak_working_set_mb']} MB, exited by itself: {r['exited_by_itself']}, "
                   f"all: {r['segments'].get('ALL')}", flush=True)
             results.append(r)
-    text = f"# {a.bench}, profile {a.profile}, {stamp}\n" + summary(results)
+    text = f"# {a.bench}, profile {a.profile}, {a.build}-bit, {stamp}\n" + (f"loader variables: {env}\n" if env else "") + summary(results)
     with open(os.path.join(base, "summary.md"), "w", encoding="utf-8") as f:
         f.write(text + "\n")
     print(text)

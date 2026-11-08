@@ -53,3 +53,67 @@ Per segment at `max`: wide_orbit 52.5, gate_wall 51.8, low_pass_a 47.1 (the slow
 4. Screenshots at 3440×1440 crop to the top-left of the game window (frame data unaffected).
 5. First comparison: `base` against `rebirth`, `building_lods`, `unit_lods`.
 6. Optional: record a camera path by logging `cam:position()` while flying the camera by hand; a quicker calibration mode loading only Custom Cities.
+
+## BENCH-2: 64-bit Attila, 4v4 land battle (8 armies of 20 units) at maximum settings
+
+- **Status:** BASELINE MEASURED; 60 FPS not reached yet | Confidence: MEDIUM
+- **Goal (user, 2026-11-08):** baseline for 8 armies of 20 units on a land battle at maximum settings on the Attila 64-bit beta, then get it to a stable 60 FPS.
+- **Run:** `python tools/gen_bench.py`, `python tools/packtool.py build src-bench "build/!!1212ad_bench.pack"`, then `python tools/bench.py --build 64 --bench probe --profile max64` (1-minute check: launch, battle, markers, self-quit) and `python tools/bench.py --build 64 --bench field_4v4 --profile max64 --config base --config <other> --runs 2`.
+
+### The 64-bit build (Sol Invictus' "Attila 64-bit" beta 0.1, test 14)
+
+- Feral's 64-bit Linux game file (Steam depot 325624) run on Windows by `attila64.exe`, a loader with its own libc/SDL/OpenGL shims and patches (8v8 lobbies, 4 GB budget lifted, sprite step, ...). OpenGL renderer through the AMD driver. Installed in `<Attila>\attila64\`, settings in `%USERPROFILE%\attila64_home\.Creative Assembly\Attila\`. Needs Steam running.
+- **The game file ships its full symbol table and DWARF**, so profiles and crash stacks resolve to engine function names (`tools/profile64.py`).
+- Loader variables used by `bench.py`: `ATTILA_NO_PICKER=1`, `ATTILA_NO_MODS=1`, `ATTILA_ARGS=<script file>;`. **The game opens every word of `ATTILA_ARGS` as a script file**, so the commands (`add_working_directory`, `mod`, `game_startup_mode battle`, `exit_after_battle`) go in `build/bench_args_64.txt` (path without spaces). Passing the commands themselves left the game in the menu (2026-11-08, two wasted runs before the log was read with `ATTILA_DEBUG=1`).
+- Other loader variables: `ATTILA_DEBUG=1` logs file opens; `ATTILA_PROFILE=1` samples all threads into `attila64_profile_<n>.txt` per 30 s window; `ATTILA_COUNT_VFX=1` counts effects created; `ATTILA_POKE=<hex address>:<byte>[,...]` sets bytes in the game's data area (0x4c00000-0x527ffff) after its static initialisers; `ATTILA_FPS_CAP`.
+- Lua `io.open("bench_marks.txt")` writes to the main install folder (`D:\SteamLibrary\steamapps\common\Total War Attila\`); absolute paths work too. `CliExecute("quit")` quits.
+- **Settings the 64-bit build always lowers** (checked from the settings it writes, 2026-11-08): shader model 3 → 1, MSAA 8x → MLAA, 16x anisotropic → trilinear, unlimited video memory off, alpha blend 1 → 0, screen-space reflections 3 → 0. `tools/bench_profiles/max64.script.txt` is `max` with those six values, so a run that drifts from it is flagged.
+- Desktop screenshots don't capture the OpenGL window (they show what is behind it); judge runs from markers, the loader log and PresentMon, not screenshots. PresentMon 2.6 sees the game's presents (DXGI, independent flip).
+
+### Checks in bench.py (each tested 2026-11-08)
+
+1. Probe battle (`--bench probe`, vanilla only, about a minute): proves launch, battle start, markers and self-quit before any long run.
+2. Launch check: the loader log must not show the game failing to open the command file.
+3. Markers: the run records which marker file arrived; with no marker after 300 s it warns but does not kill (a slow load is not a failure).
+4. Exit: three empty process reads in a row (one empty tasklist read under load ended a run early once).
+5. Crash: a `CRASH` line in the loader log, or no `end` marker, marks the run as crashed in the summary.
+6. Settings drift: every settings file the game writes during a run is kept, and changes from the requested profile are listed.
+
+### Battle
+
+- `field_4v4`: vanilla Catalaunian Plains (open plain, ground at 434 m, read from a unit at the start; camera heights are relative to it). Bohemia, Hungary, Lesser and Greater Poland against HRE, England, Silesia, HRE; 20 units each (general, 4 cavalry, 9 infantry, 6 missile), 160 units at ultra unit size. All 8 armies under script control: advance, then each unit attacks its counterpart. Camera: overview 15 s, advance 15 s, clash_wide 20 s, melee_close 20 s, overview_end 15 s.
+
+### Results (main PC: Ryzen 7 5800X3D, RX 6800 XT, 3440x1440; the user was using the PC during the runs, so treat as provisional)
+
+| Segment | base FPS (4 runs) | CPU busy | GPU busy |
+|---|---|---|---|
+| overview | 56-61 | 18 ms | 12 ms |
+| advance | 35-39 | 27 ms | 17 ms |
+| clash_wide | 30-34 | 30 ms | 20 ms |
+| melee_close | 28-32 | 33 ms | 23 ms |
+| overview_end | 62-65 | 15 ms | 11 ms |
+| whole run | 41-47 | 22 ms | 15 ms |
+
+Load about 90 s, peak working set 5.1-6.0 GB (more than the 32-bit game can address).
+
+- **CPU-bound on one thread.** Profile (30 s windows in the melee): main thread 27 of 30 s busy, battle model thread 21-23 s, 14 TBB workers about 7 s each. On the main thread the largest game-code cost is effects: `VFX_INSTANCE_IMPL::update` 9 %, `EMITTER_INSTANCE::update_emitter_data` 8 %, `VFX_GROUP_INSTANCE_IMPL::needs_destroy` 5 %, `get_position_offset` 5 %, `total_drawn_particles` 4 %, about 37 % in all; OpenGL shader resource binding about 10 %.
+- **The GPU is over budget too in the melee** (23 ms against 16.7 ms for 60 FPS), so the CPU alone cannot reach 60 there.
+- **Effects:** `burning_flora` (grass and plants set alight) is created 31,922 times per battle (blood effects under 1,000 each); the battle is deterministic, the counts are identical every run.
+
+### Experiments
+
+| Config | What | Result (2 runs each, alternating with base) |
+|---|---|---|
+| `noflora` | `vfx/burning_flora.xml` with its 6 emitters disabled (test pack `src-exp-noflora`) | whole run 42.6 → 45.5 FPS, mostly in the overviews; melee +0.6 (noise). The effect instances still exist and are still updated. |
+| `vfxpar` | `ATTILA_POKE=526f272:1`: tweaker `VFX_PARALLEL_UPDATER` (bool at +0x62 of 0x526f210), which makes `VFX_IMPL::update` run effect instances on TBB workers instead of the main thread | overview 61 → 70 FPS, advance 37 → 51.6 FPS, clash 32 → 38.5, **then crashes every time** (2 of 2, heap corruption c0000374) |
+| `unit_lods` | ULOD-1 unit LOD pack (`!!1212ad_mp_unit_lods.pack`) | whole run 44.8 → 45.8 FPS; advance 34.9 → 38.6 (+11 %), melee 30.6 → 32.3 (+6 %), GPU busy in the melee 22.6 → 20.8 ms; overviews unchanged. First measured gain for ULOD-1 (the 32-bit test on the dev PC showed none). |
+
+- **Why `vfxpar` crashes:** `CONTINUOUS_MESH_EMITTER_INSTANCE::update` → `VFX_EMITTER_INSTANCE_POOL::add_to_instance_dead_list` pushes onto a shared `CA_STD::VECTOR<unsigned short>` without a lock; two workers growing it at once corrupt the heap. Needs a code fix (a lock around the pool's dead list and its matching allocation), which only the loader can apply (`ATTILA_POKE` writes data, not code). Worth passing to Sol Invictus: the gain is large and effects are visual only (no MP desync risk).
+- Other threading tweakers in the game file: only `VFX_SIMULATION_PARALLEL_UPDATE_PARTICLE_TEXTURE` and TBB grain sizes.
+
+### Open
+
+1. GPU side: trees and grass (unit LODs done: +6 % in the melee).
+2. Fewer effect instances, not just fewer particles (`burning_flora` spawn rate or spread).
+3. Report the `VFX_PARALLEL_UPDATER` race to Sol Invictus.
+4. Repeat the deciding comparisons with the PC idle.
