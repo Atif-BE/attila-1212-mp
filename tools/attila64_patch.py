@@ -37,6 +37,23 @@ BURST_UPDATE_EMITTER = 0x34A21B0  # WARSCAPE::BURST_RIGID_EMITTER_INSTANCE::upda
 BURST_VTABLE_SLOT = 0x3C5F968  # its slot in the vtable for BURST_RIGID_EMITTER_INSTANCE (the only reference to it)
 BURST_LOCK_ADDR = LOCK_ADDR + 4  # separate lock: update_emitter takes pool slots, which takes LOCK_ADDR
 
+TREE_FIRE_CALL = 0xA30F02  # in TREE_DISPLAY::notify(VEGETATION_SET_ON_FIRE_MESSAGE): call TREE_DISPLAY::set_instance_on_fire
+SET_INSTANCE_ON_FIRE = 0xA30FA0  # creates the burning_flora effect for one tree; returns false when there is none (normal path)
+TREE_FIRE_STUB = CAVE + 0x30  # after the burst stub, still inside the dead CA::generate_tertiary_colours
+TREE_FIRE_COUNTER = LOCK_ADDR + 8
+TREE_FIRE_STUB_ORIGINAL = bytes.fromhex("29f1410fb6370fb61229d6f30f2ac0f30f114424180f57c0f30f2ac1f30f1144")
+# notify records the tree's burn time before this call, so the tree still burns and chars; every second tree just gets
+# no flame effect (and no per-tree fire light). Visual only: notify is the display's reaction to a simulation message.
+TREE_FIRE_ASM = f"""
+    inc dword ptr [{TREE_FIRE_COUNTER:#x}]
+    test byte ptr [{TREE_FIRE_COUNTER:#x}], 1
+    jne tf_skip
+    jmp {SET_INSTANCE_ON_FIRE:#x}
+tf_skip:
+    xor eax, eax
+    ret
+"""
+
 NEEDS_DESTROY = 0x34B20E0  # WARSCAPE::VFX_GROUP_INSTANCE_IMPL::needs_destroy() const, called once per group per frame from VFX_GROUP_IMPL::update
 NEEDS_DESTROY_ORIGINAL = bytes.fromhex(
     "55415741564154534883ec10448a7708448b7f4c4d85ff0f84e1000000488b6f5049c1e7044883c50841bc509a400090"
@@ -211,6 +228,15 @@ def build_burst_stub():
     return code + bytes([0xCC]) * (len(CAVE_ORIGINAL) - len(code))
 
 
+def build_tree_fire_stub():
+    code = assemble(TREE_FIRE_ASM, TREE_FIRE_STUB)
+    return code + bytes([0xCC]) * (len(TREE_FIRE_STUB_ORIGINAL) - len(code))
+
+
+def build_tree_fire_call():
+    return assemble(f"call {TREE_FIRE_STUB:#x}", TREE_FIRE_CALL)
+
+
 def build_needs_destroy():
     code = assemble(NEEDS_DESTROY_ASM, NEEDS_DESTROY)
     return code + bytes([0xCC]) * (len(NEEDS_DESTROY_ORIGINAL) - len(code))
@@ -232,6 +258,10 @@ PATCHES = {p.name: p for p in [
                                          "8a470884c074238b4f4c85c9741b488b57504c8b024180b88a00000000740b4883c210ffc975ebb001c331c0c3"
                                          + "cc" * 225)],
           "effect groups check their children without atomic refcount churn, stopping at the first unfinished child"),
+    Patch("tree_fire_thinning", [Region(TREE_FIRE_STUB, TREE_FIRE_STUB_ORIGINAL, build_tree_fire_stub,
+                                        "ff05421ad704f6053b1ad704017505e9cc5e520031c0c3cccccccccccccccccc"),
+                                 Region(TREE_FIRE_CALL, bytes.fromhex("e899000000"), build_tree_fire_call, "e8b9a1adff")],
+          "every second burning tree gets no flame effect (trees still burn and char)"),
 ]}
 SHIPPED = ["emitter_pool_lock", "burst_rigid_lock"]  # what the one-click patcher installs: only patches with a measured gain (BENCH-3, BENCH-4)
 

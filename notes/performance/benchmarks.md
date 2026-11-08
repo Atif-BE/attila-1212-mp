@@ -215,3 +215,38 @@ Plan (user): 1. the loader's GL switches; 2. fewer effect instances; 3. cheaper 
   | melee | 34.1, 34.3 | 32.8, 35.1 |
 
 - **Verdict:** within noise. Removing this main-thread work doesn't move the frame rate, because other limits (battle model thread, draw submission, GPU about 20 ms) sit right behind it. The patch stays in the tool but is **not shipped**: `attila64_patch.SHIPPED` lists what the one-click patcher installs (tested: it leaves unshipped patches original), and the game file was reverted to the shipped state.
+
+### Feature 4: skip redundant texture binds (done 2026-11-08): already done by the engine, nothing to change
+
+- `OPENGL_SHADER::set_shader_resources` (`0x33ddd50`) already keeps a cache and skips redundant GL calls:
+  - the active texture unit (`+0xf4`), checked before `glActiveTexture`;
+  - the texture bound per unit and target (`+0xf8 + unit*36 + target*4`), checked before `glBindTexture`;
+  - the sampler uniform (`+0x14`), checked before it is set;
+  - each texture's sampler state (`texture+0x58`), checked before `set_sampler_state`.
+- Its 8 % is the checks and the walk over the resource lists, not repeated driver calls. No patch made, so no measurement.
+
+### Feature 2: fewer burning-tree effects (done 2026-11-08): no gain, not shipped
+
+- **The burning-tree effect:**
+  - `burning_flora` is created only in `TREE_DISPLAY::set_instance_on_fire` (`0xa30fa0`), from the template at `TREE_DISPLAY+0x58` (virtual `+0x18`, arguments 1, 1);
+  - it is called from `TREE_DISPLAY::notify(VEGETATION_SET_ON_FIRE_MESSAGE)` (`0xa30dc0`), the display's reaction to the simulation setting a tree on fire;
+  - `notify` writes the tree's burn time (`INSTANCE+0x9c`) before the call, and a `false` return is a normal path (it also skips a per-tree fire light at radius 15).
+  - Dead ends: `particle_effects` has only a key column, and the tweaker `enable_tree_burn` is never read.
+- **Patch `tree_fire_thinning`:** a 23-byte stub in the dead-code cave (`0x50b0c0`) and the call at `0xa30f02` pointed at it. Every second call returns `false`, the others tail-jump to the original. Tests: the call targets the stub, kept trees reach the original, skipped ones return false, the counter is a spare dword, and the stub doesn't overlap the burst stub.
+- **Result** (one pair, effect counter on): whole run 53.1 → 52.5, melee 36.0 → 36.4, within noise. The `burning_flora` count stayed at 31,922.
+- **Why:** `ATTILA_COUNT_VFX` reports all 36,660 effect instances (31,922 `burning_flora`, 814 `blood_neck_v1`, …) in one burst **during loading**, then 0 during the battle. **The engine pre-allocates an instance pool per effect at load**, sized for the map (`burning_flora`: one per tree), and `set_instance_on_fire` takes from that pool. Thinning reduces pool use, which is small in this battle, not pool size.
+- **Verdict:** not shipped, and the game file is reverted. If pool size ever matters (memory), the place to look is where the pool is sized at load, not the fire path.
+
+### BENCH-4 review
+
+| Feature | Baseline | Result | Shipped |
+|---|---|---|---|
+| 1. GL switches | 49.2 | UBM 0 −30 %, UBM 1 −1.4 %, VAB 0 ±0 | no (defaults are best) |
+| 2. Tree-fire thinning | 53.1 | 52.5 (noise); effect pool unchanged | no |
+| 3. `needs_destroy` without atomics | 49.6, 51.1 | 50.0, 51.2 (+0.5 %) | no |
+| 4. Redundant texture binds | – | already filtered by the engine | nothing to change |
+
+- With the parallel effects updater on (BENCH-3), main-thread effect bookkeeping is no longer what sets the frame rate. Removing pieces of it (feature 3) or reducing effect use (feature 2) doesn't move FPS.
+- **The limits now:** the battle model thread (single, about 75 % busy, must stay deterministic for MP), OpenGL draw submission on the main thread, and the GPU (about 20 ms in the melee at 3440x1440, max64).
+- **Next real levers:** GPU work (unit LODs, measured +6 % in the melee; grass and trees), or the battle model thread, which is MP-risky.
+- Baseline drift over the evening: 49.2 → 51.1 → 53.1 FPS on the same config, as other load on the PC fell. That's why every comparison here is paired in the same session.

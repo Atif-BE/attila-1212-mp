@@ -161,6 +161,35 @@ class NeedsDestroyTest(unittest.TestCase):
         self.assertFalse(any(i.mnemonic == "call" for i in self.ins), "no calls")
 
 
+@unittest.skipUnless(capstone, "capstone not installed")
+class TreeFireThinningTest(unittest.TestCase):
+    def setUp(self):
+        self.stub, self.call = ap.PATCHES["tree_fire_thinning"].regions
+        self.ins = [i for i in disasm(self.stub.new_bytes(), self.stub.address) if i.mnemonic != "int3"]
+
+    def test_call_site_goes_to_the_stub(self):
+        (call,) = disasm(self.call.new_bytes(), self.call.address)
+        self.assertEqual(call.mnemonic, "call")
+        self.assertEqual(int(call.op_str, 16), ap.TREE_FIRE_STUB)
+        (orig,) = disasm(self.call.original, self.call.address)
+        self.assertEqual(int(orig.op_str, 16), ap.SET_INSTANCE_ON_FIRE)
+
+    def test_stub_keeps_or_skips(self):
+        jumps = [int(i.op_str, 16) for i in self.ins if i.mnemonic == "jmp"]
+        self.assertEqual(jumps, [ap.SET_INSTANCE_ON_FIRE], "kept trees tail-jump to the original")
+        text = [f"{i.mnemonic} {i.op_str}".strip() for i in self.ins]
+        self.assertEqual(text[-2:], ["xor eax, eax", "ret"], "skipped trees return false")
+        for i in self.ins[:2]:
+            target = i.address + i.size + int(i.op_str.split("rip + ")[1].split("]")[0], 16)
+            self.assertEqual(target, ap.TREE_FIRE_COUNTER)
+        self.assertNotIn(ap.TREE_FIRE_COUNTER, (ap.LOCK_ADDR, ap.BURST_LOCK_ADDR))
+
+    def test_stub_does_not_overlap_the_burst_stub(self):
+        burst = ap.PATCHES["burst_rigid_lock"].regions[0]
+        self.assertGreaterEqual(self.stub.address, burst.address + len(burst.original))
+        self.assertLessEqual(self.stub.address + len(self.stub.original), ap.CAVE + ap.CAVE_SIZE)
+
+
 class PrebuiltBytesTest(unittest.TestCase):
     @unittest.skipUnless(ap.keystone, "keystone not installed")
     def test_shipped_bytes_match_the_assembly_source(self):

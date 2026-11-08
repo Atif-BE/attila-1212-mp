@@ -46,14 +46,16 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "gl_ubm1": [],  # vfxuser + shader constants re-specified with glBufferData (ATTILA_UBM=1)
     "gl_vab0": [],  # vfxuser + no GL_ARB_vertex_attrib_binding (ATTILA_VAB=0; loader default 1)
     "vfxnd": [],  # vfxuser + game-file patch group_needs_destroy (CONFIG_FILE_PATCHES)
+    "vfxtree": [],  # vfxuser + game-file patch tree_fire_thinning
 }
 PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
-    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL,
+    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL, "vfxtree": PARALLEL,
 }
-OPTIONAL_FILE_PATCHES = ["group_needs_destroy"]  # 64-bit only: applied for the configs that list them, reverted for all others
+OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "tree_fire_thinning"]  # 64-bit only: applied for the configs that list them, reverted for all others
 CONFIG_FILE_PATCHES = {
     "vfxnd": ["group_needs_destroy"],
+    "vfxtree": ["tree_fire_thinning"],
 }
 
 
