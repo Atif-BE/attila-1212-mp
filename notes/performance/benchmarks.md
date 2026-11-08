@@ -270,3 +270,23 @@ Question (user): which particles run, in what amounts, and does reducing them ra
 - **The lever is the number of instances,** above all the `burning_flora` pool. It is not created in `TREE_DISPLAY::set_instance_on_fire` (thinning that path changed nothing, BENCH-4) nor in the constructor's per-tree loop `$_11` (`0xa95830`, terrain and scene registration only). **The pool's creator is not located yet.**
 - **Effects tweakers found** (settable by name in `user.script.txt`): `VFX_ENABLE`, `VFX_RENDER_PARTICLES`, `VFX_FAR_DISTANCE_CULLING_BIAS` (float at `+0x64`, added to each emitter's far-cull distance in the 5 emitter `update` functions), `VFX_SORT_PARTICLES`, `VFX_DEBUG_SHOW_PARTICLE_COUNT` (on-screen counter), and `VFX_AREA_SCALE_FACTOR` / `VFX_VOLUME_SCALE_FACTOR` (no direct reader found).
 - Test packs `src-exp-<blood|fire|smoke|dust|all>` (git-ignored) are built from the vanilla `vfx/*.xml` files with `enable="true"` changed to `enable="false"`.
+
+### BENCH-5 correction: where the effect pools are created (reverse engineering, 2026-11-09)
+
+- **The loader's effect counter counts name registrations, not instances.** `ATTILA_COUNT_VFX` hooks `VFX_SCENE_NODE::register_vfx_internal(name)` (`0x32fdb50`; the loader writes a `jmp` there). That function looks the name up (`get_parsed_vfx_data`, then `get_vfx_by_name_template`), returns the existing template if there is one, and only otherwise registers a new template, capped at 512 (`0x200`).
+  - So "31,922 `burning_flora`" means 31,922 lookups of one template, not 31,922 instances. **The earlier reading (one pre-allocated instance per tree) was wrong**, and so was the claim of 36,660 idle instances.
+  - The measurements stand: `VFX_ENABLE false` +23 %, every emitter off +1 %. The cause of the 23 % is open again.
+- **Callers of `register_vfx_internal`:** `spawn_vfx_instance_internal(name, bool)` (`0x32fdf70`), called from `VFX_IMPL_BASE::notify_particle_spawned` / `notify_particle_died` / `notify_rigidparticle_spawned` / `notify_rigidparticle_died` (child effects spawned by particle events), plus two save paths. No vtable points at it.
+- **The real pools, created once per battle scene:**
+  1. `VFX_SCENE_NODE::pf_on_post_create` (`0x32feae0`) calls the simulation pipeline at `VFX_SCENE_NODE+0x228` (virtual `+0x18`; `VFX_GPU_SIMULATION_PIPELINE` or `VFX_CPU_SIMULATION_PIPELINE`).
+  2. The pipeline's `init(unsigned, unsigned)` calls `VFX_EMITTER_INSTANCE_POOL::init` (`0x34dff40`). That is the shared emitter pool locked by `emitter_pool_lock`, at `node+0x228` → `+8`.
+  3. `VFX_SCENE_NODE::scene_created` → `set_quality_level` switches every emitter controller (`update_emitter_controllers_quality_level`) and template (`update_from_quality_variant`) to the quality variant.
+- **Sizes are fixed by effects quality, not by the map:**
+
+  | Pool | Level 0 or 1 | Level 2 | Other |
+  |---|---|---|---|
+  | emitter slots (`max_num_emitter_instances`, `0x32ff8d0`, inlined) | 65,536 | 16,384 | 0 |
+  | particles (`max_num_particles`, `0x32ff8f0`) | up to 262,144, or 65,536 | 16,384 or 65,536 (device check) | |
+
+  The pool tracks the lowest and highest slot in use (written by `get_free_instance` at `+0x70` / `+0x74` of its buffer), so slots that are never used are presumably not visited. No evidence that pool size drives per-frame cost.
+- **Open:** what the 23 % actually is. Candidates: the work on live effect instances created by game events (hits, missiles, fire, child effects, which exist even with emitters off), `VFX_GROUP_IMPL` updates and render setup. `VFX_SCENE_NODE::total_vfx_instances` / `total_active_vfx_instances` would give live counts, but reading them needs a hook.
