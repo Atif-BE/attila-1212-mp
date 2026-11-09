@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # attila-1212-mp
 
 A private submod for the **Medieval Kingdoms 1212 AD** mod for Total War: Attila. It fixes multiplayer desyncs and turns back on the campaign scripts that 1212 switches off in MP.
