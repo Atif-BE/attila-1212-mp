@@ -60,7 +60,8 @@ SCENARIOS = {
     "all": ["probe", "base_a", "base_b", "nogoal", "protect", "freeze"],
     "dev": ["protect", "freeze"],  # quick development check: one turn each, against the recorded baseline
     "hold": ["hold"],  # load and stay on the player's turn, for live tests through twase_aitest_cmd.lua
-    "strategist": ["strategist"],  # the attila-strategist mod with its bridge (--mock unless --live), the rig ending turns
+    "strategist": ["strategist"],
+    "strategist_reload": ["strategist", "strategist_reload"],  # then load the autosave it left: is the state restored?  # the attila-strategist mod with its bridge (--mock unless --live), the rig ending turns
 }
 
 
@@ -514,7 +515,7 @@ def plan_for(name, turns, base_log):
     if name == "protect":
         target = pick_protect_target(base_log) if base_log else None
         return {"turns": turns, "protect": target or ""}
-    if name == "strategist":
+    if name in ("strategist", "strategist_reload"):
         return {"turns": turns, "handlers": "off"}
     if name == "hold":
         return {"turns": 99, "hold": 1}
@@ -576,7 +577,7 @@ STRAT_ACTION = re.compile(r"^  (\S+) (\S*): (done|refused, .*|error .*)$")
 
 
 def parse_strategist_log(text):
-    r = {"started": None, "asked": [], "responses": [], "actions": [], "errors": []}
+    r = {"started": None, "restored": None, "asked": [], "responses": [], "actions": [], "errors": []}
     for raw in text.splitlines():
         m = STRAT_LINE.match(raw.rstrip())
         if not m:
@@ -584,6 +585,8 @@ def parse_strategist_log(text):
         line = m.group(1)
         if line.startswith("v") and " started, campaign " in line:
             r["started"] = line
+        elif line.startswith("restored from the save: "):
+            r["restored"] = line
         elif line.startswith("turn ") and "asked the bridge" in line:
             r["asked"].append(line)
         elif (a := STRAT_ACTION.match(line)):
@@ -614,12 +617,26 @@ def verdict_strategist(log, run):
     return "PASS", notes
 
 
+def verdict_reload(first, second):
+    """The second run loaded the first one's autosave: the same campaign and its directives must come back."""
+    started = lambda log: (log["started"] or "").split("campaign ")[-1].split(",")[0]
+    if not second["restored"]:
+        return "FAIL", ["nothing was restored from the save (no 'restored from the save' line)"]
+    same = started(first) == started(second) and started(first) != ""
+    notes = [second["restored"], f"campaign {started(first)} -> {started(second)}"]
+    return ("PASS" if same and " 0 directives" not in second["restored"] else "FAIL"), notes
+
+
 def summarize_strategist(results, out_dir):
     rows = []
+    parsed = {}
     for name, r in results.items():
         path = os.path.join(out_dir, name, STRATEGIST_LOG)
         log = parse_strategist_log(open(path, encoding="utf-8", errors="replace").read()) if os.path.exists(path) else parse_strategist_log("")
+        parsed[name] = log
         rows.append((f"strategist ({name})", *verdict_strategist(log, r)))
+    if "strategist" in parsed and "strategist_reload" in parsed:
+        rows.append(("save and reload", *verdict_reload(parsed["strategist"], parsed["strategist_reload"])))
     out = [f"# Strategist run, {datetime.datetime.now():%Y-%m-%d %H:%M}", "", "| Test | Verdict |", "|---|---|"]
     out += [f"| {t} | {v} |" for t, v, _ in rows] + [""]
     for t, v, notes in rows:
@@ -699,7 +716,7 @@ def main(argv=None):
     changes = Changes()
     results, logs = {}, {}
     try:
-        install(changes, a.save, strategist=(a.scenario == "strategist"))
+        install(changes, a.save, strategist=a.scenario.startswith("strategist"))
         for name in SCENARIOS[a.scenario]:
             plan = plan_for(name, a.turns, logs.get("base_a"))
             if a.scenario == "dev":
@@ -708,12 +725,12 @@ def main(argv=None):
                 print("run protect: skipped, base_a had no AI deal-path war to protect against", flush=True)
                 continue
             print(f"run {name}: {plan}", flush=True)
-            forms = launch_forms()
+            forms = ['"auto_save.save"'] if name == "strategist_reload" else launch_forms()
             for i, form in enumerate(forms):
                 run_dir = os.path.join(out_dir, name if i == 0 else f"{name}_form{i}")
                 r = run_once(changes, name, plan, run_dir, game_args(form), a.turn_timeout,
                              a.load_timeout if len(forms) == 1 else min(a.load_timeout, 300),
-                             bridge_args=(([] if a.live else ["--mock"]) if name == "strategist" else None))
+                             bridge_args=(([] if a.live else ["--mock"]) if name.startswith("strategist") else None))
                 if any(m.startswith("loaded") for _, m in r["marks"]):
                     if not os.path.exists(LAUNCH_FORMS):
                         with open(LAUNCH_FORMS, "w", encoding="utf-8") as f:
@@ -729,7 +746,7 @@ def main(argv=None):
         if results:
             if a.scenario == "dev":
                 text, rows = summarize_dev(results, logs, baseline_dir, baseline, a.turns)
-            elif a.scenario == "strategist":
+            elif a.scenario.startswith("strategist"):
                 text, rows = summarize_strategist(results, out_dir)
             else:
                 text, rows = summarize(results, logs, a.scenario)
