@@ -181,7 +181,7 @@ def check_build():
     return dll
 
 
-def install(changes, save_source, strategist=False):
+def install(changes, save_source, strategist=False, strategist_pack=None):
     dll = check_build()
     for game_dir in (GAME, GAME_SB):  # the sandbox may hold its own copy, which would shadow the real one
         target = os.path.join(game_dir, "TWASE", "TWASE.dll")
@@ -196,7 +196,11 @@ def install(changes, save_source, strategist=False):
         if os.path.isdir(d) and os.path.basename(d) not in ("twase_aitest", "attila_strategist"):
             changes.park_dir(d)
     strategist_dir = os.path.join(MODS, "attila_strategist")
-    if strategist:
+    if strategist and strategist_pack:  # the release's Workshop pack instead of the loose script
+        changes.put_file(strategist_pack, os.path.join(GAME, "data", os.path.basename(strategist_pack)))
+        if os.path.isdir(strategist_dir):
+            changes.park_dir(strategist_dir)
+    elif strategist:
         changes.make_dir(strategist_dir)
         changes.put_file(STRATEGIST_MOD, os.path.join(strategist_dir, "scripting.lua"))
     elif os.path.isdir(strategist_dir):
@@ -227,8 +231,12 @@ def launch_forms():
     return [f'"{name}"', f'"{name[:-5]}"', f'"{os.path.join(SAVES_SB, name)}"']
 
 
+EXTRA_PACKS = []  # e.g. the strategist's release pack (--strategist-pack)
+BRIDGE_EXE = None  # the release's bridge .exe instead of the script (--bridge-exe)
+
+
 def game_args(form):
-    return " ".join([*pack_lines(), f"game_startup_mode campaign_load {form};"])
+    return " ".join([*pack_lines(), *(f'mod "{p}";' for p in EXTRA_PACKS), f"game_startup_mode campaign_load {form};"])
 
 
 def read_marks(seen):
@@ -268,7 +276,8 @@ def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout, bri
     if bridge_args is not None:  # the sandboxed game writes and reads its requests in the sandbox's copy of the folder
         os.makedirs(GAME_SB, exist_ok=True)
         bridge_log = open(os.path.join(run_dir, "bridge.log"), "w", encoding="utf-8")
-        bridge = subprocess.Popen([sys.executable, "-u", STRATEGIST_BRIDGE, "--game-dir", GAME_SB,
+        command = [BRIDGE_EXE] if BRIDGE_EXE else [sys.executable, "-u", STRATEGIST_BRIDGE]
+        bridge = subprocess.Popen([*command, "--game-dir", GAME_SB,
                                    "--data-dir", os.path.join(run_dir, "bridge_data"), *bridge_args],
                                   stdout=bridge_log, stderr=subprocess.STDOUT)
     subprocess.Popen(f'"{os.path.join(GAME, "Attila.exe")}" {args}', cwd=GAME)  # raw line, as bench.py
@@ -698,6 +707,8 @@ def main(argv=None):
                     help=f"an SP 1212 save, copied once to {START_SAVE} in the rig's save folder (default: the rig's autosave)")
     ap.add_argument("--turn-timeout", type=int, default=3600, help="seconds without a new mark before a run counts as stuck")
     ap.add_argument("--load-timeout", type=int, default=600)
+    ap.add_argument("--strategist-pack", help="strategist scenarios: load the mod from this release pack, not the loose script")
+    ap.add_argument("--bridge-exe", help="strategist scenarios: run this release bridge .exe, not the script")
     ap.add_argument("--live", action="store_true", help="strategist scenario: real Claude calls (needs ANTHROPIC_API_KEY) instead of --mock")
     ap.add_argument("--protect", default="mk_fact_nicaea", help="dev scenario: the faction to protect (Venice declares on Nicaea in turn 1)")
     a = ap.parse_args(argv)
@@ -717,7 +728,11 @@ def main(argv=None):
     changes = Changes()
     results, logs = {}, {}
     try:
-        install(changes, a.save, strategist=a.scenario.startswith("strategist"))
+        global BRIDGE_EXE
+        BRIDGE_EXE = a.bridge_exe
+        if a.strategist_pack:
+            EXTRA_PACKS.append(os.path.basename(a.strategist_pack))
+        install(changes, a.save, strategist=a.scenario.startswith("strategist"), strategist_pack=a.strategist_pack)
         for name in SCENARIOS[a.scenario]:
             plan = plan_for(name, a.turns, logs.get("base_a"))
             if a.scenario == "dev":
