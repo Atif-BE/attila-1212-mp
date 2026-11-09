@@ -54,6 +54,7 @@ SCENARIOS = {
     "protect": ["base_a", "protect"],
     "freeze": ["freeze"],
     "all": ["probe", "base_a", "base_b", "nogoal", "protect", "freeze"],
+    "dev": ["protect", "freeze"],  # quick development check: one turn each, against the recorded baseline
 }
 
 
@@ -344,7 +345,7 @@ def parse_log(text):
             r["no_hooks"] = True
         elif line.startswith("freeze:") and line.endswith(" dead"):
             r["freeze_dead"] = True
-        elif "error" in line:
+        elif "error" in line and "no error" not in line:
             r["errors"].append(line)
     return r
 
@@ -499,6 +500,45 @@ def twase_errors(text):
             if "] [error] " in l and "Could not detach the hook" not in l]
 
 
+def latest_baseline(exclude_dir=None):
+    """The newest earlier run's log with no protect or freeze in its plan (turn 1 is identical across runs: 16 of
+    17 runs on 2026-11-09 gave the same 8 wars), as the baseline for the dev scenario."""
+    for plan_path in sorted(glob.glob(os.path.join(OUT, "*", "*", "plan.txt")), reverse=True):
+        run_dir = os.path.dirname(plan_path)
+        if exclude_dir and run_dir.startswith(exclude_dir):
+            continue
+        with open(plan_path, encoding="utf-8") as f:
+            plan = f.read()
+        if "protect=" in plan or "freeze=" in plan or "goal_handler=0" in plan:
+            continue
+        log = read_log(run_dir)
+        if log["wars"]:
+            return run_dir, log
+    return None, None
+
+
+def summarize_dev(results, logs, baseline_dir, baseline, turns):
+    base = dict(baseline, wars=[w for w in baseline["wars"] if w[0] <= turns],
+                stats=[s for s in baseline["stats"] if s["turn"] <= turns])
+    rows = []
+    if "protect" in results:
+        rows.append(("0.2 protect", *verdict_protect(base, logs["protect"], results["protect"]["plan"]["protect"])))
+    if "freeze" in results:
+        rows.append(("0.1 freeze", *verdict_freeze(logs["freeze"], results["freeze"])))
+    out = [f"# Campaign AI dev check, {datetime.datetime.now():%Y-%m-%d %H:%M}", "",
+           f"Baseline: {baseline_dir} (turns <= {turns})", "", "| Test | Verdict |", "|---|---|"]
+    out += [f"| {t} | {v} |" for t, v, _ in rows] + [""]
+    for t, v, notes in rows:
+        out.append(f"## {t}: {v}")
+        out += [f"- {n}" for n in notes] + [""]
+    for name, r in results.items():
+        lg = logs[name]
+        out.append(f"- **{name}** ({r['seconds']} s): plan {r['plan']}; {len(lg['wars'])} declare_war; "
+                   f"errors {len(lg['errors']) + len(lg['twase_errors'])}")
+        out += [f"  - {w}" for w in lg["wars"]]
+    return "\n".join(out) + "\n", rows
+
+
 def read_log(run_dir):
     p = os.path.join(run_dir, LOG)
     log = parse_log("")
@@ -551,7 +591,15 @@ def main(argv=None):
                     help=f"an SP 1212 save, copied once to {START_SAVE} in the rig's save folder (default: the rig's autosave)")
     ap.add_argument("--turn-timeout", type=int, default=3600, help="seconds without a new mark before a run counts as stuck")
     ap.add_argument("--load-timeout", type=int, default=600)
+    ap.add_argument("--protect", default="mk_fact_nicaea", help="dev scenario: the faction to protect (Venice declares on Nicaea in turn 1)")
     a = ap.parse_args(argv)
+    baseline_dir, baseline = (None, None)
+    if a.scenario == "dev":
+        a.turns = 1 if a.turns == 6 else a.turns
+        baseline_dir, baseline = latest_baseline()
+        if not baseline:
+            raise SystemExit("dev: no earlier baseline run in build/aibench; run --scenario probe first")
+        print(f"baseline: {baseline_dir}", flush=True)
     if restore():
         print("put back what an earlier, interrupted run had changed", flush=True)
     if bench.working_set_mb() or bench.working_set_mb("attila64.exe"):
@@ -564,6 +612,8 @@ def main(argv=None):
         install(changes, a.save)
         for name in SCENARIOS[a.scenario]:
             plan = plan_for(name, a.turns, logs.get("base_a"))
+            if a.scenario == "dev":
+                plan = {"turns": a.turns, "protect": a.protect} if name == "protect" else {"turns": a.turns, "freeze": "auto"}
             if name == "protect" and not plan["protect"]:
                 print("run protect: skipped, base_a had no AI deal-path war to protect against", flush=True)
                 continue
@@ -586,7 +636,10 @@ def main(argv=None):
     finally:
         restore()
         if results:
-            text, rows = summarize(results, logs, a.scenario)
+            if a.scenario == "dev":
+                text, rows = summarize_dev(results, logs, baseline_dir, baseline, a.turns)
+            else:
+                text, rows = summarize(results, logs, a.scenario)
             with open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8") as f:
                 f.write(text)
             with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
