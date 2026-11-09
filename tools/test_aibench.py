@@ -163,6 +163,29 @@ class Verdicts(unittest.TestCase):
         self.assertIn("| 0.2 protect | INCONCLUSIVE |", text)
 
 
+class Strategist(unittest.TestCase):
+    LOG = ("2026-11-09 19:00:00 [strategist] v0.1.0 loaded\n"
+           "2026-11-09 19:00:30 [strategist] v0.1.0 started, campaign main_attila_1, controlling mk_fact_hre, mk_fact_france\n"
+           "2026-11-09 19:00:30 [strategist] turn 1: asked the bridge about 2 factions\n"
+           "2026-11-09 19:00:33 [strategist] mk_fact_hre, turn 1: Pressing the war on mk_fact_bavaria.\n"
+           "2026-11-09 19:00:33 [strategist]   prioritize_target mk_fact_bavaria: done\n"
+           "2026-11-09 19:00:33 [strategist]   declare_war mk_fact_poland: refused, already declared a war this turn\n")
+
+    def test_pass(self):
+        log = aibench.parse_strategist_log(self.LOG)
+        self.assertEqual(len(log["responses"]), 1)
+        self.assertEqual(log["actions"][0], ("prioritize_target", "mk_fact_bavaria", "done"))
+        v, notes = aibench.verdict_strategist(log, run())
+        self.assertEqual(v, "PASS")
+        self.assertIn("1 actions applied, 1 refused, 0 errors", notes[1])
+
+    def test_fail_on_errors_or_not_started(self):
+        log = aibench.parse_strategist_log(self.LOG + "2026-11-09 19:01:00 [strategist] timer error: boom\n")
+        self.assertEqual(aibench.verdict_strategist(log, run())[0], "FAIL")
+        not_started = "2026-11-09 19:00:00 [strategist] this TWASE has no campaign AI hooks: not started\n"
+        self.assertEqual(aibench.verdict_strategist(aibench.parse_strategist_log(not_started), run())[0], "FAIL")
+
+
 class Restore(unittest.TestCase):
     def test_changes_are_undone(self):
         with tempfile.TemporaryDirectory() as tmp:

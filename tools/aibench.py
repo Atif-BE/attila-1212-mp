@@ -34,6 +34,9 @@ SAVES_SB = os.path.join(SANDBOX, "user", "current", "AppData", "Roaming", "The C
 TWASE = os.path.join(os.path.dirname(ROOT), "TWASE")
 TWASE_BUILD = os.path.join(TWASE, "build", "windows", "x86", "release")
 RIG_MOD = os.path.join(TWASE, "tests", "rig", "twase_aitest", "scripting.lua")
+STRATEGIST = os.path.join(os.path.dirname(ROOT), "attila-strategist")
+STRATEGIST_MOD = os.path.join(STRATEGIST, "mod", "campaigns", "main_attila", "mods", "attila_strategist", "scripting.lua")
+STRATEGIST_BRIDGE = os.path.join(STRATEGIST, "bridge", "strategist_bridge.py")
 MODS = os.path.join(GAME, "data", "campaigns", "main_attila", "mods")
 PARKED = os.path.join(GAME, "data", "campaigns", "main_attila", "mods_parked_by_aibench")
 OUT = os.path.join(ROOT, "build", "aibench")
@@ -44,6 +47,7 @@ EXCLUDED_PACKS = ("!!1212ad_mp_tracer.pack", "!!1212ad_mp_testtrigger.pack")  # 
 PLAN = "twase_aitest_plan.txt"
 MARKS = "twase_aitest_marks.txt"
 LOG = "twase_aitest.log"
+STRATEGIST_LOG = "strategist_log.txt"
 DEAL_CALLER = "0xC6DD74"  # return address of the deal path's call (CALL at 0xC6DD6F); a command returns to 0xADD2A0
 
 SCENARIOS = {
@@ -54,8 +58,9 @@ SCENARIOS = {
     "protect": ["base_a", "protect"],
     "freeze": ["freeze"],
     "all": ["probe", "base_a", "base_b", "nogoal", "protect", "freeze"],
-    "dev": ["protect", "freeze"],
-    "hold": ["hold"],  # load and stay on the player's turn, for live tests through twase_aitest_cmd.lua  # quick development check: one turn each, against the recorded baseline
+    "dev": ["protect", "freeze"],  # quick development check: one turn each, against the recorded baseline
+    "hold": ["hold"],  # load and stay on the player's turn, for live tests through twase_aitest_cmd.lua
+    "strategist": ["strategist"],  # the attila-strategist mod with its bridge (--mock unless --live), the rig ending turns
 }
 
 
@@ -174,7 +179,7 @@ def check_build():
     return dll
 
 
-def install(changes, save_source):
+def install(changes, save_source, strategist=False):
     dll = check_build()
     for game_dir in (GAME, GAME_SB):  # the sandbox may hold its own copy, which would shadow the real one
         target = os.path.join(game_dir, "TWASE", "TWASE.dll")
@@ -186,8 +191,14 @@ def install(changes, save_source):
             if a.read() != b.read():
                 changes.put_file(loader, os.path.join(GAME, "winmm.dll"))
     for d in sorted(glob.glob(os.path.join(MODS, "*"))):  # other loose mods (API dump, context probe) would run too
-        if os.path.isdir(d) and os.path.basename(d) != "twase_aitest":
+        if os.path.isdir(d) and os.path.basename(d) not in ("twase_aitest", "attila_strategist"):
             changes.park_dir(d)
+    strategist_dir = os.path.join(MODS, "attila_strategist")
+    if strategist:
+        changes.make_dir(strategist_dir)
+        changes.put_file(STRATEGIST_MOD, os.path.join(strategist_dir, "scripting.lua"))
+    elif os.path.isdir(strategist_dir):
+        changes.park_dir(strategist_dir)
     changes.make_dir(os.path.join(MODS, "twase_aitest"))
     changes.put_file(RIG_MOD, os.path.join(MODS, "twase_aitest", "scripting.lua"))
     changes.remove_file(os.path.join(GAME_SB, "data", "campaigns", "main_attila", "mods", "twase_aitest", "scripting.lua"))
@@ -230,13 +241,15 @@ def read_marks(seen):
 
 def clear_run_files():
     for d in (GAME_SB, GAME):
-        for name in (MARKS, LOG, "twase_aitest_cmd.lua"):  # a leftover live command would run in the new game
+        for name in (MARKS, LOG, "twase_aitest_cmd.lua", STRATEGIST_LOG):  # a leftover live command would run in the new game
             p = os.path.join(d, name)
             if os.path.exists(p):
                 os.remove(p)
+        for p in glob.glob(os.path.join(d, "strategist_request_*")) + glob.glob(os.path.join(d, "strategist_response_*")):
+            os.remove(p)
 
 
-def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout):
+def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout, bridge_args=None):
     os.makedirs(run_dir, exist_ok=True)
     if bench.working_set_mb() or bench.working_set_mb("attila64.exe"):
         raise SystemExit("another Attila is running; close it first")
@@ -249,6 +262,13 @@ def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout):
     with open(os.path.join(run_dir, "args.txt"), "w", encoding="utf-8") as f:
         f.write(args + "\n")
     t0 = time.time()
+    bridge = None
+    if bridge_args is not None:  # the sandboxed game writes and reads its requests in the sandbox's copy of the folder
+        os.makedirs(GAME_SB, exist_ok=True)
+        bridge_log = open(os.path.join(run_dir, "bridge.log"), "w", encoding="utf-8")
+        bridge = subprocess.Popen([sys.executable, "-u", STRATEGIST_BRIDGE, "--game-dir", GAME_SB,
+                                   "--data-dir", os.path.join(run_dir, "bridge_data"), *bridge_args],
+                                  stdout=bridge_log, stderr=subprocess.STDOUT)
     subprocess.Popen(f'"{os.path.join(GAME, "Attila.exe")}" {args}', cwd=GAME)  # raw line, as bench.py
     marks, seen, last_change, zero_reads, exited, outcome, done_at = [], 0, t0, 0, False, None, None
     next_ws = 0
@@ -282,6 +302,12 @@ def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout):
             time.sleep(5)
             break
         time.sleep(1)
+    if bridge:
+        bridge.terminate()
+        try:
+            bridge.wait(10)
+        except subprocess.TimeoutExpired:
+            bridge.kill()
     collect(run_dir, t0)
     with open(os.path.join(run_dir, "marks.json"), "w", encoding="utf-8") as f:
         json.dump(marks, f, indent=1)
@@ -291,7 +317,7 @@ def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout):
 
 def collect(run_dir, t0):
     for d in (GAME_SB, GAME):
-        for name in (LOG, MARKS):
+        for name in (LOG, MARKS, STRATEGIST_LOG):
             p = os.path.join(d, name)
             if os.path.exists(p) and not os.path.exists(os.path.join(run_dir, name)):
                 shutil.copy2(p, run_dir)
@@ -488,6 +514,8 @@ def plan_for(name, turns, base_log):
     if name == "protect":
         target = pick_protect_target(base_log) if base_log else None
         return {"turns": turns, "protect": target or ""}
+    if name == "strategist":
+        return {"turns": turns, "handlers": "off"}
     if name == "hold":
         return {"turns": 99, "hold": 1}
     if name == "freeze":
@@ -539,6 +567,64 @@ def summarize_dev(results, logs, baseline_dir, baseline, turns):
         out.append(f"- **{name}** ({r['seconds']} s): plan {r['plan']}; {len(lg['wars'])} declare_war; "
                    f"errors {len(lg['errors']) + len(lg['twase_errors'])}")
         out += [f"  - {w}" for w in lg["wars"]]
+    return "\n".join(out) + "\n", rows
+
+
+STRAT_LINE = re.compile(r"^\S+ \S+ \[strategist\] (.*)$")
+STRAT_RESPONSE = re.compile(r"^(\S+), turn (-?\d+): (.*)$")
+STRAT_ACTION = re.compile(r"^  (\S+) (\S*): (done|refused, .*|error .*)$")
+
+
+def parse_strategist_log(text):
+    r = {"started": None, "asked": [], "responses": [], "actions": [], "errors": []}
+    for raw in text.splitlines():
+        m = STRAT_LINE.match(raw.rstrip())
+        if not m:
+            continue
+        line = m.group(1)
+        if line.startswith("v") and " started, campaign " in line:
+            r["started"] = line
+        elif line.startswith("turn ") and "asked the bridge" in line:
+            r["asked"].append(line)
+        elif (a := STRAT_ACTION.match(line)):
+            r["actions"].append((a.group(1), a.group(2), a.group(3)))
+            if a.group(3).startswith("error"):
+                r["errors"].append(line)
+        elif (resp := STRAT_RESPONSE.match(line)):
+            r["responses"].append((resp.group(1), int(resp.group(2)), resp.group(3)))
+        elif "error" in line or "failed" in line or "not started" in line or "unreadable" in line:
+            r["errors"].append(line)
+    return r
+
+
+def verdict_strategist(log, run):
+    notes = []
+    if not log["started"]:
+        return "FAIL", ["the strategist didn't start (see strategist_log.txt)"] + log["errors"][:5]
+    notes.append(log["started"])
+    applied = [a for a in log["actions"] if a[2] == "done"]
+    refused = [a for a in log["actions"] if a[2].startswith("refused")]
+    notes.append(f"{len(log['asked'])} turns asked, {len(log['responses'])} responses, {len(applied)} actions applied, "
+                 f"{len(refused)} refused, {len(log['errors'])} errors")
+    notes += [f"  {f} turn {t}: {s}" for f, t, s in log["responses"][:12]]
+    notes += [f"  refused: {a[0]} {a[1]}: {a[2]}" for a in refused[:6]]
+    notes += [f"  error: {e}" for e in log["errors"][:6]]
+    if log["errors"] or not log["responses"] or turns_played(run["marks"]) < 1:
+        return "FAIL", notes
+    return "PASS", notes
+
+
+def summarize_strategist(results, out_dir):
+    rows = []
+    for name, r in results.items():
+        path = os.path.join(out_dir, name, STRATEGIST_LOG)
+        log = parse_strategist_log(open(path, encoding="utf-8", errors="replace").read()) if os.path.exists(path) else parse_strategist_log("")
+        rows.append((f"strategist ({name})", *verdict_strategist(log, r)))
+    out = [f"# Strategist run, {datetime.datetime.now():%Y-%m-%d %H:%M}", "", "| Test | Verdict |", "|---|---|"]
+    out += [f"| {t} | {v} |" for t, v, _ in rows] + [""]
+    for t, v, notes in rows:
+        out.append(f"## {t}: {v}")
+        out += [f"- {n}" for n in notes] + [""]
     return "\n".join(out) + "\n", rows
 
 
@@ -594,6 +680,7 @@ def main(argv=None):
                     help=f"an SP 1212 save, copied once to {START_SAVE} in the rig's save folder (default: the rig's autosave)")
     ap.add_argument("--turn-timeout", type=int, default=3600, help="seconds without a new mark before a run counts as stuck")
     ap.add_argument("--load-timeout", type=int, default=600)
+    ap.add_argument("--live", action="store_true", help="strategist scenario: real Claude calls (needs ANTHROPIC_API_KEY) instead of --mock")
     ap.add_argument("--protect", default="mk_fact_nicaea", help="dev scenario: the faction to protect (Venice declares on Nicaea in turn 1)")
     a = ap.parse_args(argv)
     baseline_dir, baseline = (None, None)
@@ -612,7 +699,7 @@ def main(argv=None):
     changes = Changes()
     results, logs = {}, {}
     try:
-        install(changes, a.save)
+        install(changes, a.save, strategist=(a.scenario == "strategist"))
         for name in SCENARIOS[a.scenario]:
             plan = plan_for(name, a.turns, logs.get("base_a"))
             if a.scenario == "dev":
@@ -625,7 +712,8 @@ def main(argv=None):
             for i, form in enumerate(forms):
                 run_dir = os.path.join(out_dir, name if i == 0 else f"{name}_form{i}")
                 r = run_once(changes, name, plan, run_dir, game_args(form), a.turn_timeout,
-                             a.load_timeout if len(forms) == 1 else min(a.load_timeout, 300))
+                             a.load_timeout if len(forms) == 1 else min(a.load_timeout, 300),
+                             bridge_args=(([] if a.live else ["--mock"]) if name == "strategist" else None))
                 if any(m.startswith("loaded") for _, m in r["marks"]):
                     if not os.path.exists(LAUNCH_FORMS):
                         with open(LAUNCH_FORMS, "w", encoding="utf-8") as f:
@@ -641,6 +729,8 @@ def main(argv=None):
         if results:
             if a.scenario == "dev":
                 text, rows = summarize_dev(results, logs, baseline_dir, baseline, a.turns)
+            elif a.scenario == "strategist":
+                text, rows = summarize_strategist(results, out_dir)
             else:
                 text, rows = summarize(results, logs, a.scenario)
             with open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8") as f:
