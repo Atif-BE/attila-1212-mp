@@ -290,3 +290,36 @@ Question (user): which particles run, in what amounts, and does reducing them ra
 
   The pool tracks the lowest and highest slot in use (written by `get_free_instance` at `+0x70` / `+0x74` of its buffer), so slots that are never used are presumably not visited. No evidence that pool size drives per-frame cost.
 - **Open:** what the 23 % actually is. Candidates: the work on live effect instances created by game events (hits, missiles, fire, child effects, which exist even with emitters off), `VFX_GROUP_IMPL` updates and render setup. `VFX_SCENE_NODE::total_vfx_instances` / `total_active_vfx_instances` would give live counts, but reading them needs a hook.
+
+## BENCH-6: what in the effect system costs FPS (differential profiles, 2026-11-09)
+
+Method: `python tools/profile64.py <run A> --diff <run B> --windows 3,4,5` ranks the functions whose profile samples fall most between two profiled runs (`ATTILA_PROFILE=1`, the same 30 s windows, a fixed sampling rate).
+
+- **`vfxuser` against `vfxoff`** (`VFX_ENABLE false`), `field_4v4`, `max64`: 48.1 → 57.2 FPS whole run.
+  - **The main thread is saturated in both** (77.9 s and 78.9 s of CPU over the three 30 s windows), so FPS follows per-frame main-thread work.
+  - **Effect work on the main thread, gone without effects:** `VFX_GROUP_INSTANCE_IMPL::needs_destroy` 438 samples, `VFX_IMPL::total_drawn_particles` 260, `CONTINUOUS_MESH_EMITTER_INSTANCE::calculate_estimated_alive_particles` 175, `EMITTER_INSTANCE::get_num_visible_particles` 162, `VFX_IMPL::update` 83, `VFX_GROUP_IMPL::update` 14, `EFFECTS_DISPLAY::draw` 16. About **1,120 of 8,322 main-thread samples (13.5 %)**, roughly the FPS gap. All of it is per-frame bookkeeping over live effect instances: the clean-up check, plus the particle count walked twice per frame (`add_view_instances`, `render`).
+  - **On the workers (not limiting):** effect updates (`update_emitter_data` 223, `VFX_INSTANCE_IMPL::update` 192, `get_position_offset` 71, mesh emitters 77), an effect-driven sound grid (`SOUND_GRID::calculate_city_environments` 184 plus about 110 in grid helpers, `EMITTER_INSTANCE::update_sound` 21), and 111 samples spinning in the `burst_rigid_lock` stub (lock contention among the burst emitters).
+  - GPU busy 14.5 → 12.5 ms.
+- **Every emitter off (`fx_all`, profiled):** the effect bookkeeping functions don't drop at all, and FPS is unchanged (46.9). Instances still exist and are walked every frame when they emit nothing. **The cost scales with the number of live effect instances, not with particles.**
+- **The `needs_destroy` rewrite (`vfxnd`, profiled):** 438 → 242 samples (−45 %). The rest is walking memory over many live instances.
+- **Footstep effects off** (`FOOTSTEP_VFX_DISTANCE 0;`, profiled): no change in the bookkeeping or FPS (48.3). Not the source.
+- **Effect-spawning data tables** (test packs; `battle_entity_effects_tables` and `projectile_impacts_tables` added to `tools/attila_db_schema.json` from RPFM's schema):
+  - `battle_entity_effects` names per-ground terrain effects: `terr_entity_grass_walk`, `_run`, `_impact` per soldier, and `terr_unit_grass_walk`, `_run` per unit, with an `effect_frequency` in v2.
+  - `projectile_impacts` (1212's v5, 14 rows) names an effect per surface hit.
+  - Missile impacts blanked (`noimpactfx`, profiled): `needs_destroy` 497 → 380 (−24 %), FPS 44.1 against 46.3 (noise). One source among several.
+  - Entity effects blanked with empty strings (`noentityfx`): the probe passed, the 4v4 crashed with `c0000005` inside the loader's audio mixing (`attila64.exe+0x17ab0`, under Wwise `Fixed_I16_NChan`), probably unrelated. Not measured yet.
+- **Conclusion so far:** no single effect type dominates. The main-thread cost is the per-frame bookkeeping over all live instances from many sources. The fix therefore goes into the bookkeeping, not into one effect type:
+  - `needs_destroy` without atomics and with an early exit (`group_needs_destroy`);
+  - **`particle_count_cache`:** `render_particles(ctx, view, count, bool)` needs the particle total, so its value can't change. But the total only changes when the simulation steps, and it is walked twice per frame. The patch caches it per effect node, clears it in a stub on `update_simulation_internal`'s only call (`0x32fc70a`), and recomputes on the first call after (`total_drawn_particles` calls at `0x32fd01c` and `0x32fd0ac`). Stubs at `0x50b0e0` in the dead-code cave; data at `0x527cb0c`–`0x527cb1f`.
+- **Both bookkeeping fixes together (`vfxfix`: `group_needs_destroy` + `particle_count_cache`), unprofiled:**
+
+  | Segment | baseline | `vfxfix` |
+  |---|---|---|
+  | whole run | 51.3 | **54.9 (+7 %)** |
+  | advance | 51.6 | 59.8 (+16 %) |
+  | clash | 38.0 | 40.6 |
+  | melee | 32.8 | 35.5 (+8 %) |
+  | overview | 71.9 | 76.8 |
+
+  CPU busy 19.4 → 18.1 ms, GPU 13.8 → 13.1 ms. A second `vfxfix` run reached 53.8. Its paired baseline run was stopped when Claude Code ran short of memory, so the confirmation is incomplete. Cache alone (`vfxpc`): 51.4, one run. **Not shipped until confirmed.**
+- **Crashes with the loader's profiler on:** three runs (`noentityfx` in battle, `vfxfix` twice during loading) crashed with `c0000005` at `attila64.exe+0x17ab0`, the loader's audio code under the Wwise mixer (`Fixed_I16_NChan`, a 1,024-sample buffer read past a mapped block). All three had `ATTILA_PROFILE=1`. Without the profiler, `vfxfix` and `vfxpc` ran clean (3 runs). Probably a loader race between its thread-sampling profiler and the audio thread, not caused by the patches. The loader references nothing in the cache's data range (`0x527cb0c`–`0x527cb1f`).

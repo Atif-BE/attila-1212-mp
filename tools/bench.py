@@ -53,17 +53,26 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "fx_smoke": ["!!1212ad_exp_smoke.pack"],  # vfxuser + every smoke effect emitter off (test pack src-exp-smoke, git-ignored)
     "fx_dust": ["!!1212ad_exp_dust.pack"],  # vfxuser + every dust effect emitter off (test pack src-exp-dust, git-ignored)
     "fx_all": ["!!1212ad_exp_all.pack"],  # vfxuser + every emitter in every effect file off (effect instances still exist)
+    "nofoot": [],  # vfxuser + FOOTSTEP_VFX_DISTANCE 0: no footstep effects
+    "vfxfix": [],  # vfxuser + group_needs_destroy + particle_count_cache (main-thread effect bookkeeping)
+    "vfxpc": [],  # vfxuser + particle_count_cache only
+    "noentityfx": ["!!1212ad_exp_noentityfx.pack"],  # vfxuser + battle_entity_effects with every terrain effect name blank
+    "noimpactfx": ["!!1212ad_exp_noimpactfx.pack"],  # vfxuser + projectile_impacts with every effect name blank
 }
 PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
     "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL, "vfxtree": PARALLEL,
     "vfxoff": PARALLEL + ["VFX_ENABLE false;"],
     "fx_blood": PARALLEL, "fx_fire": PARALLEL, "fx_smoke": PARALLEL, "fx_dust": PARALLEL, "fx_all": PARALLEL,
+    "nofoot": PARALLEL + ["FOOTSTEP_VFX_DISTANCE 0;"],
+    "noentityfx": PARALLEL, "noimpactfx": PARALLEL, "vfxfix": PARALLEL, "vfxpc": PARALLEL,
 }
-OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "tree_fire_thinning"]  # 64-bit only: applied for the configs that list them, reverted for all others
+OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "tree_fire_thinning", "particle_count_cache"]  # 64-bit only: applied for the configs that list them, reverted for all others
 CONFIG_FILE_PATCHES = {
     "vfxnd": ["group_needs_destroy"],
     "vfxtree": ["tree_fire_thinning"],
+    "vfxfix": ["group_needs_destroy", "particle_count_cache"],
+    "vfxpc": ["particle_count_cache"],
 }
 
 

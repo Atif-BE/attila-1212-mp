@@ -67,15 +67,55 @@ def crash_stack(run):
         print(label if addr is None else f"  {label}: {addr:#x}  {names.get(name, name)[:150]}")
 
 
+def collect(run, windows, syms, starts):
+    """Samples per (thread kind, function) and CPU seconds per thread kind, for the chosen windows of one run."""
+    files = sorted(glob.glob(os.path.join(run, "attila64_profile_*.txt")), key=lambda p: int(p.rsplit("_", 1)[1].split(".")[0]))
+    if windows:
+        files = [p for p in files if int(p.rsplit("_", 1)[1].split(".")[0]) in windows]
+    hits = {"M": collections.Counter(), "O": collections.Counter()}
+    cpu = collections.Counter()
+    for p in files:
+        for line in open(p, encoding="utf-8", errors="replace"):
+            parts = line.split()
+            if line.startswith("T "):
+                cpu["M" if parts[2] == "MAIN" else "O"] += float(parts[4])
+            elif len(parts) == 6 and parts[0] == "H" and parts[2] == "G":
+                addr = int(parts[3], 16)
+                i = bisect.bisect_right(starts, addr) - 1
+                name = syms[i][2] if i >= 0 and addr < syms[i][0] + max(syms[i][1], 1) else f"?{addr:x}"
+                hits[parts[1]][name] += int(parts[5])
+            elif len(parts) >= 5 and parts[0] == "H" and parts[2] == "X" and not parts[3].startswith("BLOCKED"):
+                hits[parts[1]]["[dll] " + parts[3].split("@")[0].split("!")[0]] += int(parts[-1])
+    return hits, cpu, len(files)
+
+
+def diff(run_a, run_b, windows, top):
+    syms = load_symbols(GAME_ELF)
+    starts = [s[0] for s in syms]
+    ha, ca, na = collect(run_a, windows, syms, starts)
+    hb, cb, nb = collect(run_b, windows, syms, starts)
+    print(f"windows: {na} vs {nb}")
+    for who, label in (("M", "main thread"), ("O", "other threads")):
+        print(f"\n## {label}: cpu {ca[who]:.1f} s -> {cb[who]:.1f} s; samples {sum(ha[who].values())} -> {sum(hb[who].values())}")
+        delta = collections.Counter({k: ha[who][k] - hb[who][k] for k in set(ha[who]) | set(hb[who])})
+        names = demangle(sorted(k for k, _ in delta.most_common(top) if not k.startswith("[dll]")))
+        for name, d in delta.most_common(top):
+            print(f"{d:+7d}  {ha[who][name]:6d} -> {hb[who][name]:6d}  {names.get(name, name)[:140]}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("run")
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--windows", help="comma list of window numbers to include (default: all)")
     ap.add_argument("--crash", action="store_true", help="name the crash stack in <run>/attila64_log.txt instead")
+    ap.add_argument("--diff", metavar="RUN_B", help="rank the functions whose samples fall most from <run> to RUN_B")
     a = ap.parse_args(argv)
     if a.crash:
         crash_stack(a.run)
+        return
+    if a.diff:
+        diff(a.run, a.diff, {int(w) for w in a.windows.split(",")} if a.windows else None, a.top)
         return
     files = sorted(glob.glob(os.path.join(a.run, "attila64_profile_*.txt")), key=lambda p: int(p.rsplit("_", 1)[1].split(".")[0]))
     if a.windows:

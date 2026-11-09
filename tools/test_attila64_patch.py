@@ -190,6 +190,43 @@ class TreeFireThinningTest(unittest.TestCase):
         self.assertLessEqual(self.stub.address + len(self.stub.original), ap.CAVE + ap.CAVE_SIZE)
 
 
+@unittest.skipUnless(capstone, "capstone not installed")
+class ParticleCountCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.stubs, *self.calls = ap.PATCHES["particle_count_cache"].regions
+        self.ins = [i for i in disasm(self.stubs.new_bytes(), self.stubs.address) if i.mnemonic != "int3"]
+
+    def rip_target(self, i):
+        return i.address + i.size + int(i.op_str.split("rip + ")[1].split("]")[0], 16)
+
+    def test_call_sites(self):
+        targets = [int(disasm(r.new_bytes(), r.address)[0].op_str, 16) for r in self.calls]
+        self.assertEqual(targets, [ap.PC_STUBS, ap.PC_STUBS, ap.PC_INVALIDATE])
+        originals = [int(disasm(r.original, r.address)[0].op_str, 16) for r in self.calls]
+        self.assertEqual(originals, [ap.TOTAL_DRAWN, ap.TOTAL_DRAWN, ap.UPDATE_SIMULATION])
+
+    def test_invalidate_clears_the_flag_then_runs_the_simulation(self):
+        inv = [i for i in self.ins if i.address >= ap.PC_INVALIDATE]
+        self.assertEqual(inv[0].address, ap.PC_INVALIDATE)
+        self.assertTrue(inv[0].op_str.startswith("byte ptr") and inv[0].op_str.endswith(", 0"))
+        self.assertEqual(self.rip_target(inv[0]), ap.PC_VALID)
+        self.assertEqual((inv[1].mnemonic, int(inv[1].op_str, 16)), ("jmp", ap.UPDATE_SIMULATION))
+
+    def test_cache_checks_flag_and_node_and_calls_the_original_on_a_miss(self):
+        stub = [i for i in self.ins if i.address < ap.PC_INVALIDATE]
+        rip = {self.rip_target(i) for i in stub if "rip" in i.op_str}
+        self.assertTrue({ap.PC_VALID, ap.PC_NODE} <= rip)
+        calls = [int(i.op_str, 16) for i in stub if i.mnemonic == "call"]
+        self.assertEqual(calls, [ap.TOTAL_DRAWN])
+        self.assertEqual([i.mnemonic for i in stub].count("ret"), 2, "a hit and a miss path")
+        self.assertTrue(any(i.mnemonic == "cmp" and "rdi" in i.op_str for i in stub), "the cached value belongs to one node")
+
+    def test_data_does_not_overlap_the_locks(self):
+        used = {ap.LOCK_ADDR, ap.BURST_LOCK_ADDR, ap.TREE_FIRE_COUNTER}
+        self.assertFalse({ap.PC_VALID, ap.PC_COUNT, ap.PC_NODE} & used)
+        self.assertLess(ap.PC_NODE + 8, (ap.BSS_END | 0xFFF) + 1)
+
+
 class PrebuiltBytesTest(unittest.TestCase):
     @unittest.skipUnless(ap.keystone, "keystone not installed")
     def test_shipped_bytes_match_the_assembly_source(self):

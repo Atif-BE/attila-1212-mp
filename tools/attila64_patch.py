@@ -54,6 +54,37 @@ tf_skip:
     ret
 """
 
+TOTAL_DRAWN = 0x32FBA50  # VFX_SCENE_NODE::total_drawn_particles: walks every effect and emitter; result sizes render_particles
+TOTAL_DRAWN_CALLS = (0x32FD01C, 0x32FD0AC)  # in add_view_instances and render, both every frame
+UPDATE_SIMULATION = 0x32FBF60  # VFX_SCENE_NODE::update_simulation_internal, the one place the counts change each frame
+UPDATE_SIMULATION_CALL = 0x32FC70A  # its only call, in VFX_SCENE_NODE::update_simulation
+PC_STUBS = TREE_FIRE_STUB + 0x20
+PC_VALID, PC_COUNT, PC_NODE = LOCK_ADDR + 12, LOCK_ADDR + 16, LOCK_ADDR + 24
+PC_STUBS_ORIGINAL = bytes.fromhex("24140f57c0f30f2ac6f30f114424104489f00f57c0f3480f2ac0f30f1144240c4883c50231db662e0f1f84000000000089d80f57c0f3480f2ac0f30f5905e2a72703f30f5e44240cf30f11442424f30f")
+# The particle total is walked twice per frame but only changes when the simulation steps. The total is cached per
+# effect node, cleared at the start of each simulation update, and recomputed on the first call after it.
+PC_ASM = f"""
+tdp:
+    cmp byte ptr [{PC_VALID:#x}], 0
+    je tdp_miss
+    cmp qword ptr [{PC_NODE:#x}], rdi
+    jne tdp_miss
+    mov eax, dword ptr [{PC_COUNT:#x}]
+    ret
+tdp_miss:
+    push rdi
+    call {TOTAL_DRAWN:#x}
+    pop rdi
+    mov dword ptr [{PC_COUNT:#x}], eax
+    mov qword ptr [{PC_NODE:#x}], rdi
+    mov byte ptr [{PC_VALID:#x}], 1
+    ret
+inv:
+    mov byte ptr [{PC_VALID:#x}], 0
+    jmp {UPDATE_SIMULATION:#x}
+"""
+PC_INVALIDATE = PC_STUBS + 0x3B
+
 NEEDS_DESTROY = 0x34B20E0  # WARSCAPE::VFX_GROUP_INSTANCE_IMPL::needs_destroy() const, called once per group per frame from VFX_GROUP_IMPL::update
 NEEDS_DESTROY_ORIGINAL = bytes.fromhex(
     "55415741564154534883ec10448a7708448b7f4c4d85ff0f84e1000000488b6f5049c1e7044883c50841bc509a400090"
@@ -237,6 +268,11 @@ def build_tree_fire_call():
     return assemble(f"call {TREE_FIRE_STUB:#x}", TREE_FIRE_CALL)
 
 
+def build_pc_stubs():
+    code = assemble(PC_ASM, PC_STUBS)
+    return code + bytes([0xCC]) * (len(PC_STUBS_ORIGINAL) - len(code))
+
+
 def build_needs_destroy():
     code = assemble(NEEDS_DESTROY_ASM, NEEDS_DESTROY)
     return code + bytes([0xCC]) * (len(NEEDS_DESTROY_ORIGINAL) - len(code))
@@ -262,6 +298,14 @@ PATCHES = {p.name: p for p in [
                                         "ff05421ad704f6053b1ad704017505e9cc5e520031c0c3cccccccccccccccccc"),
                                  Region(TREE_FIRE_CALL, bytes.fromhex("e899000000"), build_tree_fire_call, "e8b9a1adff")],
           "every second burning tree gets no flame effect (trees still burn and char)"),
+    Patch("particle_count_cache", [
+        Region(PC_STUBS, PC_STUBS_ORIGINAL, build_pc_stubs,
+               "803d251ad70400741348393d281ad704750aa110cb270500000000c357e84e09df025fa310cb27050000000048893d051ad704"
+               "c605f219d70401c3c605ea19d70400e9390edf02" + "cc" * 9),
+        Region(TOTAL_DRAWN_CALLS[0], bytes.fromhex("e82feaffff"), lambda: assemble(f"call {PC_STUBS:#x}", TOTAL_DRAWN_CALLS[0]), "e8bfe020fd"),
+        Region(TOTAL_DRAWN_CALLS[1], bytes.fromhex("e89fe9ffff"), lambda: assemble(f"call {PC_STUBS:#x}", TOTAL_DRAWN_CALLS[1]), "e82fe020fd"),
+        Region(UPDATE_SIMULATION_CALL, bytes.fromhex("e851f8ffff"), lambda: assemble(f"call {PC_INVALIDATE:#x}", UPDATE_SIMULATION_CALL), "e80cea20fd")],
+          "the particle total (walked twice per frame) is computed once per simulation step"),
 ]}
 SHIPPED = ["emitter_pool_lock", "burst_rigid_lock"]  # what the one-click patcher installs: only patches with a measured gain (BENCH-3, BENCH-4)
 
