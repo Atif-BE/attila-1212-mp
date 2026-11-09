@@ -307,7 +307,7 @@ PATCHES = {p.name: p for p in [
         Region(UPDATE_SIMULATION_CALL, bytes.fromhex("e851f8ffff"), lambda: assemble(f"call {PC_INVALIDATE:#x}", UPDATE_SIMULATION_CALL), "e80cea20fd")],
           "the particle total (walked twice per frame) is computed once per simulation step"),
 ]}
-SHIPPED = ["emitter_pool_lock", "burst_rigid_lock"]  # what the one-click patcher installs: only patches with a measured gain (BENCH-3, BENCH-4)
+SHIPPED = ["emitter_pool_lock", "burst_rigid_lock", "group_needs_destroy", "particle_count_cache"]  # what the one-click patcher installs: only patches with a measured gain (BENCH-3, BENCH-6)
 
 
 def _read(path, r):
