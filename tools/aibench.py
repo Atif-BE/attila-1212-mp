@@ -492,7 +492,10 @@ def plan_for(name, turns, base_log):
 
 def twase_errors(text):
     """TWASE's own [error] lines (a failing handler is logged there, not in the rig log)."""
-    return [l.split("] ", 3)[-1].strip() for l in text.splitlines() if "] [error] " in l]
+    # "Could not detach the hook ..." is TWASE's own shutdown when the game quits (error 487, every self-quit, not
+    # the campaign AI hooks): not a test failure
+    return [l.split("] ", 3)[-1].strip() for l in text.splitlines()
+            if "] [error] " in l and "Could not detach the hook" not in l]
 
 
 def read_log(run_dir):

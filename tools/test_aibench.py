@@ -80,7 +80,8 @@ class Verdicts(unittest.TestCase):
         log = aibench.parse_log(BASE_LOG)
         log["twase_errors"] = aibench.twase_errors(
             "[2026-11-09 14:32:27.933] [TWASE] [error] [CampaignAI] the war declared handler failed: x\n"
-            "[2026-11-09 14:32:28.000] [TWASE] [info] fine\n")
+            "[2026-11-09 14:32:28.000] [TWASE] [info] fine\n"
+            "[2026-11-09 16:59:50.065] [TWASE] [error] Could not detach the hook for the lua print hook. Detour error code: 487\n")
         self.assertEqual(log["twase_errors"], ["[CampaignAI] the war declared handler failed: x"])
         v, problems = aibench.verdict_probe(run(), log)
         self.assertEqual(v, "FAIL")
