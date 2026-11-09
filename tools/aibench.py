@@ -61,7 +61,8 @@ SCENARIOS = {
     "dev": ["protect", "freeze"],  # quick development check: one turn each, against the recorded baseline
     "hold": ["hold"],  # load and stay on the player's turn, for live tests through twase_aitest_cmd.lua
     "strategist": ["strategist"],
-    "strategist_reload": ["strategist", "strategist_reload"],  # then load the autosave it left: is the state restored?  # the attila-strategist mod with its bridge (--mock unless --live), the rig ending turns
+    "strategist_reload": ["strategist", "strategist_reload"],
+    "strategist_wars": ["strategist"],  # the mock's first answers declare a war and make a peace per faction  # then load the autosave it left: is the state restored?  # the attila-strategist mod with its bridge (--mock unless --live), the rig ending turns
 }
 
 
@@ -730,7 +731,8 @@ def main(argv=None):
                 run_dir = os.path.join(out_dir, name if i == 0 else f"{name}_form{i}")
                 r = run_once(changes, name, plan, run_dir, game_args(form), a.turn_timeout,
                              a.load_timeout if len(forms) == 1 else min(a.load_timeout, 300),
-                             bridge_args=(([] if a.live else ["--mock"]) if name.startswith("strategist") else None))
+                             bridge_args=(([] if a.live else ["--mock"] + (["--mock-test"] if a.scenario == "strategist_wars" else []))
+                                          if name.startswith("strategist") else None))
                 if any(m.startswith("loaded") for _, m in r["marks"]):
                     if not os.path.exists(LAUNCH_FORMS):
                         with open(LAUNCH_FORMS, "w", encoding="utf-8") as f:
