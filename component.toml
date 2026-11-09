@@ -1,0 +1,352 @@
+# What this repo contributes to the 1212 release. Read by attila-1212-integration (tools/hub.py); rules in its AGENTS.md.
+# One component per feature; `findings` are the IDs in notes/STATUS.md. Pack paths are lower case, relative to the
+# pack root (DB and loc files without their .tsv). The hub lists the packed files and the 64-bit patch regions itself.
+#
+# Status: shipped = in the release and proven in a two-PC MP session (or a bench run for patches);
+#         testing = in the release, in-game proof missing or only from the one-PC rig (see notes/STATUS.md "In-game").
+
+[repo]
+name = "attila-1212-mp"
+
+[[provides]]
+kind = "pack"
+name = "!!1212ad_mp_desync_fixes.pack"
+roots = ["src", "src-building-lods"]
+generated = ["src-building-lods"]
+generated_files = ["campaigns/main_attila/startpos.esf"]
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+build = 'python tools/packtool.py build src "{out}/!!1212ad_mp_desync_fixes.pack" --with src-building-lods'
+
+[[provides]]
+kind = "pack"
+name = "!!1212ad_mp_tracer.pack"
+roots = ["src-tracer"]
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+
+[[provides]]
+kind = "pack"
+name = "!!1212ad_mp_testtrigger.pack"
+roots = ["src-testtrigger"]
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+
+[[provides]]
+kind = "patch64"
+module = "tools/attila64_patch.py"
+target = "linux64-feral-beta"
+files = ["tools/attila64_patch.py", "tools/attila64_effects_patcher.py"]
+
+# ---------------------------------------------------------------- MP plumbing
+
+[[component]]
+id = "mp_send"
+title = "MP_Send: a player's click runs on every PC, via TWASE script messages, with a protocol/version handshake"
+findings = ["MPS-1"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32"]
+mp_safe = "yes"
+requires = ["twase >= 1.4.0-mp1", "twase_script_messages"]
+docs = "notes/common/mk1212_mp_send.md"
+touches = { pack_files = ["campaigns/main_attila/common/mk1212_mp_send.lua"] }
+
+[[component]]
+id = "mp_choice"
+title = "Turn-start offers as dilemmas: one pending copy per faction, four-choice dilemmas, lost after 10 turns"
+findings = ["MPC-1", "MPC-2"]
+owner = "Atif-BE"
+format = ["lua", "db", "text"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/common/mk1212_mp_choice.md"
+touches = { pack_files = ["campaigns/main_attila/common/mk1212_mp_choice.lua", "text/db/mpfix_message_events.loc"] }
+
+[[component]]
+id = "boot"
+title = "Start-up and event handler: script load order, first-tick start, script errors surfaced"
+findings = ["BOOT-1", "BOOT-3", "START-1", "EH-1"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/mk1212_start.md"
+touches = { pack_files = ["campaigns/main_attila/scripting.lua", "campaigns/main_attila/mk1212_start.lua", "campaigns/main_attila/common/main.lua", "script/_lib/lib_event_handler.lua"] }
+
+# ---------------------------------------------------------------- features through MP_Send
+
+[[component]]
+id = "change_capital"
+title = "Change Capital in MP: OK sends the region, every PC re-checks and moves the capital"
+findings = ["CAP-3"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32"]
+mp_safe = "yes"
+requires = ["twase >= 1.4.0-mp2", "mp_send", "twase_set_faction_capital"]
+docs = "notes/mk1212_change_capital.md"
+touches = { pack_files = ["campaigns/main_attila/mk1212_change_capital.lua"] }
+
+[[component]]
+id = "region_trading"
+title = "Region trades in MP, with AI factions and between humans (offer, pop-up, answer on every PC)"
+findings = ["RT-1", "RT-2", "RT-3"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32"]
+mp_safe = "yes"
+requires = ["mp_send", "twase_region_trading"]
+docs = "notes/mechanics/mechanics_region_trading.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/mechanics_region_trading.lua"] }
+
+[[component]]
+id = "buffer_states"
+title = "Buffer States in MP: the release button spawns and vassalizes on every PC"
+findings = ["BUFF-1", "BUFF-2", "BUFF-3", "BUFF-4"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32"]
+mp_safe = "yes"
+requires = ["mp_send"]
+docs = "notes/mechanics/mechanics_buffer_states.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/mechanics_buffer_states.lua"] }
+
+[[component]]
+id = "annex_vassals"
+title = "Annexing vassals in MP: diplomacy-panel button through MP_Send, turn-start annex dilemmas without TWASE"
+findings = ["ANNEX-1", "ANNEX-2", "ANNEX-4", "ANNEX-6", "ANNEX-7"]
+owner = "Atif-BE"
+format = ["lua", "db", "text"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+requires = ["mp_choice"]
+docs = "notes/mechanics/mechanics_annex_vassals.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/mechanics_annex_vassals*.lua", "db/*/mpfix_annex_*", "text/db/mpfix_annex_*"] }
+
+[[component]]
+id = "decisions"
+title = "Decisions panel in MP: Accept through MP_Send, the 10 decision offers as dilemmas without TWASE"
+findings = ["DEC-1", "DEC-UI-1", "DEC-UI-2", "DEC-UI-3", "DEC-UI-4", "DEC-UI-5", "DEC-UI-6"]
+owner = "Atif-BE"
+format = ["lua", "db", "text"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+requires = ["mp_choice"]
+docs = "notes/mechanics/decisions/mechanics_decisions_ui.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/decisions/*", "campaigns/main_attila/mechanics/main.lua", "campaigns/main_attila/common/ui/mk1212_occupation_decisions.lua", "db/*/mpfix_dilemma*", "text/db/mpfix_dilemmas.loc"] }
+
+# ---------------------------------------------------------------- mechanics
+
+[[component]]
+id = "pope"
+title = "Pope: succession through the command queue, favour and excommunication synced"
+findings = ["POPE-2", "POPE-6", "PFAV-2", "PFAV-3", "PFAV-7"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/mechanics/pope/mechanics_pope.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope.lua", "campaigns/main_attila/mechanics/pope/mechanics_pope_favour.lua"] }
+
+[[component]]
+id = "crusades"
+title = "Crusades in MP: recruitment caps per faction and Join crusade through MP_Send, crusade dilemmas otherwise"
+findings = ["CRUS-1..5", "CRUS-7..12", "PUI-1", "PUI-2", "PUI-5", "PUI-6"]
+owner = "Atif-BE"
+format = ["lua", "db", "text"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+requires = ["mp_choice", "pope"]
+docs = "notes/mechanics/pope/mechanics_pope_crusades.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua", "campaigns/main_attila/mechanics/pope/mechanics_pope_ui.lua", "db/*/mpfix_crusade_*", "text/db/mpfix_crusade_*"] }
+
+[[component]]
+id = "hre"
+title = "Holy Roman Empire: elections, decrees, reforms, regions and UI made MP-safe"
+findings = ["HRE-1", "HRE-3", "HREL-1", "HREL-3", "HREF-1", "HREF-2", "HREF-4", "HREF-6", "HREF-9", "HREG-1", "HREG-2", "HREG-5", "HRED-1", "HRED-3", "HRED-4", "HRER-1..4", "HREV-2..4", "HREU-1..3", "STORY-HRE"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "untested"
+docs = "notes/mechanics/hre/MP_PLAN.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/hre/*"] }
+
+[[component]]
+id = "population"
+title = "Population mechanic in MP"
+owner = "Atif-BE"
+format = ["lua"]
+status = "dev"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "untested"
+docs = "notes/mechanics/population/MP_PLAN.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/population/*"] }
+
+[[component]]
+id = "common_state"
+title = "Shared state: vassal tracking, region transfer, difficulty kept out of MP state, war weariness"
+findings = ["VAS-1", "VAS-2", "VAS-4", "COM-2", "COM-5", "COM-6", "COM-7", "DIFF-1", "WW-1", "WW-2"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/common/mk1212_common.md"
+touches = { pack_files = ["campaigns/main_attila/common/mk1212_common.lua", "campaigns/main_attila/common/mk1212_vassal_tracking.lua", "campaigns/main_attila/mechanics/mechanics_war_weariness.lua"] }
+
+[[component]]
+id = "invasions"
+title = "Mongol and Timurid invasions: spawns from the synced RNG"
+findings = ["MONG-1", "MONG-4", "MONG-6", "TIM-1", "TIM-3", "TIM-4"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/mongols/mongol_invasion.md"
+touches = { pack_files = ["campaigns/main_attila/mongols/*", "campaigns/main_attila/timurids/*"] }
+
+[[component]]
+id = "kingdoms_and_stories"
+title = "Kingdom formation, story chains, Byzantine reconquest and dynamic faction names made MP-safe"
+findings = ["KPOL-2", "KARM-1", "KARM-2", "KSPA-1", "KSPA-2", "KITA-1", "KITA-2", "KGH-1", "KGH-2", "KILK-1", "KILK-2", "KBYZ-1", "KBYZ-2", "KPER-1", "KPER-2", "ENG-1", "ENG-3", "FRA-1", "FRA-2", "BYZR-3", "BYZR-4", "GF-1", "GF-4", "DFN-1", "DFN-5"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/STATUS.md"
+touches = { pack_files = ["campaigns/main_attila/kingdoms/*", "campaigns/main_attila/story/*", "campaigns/main_attila/byzantium/*", "campaigns/main_attila/mechanics/mechanics_dynamic_faction_names.lua"] }
+
+[[component]]
+id = "small_fixes"
+title = "Mecca, nicknames and the Las Navas starting battle"
+findings = ["MECCA-1", "NICK-2", "NAV-1"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/STATUS.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/islam/*", "campaigns/main_attila/nicknames/*", "campaigns/main_attila/startingbattles/*"] }
+
+[[component]]
+id = "sp_only_off_in_mp"
+title = "Lucky Nations, Ironman and Challenges forced off in MP"
+findings = ["LUCK-1", "IRON-1..3", "CHAL-1"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/STATUS.md"
+touches = { pack_files = ["campaigns/main_attila/luckynations/*", "campaigns/main_attila/ironman/*", "campaigns/main_attila/challenges/*"] }
+
+[[component]]
+id = "pretender_stopgap"
+title = "Pretender crash stopgap: separatists purged at human turn starts with queued kills"
+findings = ["STOP-1"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/pretender_crash_stopgap.md"
+touches = { pack_files = ["campaigns/main_attila/pretender_crash_stopgap.lua"] }
+
+[[component]]
+id = "mp_victory"
+title = "MP victory missions (versus and co-op) added to 1212's start position, generated by tools/gen_mp_victory.py"
+findings = ["VICT-1"]
+owner = "Atif-BE"
+format = ["db"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/victory_objectives.md"
+touches = { pack_files = ["campaigns/main_attila/startpos.esf"] }
+
+[[component]]
+id = "building_lods"
+title = "Lower LODs for 128 of 1212's mk_ battle-map buildings, generated from Custom Cities"
+findings = ["BLOD-1"]
+owner = "Atif-BE"
+format = ["model"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/performance/building_lods.md"
+touches = { pack_files = ["rigidmodels/buildings/*"] }
+
+# ---------------------------------------------------------------- test packs (never for ordinary players)
+
+[[component]]
+id = "mp_tracer"
+title = "Tracer pack: read-only MP desync logger for test sessions"
+findings = ["TRC-1"]
+owner = "Atif-BE"
+format = ["lua", "tool"]
+status = "testing"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/mk1212_mp_tracer.md"
+pack = "!!1212ad_mp_tracer.pack"
+touches = { pack_files = ["*"] }  # the whole tracer pack; it never changes game state
+
+[[component]]
+id = "mp_testtrigger"
+title = "Test-trigger pack: forces unseen events early in a throwaway test campaign"
+owner = "Atif-BE"
+format = ["lua", "tool"]
+status = "dev"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "no"
+docs = "notes/mk1212_mp_testtrigger.md"
+pack = "!!1212ad_mp_testtrigger.pack"
+touches = { pack_files = ["*"] }
+
+# ---------------------------------------------------------------- 64-bit beta patches (tools/attila64_patch.py)
+
+[[component]]
+id = "attila64_vfx_parallel_locks"
+title = "Locks that make the parallel VFX updater safe: emitter instance pool spinlock, burst rigid emitters one at a time"
+owner = "Atif-BE"
+format = ["patch64"]
+status = "shipped"
+targets = ["linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/performance/benchmarks.md"
+touches = { patches = ["emitter_pool_lock", "burst_rigid_lock"], memory = ["linux64-feral-beta:0x527CB00+4", "linux64-feral-beta:0x527CB04+4"] }
+
+[[component]]
+id = "attila64_effects_bookkeeping"
+title = "Cheaper per-frame effect bookkeeping: group_needs_destroy and the cached particle total (+13-16 % advance)"
+findings = ["BENCH-6"]
+owner = "Atif-BE"
+format = ["patch64"]
+status = "shipped"
+targets = ["linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/performance/benchmarks.md"
+touches = { patches = ["group_needs_destroy", "particle_count_cache"], memory = ["linux64-feral-beta:0x527CB0C-0x527CB20"] }
+
+[[component]]
+id = "attila64_tree_fire_thinning"
+title = "Every second burning tree without a flame effect: no measurable gain, kept in the tool, not shipped"
+findings = ["BENCH-4"]
+owner = "Atif-BE"
+format = ["patch64"]
+status = "dropped"
+targets = ["linux64-feral-beta"]
+mp_safe = "yes"
+docs = "notes/performance/benchmarks.md"
+touches = { patches = ["tree_fire_thinning"], memory = ["linux64-feral-beta:0x527CB08+4"] }
