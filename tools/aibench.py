@@ -54,7 +54,8 @@ SCENARIOS = {
     "protect": ["base_a", "protect"],
     "freeze": ["freeze"],
     "all": ["probe", "base_a", "base_b", "nogoal", "protect", "freeze"],
-    "dev": ["protect", "freeze"],  # quick development check: one turn each, against the recorded baseline
+    "dev": ["protect", "freeze"],
+    "hold": ["hold"],  # load and stay on the player's turn, for live tests through twase_aitest_cmd.lua  # quick development check: one turn each, against the recorded baseline
 }
 
 
@@ -487,6 +488,8 @@ def plan_for(name, turns, base_log):
     if name == "protect":
         target = pick_protect_target(base_log) if base_log else None
         return {"turns": turns, "protect": target or ""}
+    if name == "hold":
+        return {"turns": 99, "hold": 1}
     if name == "freeze":
         return {"turns": min(turns, 4), "freeze": "auto"}
     raise ValueError(name)
