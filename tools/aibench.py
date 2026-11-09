@@ -228,7 +228,7 @@ def read_marks(seen):
 
 def clear_run_files():
     for d in (GAME_SB, GAME):
-        for name in (MARKS, LOG):
+        for name in (MARKS, LOG, "twase_aitest_cmd.lua"):  # a leftover live command would run in the new game
             p = os.path.join(d, name)
             if os.path.exists(p):
                 os.remove(p)
@@ -380,9 +380,10 @@ def verdict_probe(run, log):
         problems.append(f"the game didn't quit by itself ({run['killed'] or 'killed'})")
     if log["twase_errors"]:
         problems.append(f"{len(log['twase_errors'])} TWASE error(s), first: {log['twase_errors'][0]}")
-    if log["stuck"]:
-        problems.append(f"stuck {len(log['stuck'])} time(s): see the log's 'visible UI' line")
-    return ("PASS" if not problems else "FAIL"), problems
+    notes = list(problems)
+    if log["stuck"]:  # the user unblocks a stuck panel by hand (2026-11-09): noted, not a failure
+        notes.append(f"stuck {len(log['stuck'])} time(s) (unblocked by hand or by the 10-minute retry)")
+    return ("PASS" if not problems else "FAIL"), notes
 
 
 def verdict_goals(log):
@@ -548,7 +549,7 @@ def main(argv=None):
     ap.add_argument("--turns", type=int, default=6, help="player turns per run (probe: 2, freeze: at most 4)")
     ap.add_argument("--save", default=os.path.join(SAVES_SB, "auto_save.save"),
                     help=f"an SP 1212 save, copied once to {START_SAVE} in the rig's save folder (default: the rig's autosave)")
-    ap.add_argument("--turn-timeout", type=int, default=900, help="seconds without a new mark before a run counts as stuck")
+    ap.add_argument("--turn-timeout", type=int, default=3600, help="seconds without a new mark before a run counts as stuck")
     ap.add_argument("--load-timeout", type=int, default=600)
     a = ap.parse_args(argv)
     if restore():
