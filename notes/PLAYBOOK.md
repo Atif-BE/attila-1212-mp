@@ -2,6 +2,10 @@
 
 How we classify, fix and verify MP issues. `STATUS.md` says *what* is broken. This file says *how* to resolve each kind of problem and *when it counts as done*.
 
+## Tracking
+
+Every fix or feature has an entry in `component.toml` at the repo root, created when work starts (status `dev`) and moved to `testing` or `shipped` only with the evidence this playbook asks for. `shipped` means a two-PC MP session, not the one-PC rig. The hub repo `../attila-1212-integration` checks the entries against TWASE and any other contributor (`python ../attila-1212-integration/tools/hub.py --live check`). Its `AGENTS.md` has the rules.
+
 ## The one rule
 
 In an MP campaign every machine runs the same Lua against its own copy of the game model. The model stays in sync only if **every machine issues the same state-changing commands, with the same arguments, in the same order, at the same point in the model's timeline**. Every desync is a break of that rule. Each one comes from one of four places:
