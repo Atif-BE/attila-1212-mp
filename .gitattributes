@@ -1,3 +1,4 @@
 # Vendored Lua runtime: never convert line endings.
 tools/lua51/** -text
 *.tsv text eol=lf
+tools/hooks/* text eol=lf
