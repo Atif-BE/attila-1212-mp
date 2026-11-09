@@ -313,8 +313,8 @@ def run_once(changes, name, plan, run_dir, args, turn_timeout, load_timeout, bri
             time.sleep(5)
             break
         time.sleep(1)
-    if bridge:
-        bridge.terminate()
+    if bridge:  # the whole tree: a one-file PyInstaller .exe runs the bridge in a child process
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(bridge.pid)], capture_output=True)
         try:
             bridge.wait(10)
         except subprocess.TimeoutExpired:
