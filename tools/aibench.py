@@ -707,6 +707,8 @@ def main(argv=None):
                     help=f"an SP 1212 save, copied once to {START_SAVE} in the rig's save folder (default: the rig's autosave)")
     ap.add_argument("--turn-timeout", type=int, default=3600, help="seconds without a new mark before a run counts as stuck")
     ap.add_argument("--load-timeout", type=int, default=600)
+    ap.add_argument("--strategist-count", type=int, help="strategist scenarios: controlled factions (strategist_config.txt count=)")
+    ap.add_argument("--strategist-count-reload", type=int, help="strategist_reload: the count for the reload run")
     ap.add_argument("--strategist-pack", help="strategist scenarios: load the mod from this release pack, not the loose script")
     ap.add_argument("--bridge-exe", help="strategist scenarios: run this release bridge .exe, not the script")
     ap.add_argument("--live", action="store_true", help="strategist scenario: real Claude calls (needs ANTHROPIC_API_KEY) instead of --mock")
@@ -733,6 +735,9 @@ def main(argv=None):
         if a.strategist_pack:
             EXTRA_PACKS.append(os.path.basename(a.strategist_pack))
         install(changes, a.save, strategist=a.scenario.startswith("strategist"), strategist_pack=a.strategist_pack)
+        if a.strategist_count:
+            changes.write_file(os.path.join(GAME, "strategist_config.txt"), f"factions=auto\ncount={a.strategist_count}\n")
+            changes.remove_file(os.path.join(GAME_SB, "strategist_config.txt"))
         for name in SCENARIOS[a.scenario]:
             plan = plan_for(name, a.turns, logs.get("base_a"))
             if a.scenario == "dev":
@@ -740,6 +745,9 @@ def main(argv=None):
             if name == "protect" and not plan["protect"]:
                 print("run protect: skipped, base_a had no AI deal-path war to protect against", flush=True)
                 continue
+            if name == "strategist_reload" and a.strategist_count_reload:  # e.g. count raised mid-campaign
+                changes.write_file(os.path.join(GAME, "strategist_config.txt"), f"factions=auto\ncount={a.strategist_count_reload}\n")
+                changes.remove_file(os.path.join(GAME_SB, "strategist_config.txt"))
             print(f"run {name}: {plan}", flush=True)
             forms = ['"auto_save.save"'] if name == "strategist_reload" else launch_forms()
             for i, form in enumerate(forms):
