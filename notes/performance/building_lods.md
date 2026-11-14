@@ -71,7 +71,7 @@ Error limits are about one pixel at the distance where a level starts showing un
 
 ## BLOD-3: LOD1–3 barely shrink, so their switches save almost nothing
 
-- **Status:** FIX BUILT (2026-11-14), in the fixes pack on the rig, not yet seen in game | Confidence: MEDIUM
+- **Status:** VERIFIED in SP (2026-11-14, Krakau, user: "looks good"), in the fixes pack, Unreleased; MP siege on the rig still to do | Confidence: MEDIUM
 - **Found by:** JGdaCaesar (1212 team, 2026-11-14): median triangles kept per step 88 / 99 / 97 / 48 %, e.g. `mk_gho_mosque_03` 31387 / 30716 / 30143 / 29826 / 13036. He also noted the group (mesh) count is the same at every level on 110 of 128 models, so no level saves draw calls; see "Draw calls" below.
 - **Root cause (code, not modelling):** 1212's meshes are unwrapped in small uv islands (median triangles per island: 2 on the timbered 3-storey house, 6 on the guildhall, 8 on mosque_03). In strict levels a record may only move if a record of its own island sits at the target (`_moved_record`'s partner rule), which almost no record on an island edge has. Raising LOD1–3's error limits 4× moved mosque_03 only from 0.95 to 0.93 at LOD3. Vanilla's buildings are as fragmented (median 2–8 triangles per island in a sample of 8 with 5 LODs) and still keep 0.38–0.71 at LOD1, so CA's LODs let seams move.
 - **Why the rule was too strict:** a seam cannot open as a hole in any level, because every record of a node moves to the same position bytes. The Krakau gaps (BLOD-2) need open borders moving or pieces dropped. The partner rule only keeps the texture exact at seams.
@@ -79,7 +79,7 @@ Error limits are about one pixel at the distance where a level starts showing un
 - **Proof:** `tools/test_rmv2_lod.py` `FreeSeamTest`: an unwelded plane (one uv island per triangle) reduces with its area and outline kept, and every record stays on its own island's mapping; a seam-split plane keeps its open border; free seams drop no small piece; `seams` defaults to strict. Each test that checks the fix fails with the fix removed (scratch copy). All 184 tool tests pass.
 - **Result:** triangles across all 133 models 917,497 / 715,713 / 624,641 / 493,669 / 291,920, so **100 / 78 / 68 / 54 / 32 %** (before: 100 / 83 / 81 / 76 / 31 %). Median kept per step 0.83 / 0.89 / 0.81 / 0.61 (before 0.88 / 0.99 / 0.97 / 0.48). mosque_03: 31387 / 27864 / 21403 / 17085 / 13036. LOD1 stays near 0.8 because one pixel at 50 m is 0.04 m.
 - **Risk:** small texture shifts at island edges, within about a pixel where each level starts. No new gap risk (borders and pieces are as before).
-- **In-game (to do):** Krakau close-up as in check 2 below: no gaps, no sliding or stretched textures at the 50 / 100 / 200 m switches; then one MP siege on the rig.
+- **In-game:** 2026-11-14, Krakau, SP: looks good up close. Zoomed far out, some building features stop rendering. Expected: surface area kept per level (median) is 100 / 100 / 97 / 93 % for ours against 98 / 93 / 87 / 67 % for 40 vanilla 5-LOD buildings, which switch at the same distances under Sol's table. Most of it is LOD4 (400 m+, unchanged since BLOD-1: pieces under 0.6 m dropped, thin overlay panels such as timber beams shrink); the timbered houses and the balcony keep 78–86 % there. BLOD-3 adds a little at LOD3 (worst 0.98 → 0.92–0.94). Left: one MP siege on the rig.
 
 ### Draw calls (JG's second point)
 
