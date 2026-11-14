@@ -29,12 +29,13 @@ L = rmv2_lod.Level
 # The game picks a LOD by the model's LOD count (warscape_rigid_lod_range), not by the distances stored in it.
 # 1212 runs Sol Invictus' table, where 5 LODs switch at 50 / 100 / 200 / 400 m (vanilla: 200 / 400 / 750 / 1500),
 # so every changed model gets exactly 5. Error limits are about one pixel where each level starts under Sol's
-# table, for 1080p at a 45 degree field of view (0.00077 m per metre). Only the last level may move seams and
-# open borders. The stored distances are vanilla building values and only informative.
+# table, for 1080p at a 45 degree field of view (0.00077 m per metre). 1212's meshes are unwrapped in islands of a
+# few triangles, so LOD1-3 free their uv seams (BLOD-3); only the last level may move open borders and drop pieces.
+# The stored distances are vanilla building values and only informative.
 BUILDING_LEVELS = [
-    L(200.0, 0.66, 0.04, False),
-    L(400.0, 0.38, 0.08, False),
-    L(500.0, 0.18, 0.15, False),
+    L(200.0, 0.66, 0.04, False, True),
+    L(400.0, 0.38, 0.08, False, True),
+    L(500.0, 0.18, 0.15, False, True),
     L(1000.0, 0.037, 0.30, True),
 ]
 

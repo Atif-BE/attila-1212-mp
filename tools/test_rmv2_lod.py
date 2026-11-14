@@ -199,6 +199,47 @@ class SeamTest(unittest.TestCase):
                 self.assertTrue(all(u <= 1.0 for u in us) or all(u >= 5.0 for u in us))
 
 
+class FreeSeamTest(unittest.TestCase):
+    SEAMS = [L(200.0, 0.66, 0.06, False, True), L(1000.0, 0.0, 0.06, False, True)]
+
+    def test_level_seams_default_to_strict(self):
+        self.assertFalse(L(200.0, 0.66, 0.06, False).seams)
+
+    def test_free_seams_reduce_an_unwelded_surface_and_keep_its_border(self):
+        src = unwelded_plane(4)
+        out = rmv2_lod.make_lods(src, self.SEAMS)
+        self.assertLessEqual(tri_count(out.lods[1]), 0.66 * tri_count(src.lods[0]))
+        for lod in out.lods[1:]:
+            self.assertAlmostEqual(area(lod), 16.0, places=4)
+            border = [e for e, n in edge_use(lod).items() if n == 1]
+            self.assertAlmostEqual(sum(math.dist(*tuple(e)) for e in border), 16.0, places=4)
+
+    def test_free_seams_keep_each_record_on_its_own_mapping(self):
+        out = rmv2_lod.make_lods(unwelded_plane(4), self.SEAMS)
+        for lod in out.lods[1:]:
+            g = lod.groups[0]
+            for i in range(g.vertex_count()):
+                x, y, _ = g.position(i)
+                u, v = g.uv(i)
+                self.assertAlmostEqual(v, y / 4, delta=2e-3)
+                offset = u - x / 4
+                self.assertAlmostEqual(offset, 2 * round(offset / 2), delta=2e-2)
+
+    def test_free_seams_keep_the_open_border_on_its_line(self):
+        out = rmv2_lod.make_lods(plane_with_seam(6), self.SEAMS)
+        for lod in out.lods[1:]:
+            self.assertAlmostEqual(area(lod), 4.0, places=4)
+            border = [e for e, n in edge_use(lod).items() if n == 1]
+            self.assertAlmostEqual(sum(math.dist(*tuple(e)) for e in border), 8.0, places=4)
+
+    def test_free_seams_drop_no_small_pieces(self):
+        src = with_speck(cube(8), 0.1, 5.0)
+        out = rmv2_lod.make_lods(src, [L(200.0, 0.66, 0.2, False, True), L(1000.0, 0.037, 0.15, False, True)])
+        self.assertEqual(len(out.lods), 3)
+        for lod in out.lods:
+            self.assertTrue(any(g.position(i)[0] > 4 for g in lod.groups for i in range(g.vertex_count())))
+
+
 class CurvedTest(unittest.TestCase):
     def test_a_tight_error_limit_holds_back_a_round_surface(self):
         src = sphere(16, 24)

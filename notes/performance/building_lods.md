@@ -51,16 +51,16 @@ The levels are in `gen_building_lods.BUILDING_LEVELS` (since 2026-11-07, after B
 
 | level | shows (Sol's table) | min share | error limit | rules |
 |---|---|---|---|---|
-| LOD1 | 50–100 m | 0.66 | 0.04 m | strict: seams and open borders stay on their lines |
-| LOD2 | 100–200 m | 0.38 | 0.08 m | strict |
-| LOD3 | 200–400 m | 0.18 | 0.15 m | strict |
+| LOD1 | 50–100 m | 0.66 | 0.04 m | free seams (BLOD-3); open borders stay on their lines, no piece dropped |
+| LOD2 | 100–200 m | 0.38 | 0.08 m | free seams |
+| LOD3 | 200–400 m | 0.18 | 0.15 m | free seams |
 | LOD4 | 400 m and beyond | 0.037 | 0.30 m | free: seams/borders may move; pieces < 0.6 m dropped |
 
 The distances stored in the models (200 / 400 / 500 / 1000) are vanilla building values and only informative.
 
 Error limits are about one pixel at the distance where a level starts showing under Sol's table, assuming 1080p and a 45° field of view (0.00077 m per metre). The error is the root of the summed squared distances to the surfaces merged into a position, so it is never less than the largest single distance. Averaging (the RMS) was tried first and dropped: it let a 2 m box collapse into a wedge at the far level.
 
-### Result (2026-11-07, after BLOD-2)
+### Result (2026-11-07, after BLOD-2; superseded by BLOD-3)
 
 - **128 of 133** models change, each with 5 LODs. The 5 that don't change are 12-triangle boxes. Per model: `building_lods.tsv`.
 - Triangles across all 133 models (unchanged ones counted at LOD0): 917,557 / 760,885 / 743,909 / 694,575 / **288,296**, so **100 / 83 / 81 / 76 / 31 %** for 0–50 / 50–100 / 100–200 / 200–400 / 400+ m.
@@ -68,6 +68,22 @@ Error limits are about one pixel at the distance where a level starts showing un
 - First run (superseded): levels for 100–1000 m and a variable LOD count gave 14 % at the last LOD, and visible gaps up close (BLOD-2).
 - Review (2026-11-07, separate reviewer) found: free levels never retried edges refused by strict levels; a skipped level's distance was lost; possible bowties in free levels; uv set 2 flips unchecked; no index range check. All fixed before the first commit. A second review found the bowtie test vacuous and the uv set 2 check untested; both now have tests that fail without their fix (checked by removing each fix from a scratch copy).
 - Vanilla's own buildings reach about 4 % at their last level.
+
+## BLOD-3: LOD1–3 barely shrink, so their switches save almost nothing
+
+- **Status:** FIX BUILT (2026-11-14), in the fixes pack on the rig, not yet seen in game | Confidence: MEDIUM
+- **Found by:** JGdaCaesar (1212 team, 2026-11-14): median triangles kept per step 88 / 99 / 97 / 48 %, e.g. `mk_gho_mosque_03` 31387 / 30716 / 30143 / 29826 / 13036. He also noted the group (mesh) count is the same at every level on 110 of 128 models, so no level saves draw calls; see "Draw calls" below.
+- **Root cause (code, not modelling):** 1212's meshes are unwrapped in small uv islands (median triangles per island: 2 on the timbered 3-storey house, 6 on the guildhall, 8 on mosque_03). In strict levels a record may only move if a record of its own island sits at the target (`_moved_record`'s partner rule), which almost no record on an island edge has. Raising LOD1–3's error limits 4× moved mosque_03 only from 0.95 to 0.93 at LOD3. Vanilla's buildings are as fragmented (median 2–8 triangles per island in a sample of 8 with 5 LODs) and still keep 0.38–0.71 at LOD1, so CA's LODs let seams move.
+- **Why the rule was too strict:** a seam cannot open as a hole in any level, because every record of a node moves to the same position bytes. The Krakau gaps (BLOD-2) need open borders moving or pieces dropped. The partner rule only keeps the texture exact at seams.
+- **Fix:** `Level` gains `seams` (default False, so unit LODs are unchanged). A level with free seams lets a record without a partner take its uv from its own triangles' affine mapping at the target (as free levels do, refused when they disagree by more than `UV_TOLERANCE`); open borders and small pieces keep the strict rules. LOD1–3 of `BUILDING_LEVELS` free their seams; error limits unchanged.
+- **Proof:** `tools/test_rmv2_lod.py` `FreeSeamTest`: an unwelded plane (one uv island per triangle) reduces with its area and outline kept, and every record stays on its own island's mapping; a seam-split plane keeps its open border; free seams drop no small piece; `seams` defaults to strict. Each test that checks the fix fails with the fix removed (scratch copy). All 184 tool tests pass.
+- **Result:** triangles across all 133 models 917,497 / 715,713 / 624,641 / 493,669 / 291,920, so **100 / 78 / 68 / 54 / 32 %** (before: 100 / 83 / 81 / 76 / 31 %). Median kept per step 0.83 / 0.89 / 0.81 / 0.61 (before 0.88 / 0.99 / 0.97 / 0.48). mosque_03: 31387 / 27864 / 21403 / 17085 / 13036. LOD1 stays near 0.8 because one pixel at 50 m is 0.04 m.
+- **Risk:** small texture shifts at island edges, within about a pixel where each level starts. No new gap risk (borders and pieces are as before).
+- **In-game (to do):** Krakau close-up as in check 2 below: no gaps, no sliding or stretched textures at the 50 / 100 / 200 m switches; then one MP siege on the rig.
+
+### Draw calls (JG's second point)
+
+Every one of the 531 groups in the 133 models has its own material and textures, so there is nothing to merge, and no group is under 2 m across, so none can be dropped whole at distance. Vanilla's far LODs mostly keep LOD0's group count too. Fewer draw calls would need a baked one-material atlas for LOD4 (re-unwrap, bake LOD0's textures; the dirtmap material tiles, so atlasing the existing textures does not work), which only helps beyond 400 m. Measure first: a RenderDoc capture of a Prag siege frame, counting `mk_` draw calls against the total and checking whether the engine already instances repeated models.
 
 ### Test map
 

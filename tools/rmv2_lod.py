@@ -11,13 +11,15 @@ A collapse is refused when it would flip a triangle in space or in either uv set
 about its uv at q (a curved unwrap), when it fails the link condition, or when it would join two border points
 across an interior edge (a bowtie). In a strict level a record must also
 have a partner across the collapsed edge (uv seams only shorten along themselves) and open borders only slide
-along the border. A free level drops both rules, keeping only the error limit, and removes separate pieces smaller
-than twice its error limit.
+along the border. A level with free seams drops the first rule: a record without a partner takes its uv from its
+own triangles' mapping at q. Seams cannot open either way, since every record of a node moves to the same bytes.
+A free level drops both rules, keeping only the error limit, and removes separate pieces smaller than twice its
+error limit.
 
 Each Level gives its visibility distance, the smallest share of LOD0's triangles it may keep, an error limit in
 model units (metres: the root of the summed squared distances to the surfaces merged into a node, so never
-less than the largest of them) and whether it is free. Levels are made
-one after the other from the same mesh; when a level turns free, every live edge is tried again.
+less than the largest of them), whether it is free and whether its seams are free (implied by free). Levels are
+made one after the other from the same mesh; when a level loosens a rule, every live edge is tried again.
 
 The game ignores the distances stored in a model: it picks the LOD from warscape_rigid_lod_range by the model's
 LOD count (in 1212 with Sol's table, 5 LODs switch at 50 / 100 / 200 / 400 m). So a model that changes gets every
@@ -31,7 +33,7 @@ import struct
 
 import attila_rmv2 as rmv2
 
-Level = collections.namedtuple("Level", "distance share max_error free")
+Level = collections.namedtuple("Level", "distance share max_error free seams", defaults=(False,))
 
 
 class Layout(collections.namedtuple("Layout", "node_end uv_offset uv_halves skinned")):
@@ -112,6 +114,7 @@ class _Simplifier:
     def __init__(self, groups, layout=STATIC, double_sided=False):
         self.groups, self.layout = groups, layout
         self.strict = True
+        self.strict_seams = True
         self.rec, self.rec_group, self.rec_node = [], [], []
         self.node_pos, self.node_raw, node_of_pos = [], [], {}
         self.rec_ids = [{} for _ in groups]
@@ -242,7 +245,7 @@ class _Simplifier:
             return None
         if partners:
             return self.layout.moved(self.rec[a], self.node_raw[q], partners.pop())
-        if self.strict:
+        if self.strict_seams:
             return None
         found, size = [], 0.0
         for tid in tids:
@@ -384,16 +387,22 @@ class _Simplifier:
                 self.alive_node[n] = False
 
     def run(self, stages):
-        """stages: [(target triangle count, error limit, free)]; returns the live triangles after each, as (id, records)."""
+        """stages: [(target triangle count, error limit, free, free seams)]; returns the live triangles after each,
+        as (id, records)."""
         snaps = []
-        for target, limit, free in stages:
+        for target, limit, free, seams in stages:
+            loosened = False
+            if (free or seams) and self.strict_seams:
+                self.strict_seams = False
+                loosened = True
             if free and self.strict:
                 self.strict = False
+                loosened = True
+            if free:
                 self.drop_small_pieces(2 * limit)
+            if loosened:
                 self.heap = []
                 self._push_all()
-            elif free:
-                self.drop_small_pieces(2 * limit)
             while self.heap and self.alive_count > target:
                 err, p, q, vp, vq = self.heap[0]
                 if err > limit:
@@ -446,7 +455,7 @@ def make_lods(model, levels, double_sided=False):
         raise ValueError("unsupported materials " + ", ".join(f"{g.material} (stride {g.stride})" for g in lod0.groups))
     s = _Simplifier(lod0.groups, layouts.pop(), double_sided)
     total = s.alive_count + len(s.twin)
-    snaps = s.run([(int(lv.share * s.alive_count), lv.max_error, lv.free) for lv in levels])
+    snaps = s.run([(int(lv.share * s.alive_count), lv.max_error, lv.free, lv.seams) for lv in levels])
     if not snaps[-1] or len(snaps[-1]) > MIN_GAIN * total:
         return model
     lods = [lod0]
