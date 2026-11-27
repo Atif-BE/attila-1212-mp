@@ -35,3 +35,5 @@ Tab-separated: turn, acting faction, kind, then kind-specific fields.
 **Not traced:** model RNG draws made directly through `cm:model():random_percent` (they cannot be wrapped passively). They show up indirectly when later `R`/`C`/`X` lines diverge.
 
 **v16 (S-017, AGS-1):** `add_agent_experience` is a traced `C` command and `CharacterCreated` a model `E` event (with the character's cqi and faction), so the rig can check that new agents and their starting skills match on both PCs (`notes/mechanics/mechanics_agent_skills.md`).
+
+**v17 (S-015, PFAV-8):** `CharacterSkillPointAllocated` and `CharacterGarrisonTargetAction` are model `E` events (with the character's cqi and faction). Neither has been seen in MP; the rig shows whether each fires on the owner's PC only or on every PC (`notes/mechanics/pope/mechanics_pope_favour.md`). Either way the favour script sends from the owner's PC only.

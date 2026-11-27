@@ -10,7 +10,7 @@ if MK1212_MP_TRACER_DISABLED then
 	return;
 end
 
-local TRACER_VERSION = "16";
+local TRACER_VERSION = "17";
 local LOG_FOLDER = "MK1212_mptrace";
 local FLUSH_EVERY = 500;
 local BUFFER_CAP = 50000;
@@ -407,7 +407,7 @@ local MODEL_EVENTS = {
 	"RegionResettled", "CharacterBecomesFactionLeader", "FactionReligionConverted", "FactionEncountersOtherFaction",
 	"UnitTrained", "CharacterParticipatedAsSecondaryGeneralInBattle", "CharacterPostBattleRelease",
 	"CharacterPostBattleSlaughter", "CharacterPostBattleEnslave",
-	"IncidentOccuredEvent", "DilemmaIssuedEvent", "CharacterCreated",
+	"IncidentOccuredEvent", "DilemmaIssuedEvent", "CharacterCreated", "CharacterSkillPointAllocated", "CharacterGarrisonTargetAction",
 };
 
 local LOCAL_EVENTS = {

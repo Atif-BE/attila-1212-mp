@@ -580,14 +580,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 16", function()
+test("the header reports tracer version 17", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "16")
+	eq(version, "17")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -1082,4 +1082,19 @@ test("AGS-1: add_agent_experience calls and CharacterCreated events are logged, 
 	end
 	eq(event, "character=1201;character_faction=mk_fact_vassal")
 	eq(command, "character_cqi:1201,8")
+end)
+
+test("PFAV-8: CharacterSkillPointAllocated and CharacterGarrisonTargetAction are logged as model events, so the rig shows on which PCs they fire", function()
+	local m, env, written = machine()
+	local vassal = m.cm:model():world():faction_by_key("mk_fact_vassal")
+	local agent = function() return { command_queue_index = function() return 1301 end, faction = function() return vassal end } end
+	m.fire("CharacterSkillPointAllocated", { character = agent })
+	m.fire("CharacterGarrisonTargetAction", { character = agent })
+	fire_turn(m, "mk_fact_vassal")
+	local events = {}
+	for _, f in ipairs(lines_of(trace_text(written), "E")) do
+		if f[4] == "CharacterSkillPointAllocated" or f[4] == "CharacterGarrisonTargetAction" then events[f[4]] = f[5] end
+	end
+	eq(events, { CharacterSkillPointAllocated = "character=1301;character_faction=mk_fact_vassal",
+		CharacterGarrisonTargetAction = "character=1301;character_faction=mk_fact_vassal" })
 end)
