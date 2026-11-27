@@ -187,10 +187,10 @@ test("S-007 SP: the listeners are the new original's, the College's included", f
 		"Add_Pope_College_Listeners", "Add_Pope_UI_Listeners" })
 end)
 
-test("S-007 MP: favour, priest bundles, crusades and the MP pope UI are registered; the SP College and pope UI are not", function()
+test("S-012 MP: favour, priest bundles, crusades, the College and the MP pope UI are registered; the SP pope UI is not", function()
 	local called, env = registered(true, false)
 	eq(called, { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_Pope_College", "Add_Crusade_Event_Listeners",
-		"Add_Pope_UI_MP_Listeners" })
+		"Add_Pope_College_Listeners", "Add_Pope_UI_MP_Listeners" })
 	eq(env.AUTOMATIC_POPE_SELECTION, true)
 end)
 
@@ -217,7 +217,11 @@ test("S-007 MP: a Pope's death with two humans gives one succession in the round
 	})
 	eq(env.CURRENT_POPE, 2)
 	eq(env.CONCLAVE_VACANCY_TURN, 0)
-	eq(#only(a, { "show_message_event" }), 2)
+	local new_pope = {}
+	for _, e in ipairs(only(a, { "show_message_event" })) do
+		if e[3] == "message_event_text_text_mk_event_pope_new_pope_title" then table.insert(new_pope, e[2]) end
+	end
+	eq(new_pope, BOTH)
 	eq_log(a.log, b.log)
 	eq_log(a.draws, b.draws)
 end)

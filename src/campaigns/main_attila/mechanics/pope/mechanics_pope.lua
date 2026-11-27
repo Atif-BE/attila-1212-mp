@@ -59,17 +59,13 @@ function Add_Pope_Listeners()
 	--Add_Pope_Mission_Listeners();
 	Add_Player_Priest_Listeners_Pope_College();
 	Add_Crusade_Event_Listeners();
+	Add_Pope_College_Listeners();
 
 	if cm:is_multiplayer() == false then
-		Add_Pope_College_Listeners();
 		Add_Pope_UI_Listeners();
 	else
 		AUTOMATIC_POPE_SELECTION = true;
 		Add_Pope_UI_MP_Listeners();
-
-		if next(POPE_REGNAL_COUNT) == nil then
-			Init_Regnal_Count_Pope_College();
-		end
 	end
 	
 	local faction = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
@@ -321,6 +317,14 @@ end
 function Pope_Changeover_Automatic()
 	local name, age = Get_Roman_Candidate_Pope();
 	local previous_controller = Set_Papal_Controller(PAPAL_STATES_KEY);
+
+	if cm:is_multiplayer() then
+		local curia = Get_Curia_Candidate_Pope_College(CURRENT_POPE, name);
+
+		if curia.key then
+			Remove_Cardinal_Pope_College(curia.key, "elected Pope");
+		end
+	end
 
 	Pope_Changeover(name, age, previous_controller);
 end

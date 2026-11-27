@@ -156,6 +156,19 @@ docs = "notes/mechanics/pope/mechanics_pope.md"
 touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope.lua", "campaigns/main_attila/mechanics/pope/mechanics_pope_favour.lua"] }
 
 [[component]]
+id = "pope_college"
+title = "College of Cardinals in MP: each realm's cardinals, pensions and approaches, once-per-round turn processing, fixed loop order"
+findings = ["PCOL-3", "PCOL-4", "PCOL-5", "PCOL-6"]
+owner = "Atif-BE"
+format = ["lua"]
+status = "dev"
+targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
+mp_safe = "untested"
+requires = ["pope"]
+docs = "notes/mechanics/pope/mechanics_pope_college.md"
+touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_college.lua"] }
+
+[[component]]
 id = "crusades"
 title = "Crusades in MP: recruitment caps per faction and Join crusade through MP_Send, crusade dilemmas otherwise"
 findings = ["CRUS-1..5", "CRUS-7..12", "PUI-1", "PUI-2", "PUI-5", "PUI-6"]

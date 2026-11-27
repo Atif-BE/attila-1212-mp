@@ -21,6 +21,8 @@
 -- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army, traits = { key = level } } }
 -- (trait_level is -1 for a trait the character lacks; force_add_trait is only logged and changes no level), a force's
 -- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
+-- A detail's type = "dignitary" etc. answers character_type, forename answers get_forename, and
+-- cm:model():character_for_command_queue_index finds it by its cqi while it is listed.
 -- These are read live, so a test can change them, or empty the lists, between turns.
 --
 -- Population: factions[i].sieges = { region_key = true } (garrison under siege), food_shortage = true, techs = { keys }.
@@ -86,7 +88,7 @@ local function new_rng(seed)
 	return function()
 		state = (state * 16807) % 2147483647
 		return state
-	end
+	end, function() return state end
 end
 
 local function strict(name, t)
@@ -109,7 +111,9 @@ function Mock.new(opts)
 	opts = opts or {}
 	local m = { log = {}, draws = {}, listeners = {}, saving = {}, loading = {}, saved = {}, first_tick_callbacks = {},
 		session_callbacks = {}, session_started = opts.session ~= false, timers = {}, ui_created_callbacks = {} }
-	local next_raw = new_rng(opts.seed or 1)
+	local next_raw, rng_state = new_rng(opts.seed or 1)
+	-- The model RNG's position, which the engine keeps in the save: Mock.new({ seed = m.rng_state() }) resumes it on a reloaded machine.
+	m.rng_state = rng_state
 	local next_cqi = 1000
 
 	local model = {}
@@ -132,7 +136,7 @@ function Mock.new(opts)
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
 	local faction_by_cqi = {}
 	local characters_by_cqi = {}
-	local force_general_finders, force_finders, removed_characters = {}, {}, {}
+	local force_general_finders, force_finders, removed_characters, detail_finders = {}, {}, {}, {}
 	-- relations[kind][a .. "|" .. b] = true, stored both ways.
 	local relations = { allied = {}, war = {} }
 	local function set_relation(kind, a, b, on)
@@ -159,27 +163,38 @@ function Mock.new(opts)
 		for _, cqi in ipairs(f.character_cqis or {}) do
 			table.insert(characters, strict("character", { command_queue_index = function() return cqi end }))
 		end
+		local function detail_character(c)
+			return strict("character", {
+				is_null_interface = function() return false end,
+				command_queue_index = function() return c.cqi end,
+				cqi = function() return c.cqi end,
+				character_type = function(_, t) return (c.type or "general") == t end,
+				get_forename = function() return c.forename or "names_name_mock" end,
+				logical_position_x = function() return c.x end,
+				logical_position_y = function() return c.y end,
+				rank = function() return c.rank end,
+				age = function() return c.age end,
+				loyalty = function() return c.loyalty end,
+				gravitas = function() return c.gravitas end,
+				is_faction_leader = function() return c.leader == true end,
+				has_military_force = function() return c.army == true end,
+				faction = function() return faction end,
+				trait_level = function(_, key) return (c.traits or {})[key] or -1 end,
+				has_trait = function(_, key) return (c.traits or {})[key] ~= nil end,
+			})
+		end
 		local function current_characters()
 			local list = {}
 			for _, c in ipairs(characters) do table.insert(list, c) end
-			for _, c in ipairs(f.character_details or {}) do
-				table.insert(list, strict("character", {
-					command_queue_index = function() return c.cqi end,
-					logical_position_x = function() return c.x end,
-					logical_position_y = function() return c.y end,
-					rank = function() return c.rank end,
-					age = function() return c.age end,
-					loyalty = function() return c.loyalty end,
-					gravitas = function() return c.gravitas end,
-					is_faction_leader = function() return c.leader == true end,
-					has_military_force = function() return c.army == true end,
-					faction = function() return faction end,
-					trait_level = function(_, key) return (c.traits or {})[key] or -1 end,
-					has_trait = function(_, key) return (c.traits or {})[key] ~= nil end,
-				}))
-			end
+			for _, c in ipairs(f.character_details or {}) do table.insert(list, detail_character(c)) end
 			return list
 		end
+		-- character_for_command_queue_index finds them too (after governors and force generals), while still listed.
+		table.insert(detail_finders, function(cqi)
+			for _, c in ipairs(f.character_details or {}) do
+				if c.cqi == cqi then return detail_character(c) end
+			end
+		end)
 		local function make_force(fc)
 			local force
 			local general = strict("character", {
@@ -417,6 +432,10 @@ function Mock.new(opts)
 		for _, find in ipairs(force_general_finders) do
 			local general = find(cqi)
 			if general then return general end
+		end
+		for _, find in ipairs(detail_finders) do
+			local character = find(cqi)
+			if character then return character end
 		end
 		return null_interface
 	end
