@@ -30,13 +30,15 @@ local function machine(net, local_faction, opts)
 	local m = Mock.new({ multiplayer = opts.sp ~= true, local_faction = local_faction, turn = 11, new_game = true, factions = factions })
 	m.factions_config = factions
 	local env = Scenario.load(m, { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "common/mk1212_mp_send.lua",
-		"mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_crusades.lua", "mechanics/pope/mechanics_pope_ui.lua" })
+		"mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_college.lua", "mechanics/pope/mechanics_pope_crusades.lua",
+		"mechanics/pope/mechanics_pope_ui.lua" })
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
 	env.POPE_CONTROLLING_FACTION = "mk_fact_papacy"
 	env.PAPAL_STATES_KEY = "mk_fact_papacy"
 	env.FACTION_EXCOMMUNICATED = {}
 	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
+	env.Pope_Turns_Per_Year = function() return 2 end -- mechanics_pope.lua
 	env.SpawnValidSettlement = function() return false end
 	env.Cutscene_Play = function() end
 	env.Add_Pope_Favour = function() end
@@ -91,7 +93,6 @@ local function session(opts)
 	cenv.Add_MP_Send_Listeners()
 	net.deliver()
 	for _, m in ipairs({ hm, cm_ }) do
-		m.env.NEXT_CRUSADE_MESSAGE_TURN = -1
 		turn_start(m, FRANCE)
 		m.env.CHARACTERS_ON_CRUSADE = { 12, 15, 16, 21 }
 	end
@@ -237,7 +238,6 @@ test("PUI-2: the refresh after a recruit never fires the auto-merge shortcut in 
 	end
 	eq(hui.shortcuts, nil)
 	local sp, spenv, spui = machine(Net.new(), FRANCE, { sp = true })
-	spenv.NEXT_CRUSADE_MESSAGE_TURN = -1
 	turn_start(sp, FRANCE)
 	click_card(sp, spenv, 12, unit_of(spenv))
 	eq(spui.shortcuts, 1)
@@ -255,7 +255,6 @@ end)
 test("PUI-2 SP: unchanged, the card recruits into the selected army and uses up 1212's shared cap", function()
 	local net = Net.new()
 	local m, env = machine(net, FRANCE, { sp = true })
-	env.NEXT_CRUSADE_MESSAGE_TURN = -1
 	turn_start(m, FRANCE)
 	local unit = unit_of(env)
 	local cap = env.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit]

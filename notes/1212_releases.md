@@ -107,4 +107,6 @@ Since S-003 the suite is green again: the crusade test stubs `Pope_Turns_Per_Yea
 
 Since S-005 the HRE SP test passes and is a `test()` again. Suite: 1022 passed, 0 failed, 9 pending (the S-009 crusade rows).
 
+Since S-009 (2026-11-27) the crusade test is rewritten on upstream's flow: every SP scenario above is a `test()` comparing `src/` with the new `original/` (18 in all), and nothing is pending.
+
 S-009 reworks `mechanics_pope_crusades_test.lua` on upstream's crusade flow (its SP tests are then checked against the new `original/`). The SP-equivalence tests for the other changed overrides (common, pope, favour, UI, population, DFN, story, invasions) still pass: they only cover paths that upstream left alone. Each rebase story re-checks them against the new upstream mechanics.

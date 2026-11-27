@@ -1,6 +1,7 @@
 -- PUI-5 (TWASE_PLAN phase 6, step 3): with TWASE on every machine, the army's "Join crusade" button acts in MP as in
--- SP (the bundle on the army clicked, and the faction joins on its first army), on every machine through MP_Send,
--- and no join dilemma is offered. PUI-6: the list of armies on crusade is wiped when a crusade ends or begins.
+-- SP (1212 25.11.26, S-009: the bundle and a point of favour for each army pledged, and the faction joins on its first
+-- army), on every machine through MP_Send. 1212's join dilemma is offered either way. PUI-6: the list of armies on
+-- crusade is wiped when a crusade ends or begins.
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -12,7 +13,7 @@ local CAIRO = "att_reg_aegyptus_oxyrhynchus"
 local JERUSALEM = "att_reg_palaestinea_aelia_capitolina"
 local ATTACK_KEY = "mk_mission_crusades_take_cairo_fifth_crusade"
 local FRANCE, HUNGARY, TARGET = "mk_fact_france", "mk_fact_hungary", "mk_fact_ayyubids"
-local JOIN_5 = "mpfix_crusade_join_5"
+local JOIN_CAIRO = "mk_dilemma_crusades_join_aegyptus_oxyrhynchus"
 
 local function world()
 	return {
@@ -31,13 +32,15 @@ local function machine(net, local_faction, opts)
 	opts = opts or {}
 	local m = Mock.new({ multiplayer = opts.sp ~= true, local_faction = local_faction, turn = 11, new_game = true, factions = world() })
 	local env = Scenario.load(m, { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "common/mk1212_mp_send.lua",
-		"mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_crusades.lua", "mechanics/pope/mechanics_pope_ui.lua" })
+		"mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_college.lua", "mechanics/pope/mechanics_pope_crusades.lua",
+		"mechanics/pope/mechanics_pope_ui.lua" })
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
 	env.POPE_CONTROLLING_FACTION = "mk_fact_papacy"
 	env.PAPAL_STATES_KEY = "mk_fact_papacy"
 	env.FACTION_EXCOMMUNICATED = {}
 	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
+	env.Pope_Turns_Per_Year = function() return 2 end -- mechanics_pope.lua
 	env.SpawnValidSettlement = function() return false end
 	env.PopulateCrusaderRecruitmentPanel = function() end
 	env.Cutscene_Play = function() end
@@ -87,7 +90,6 @@ local function session(opts)
 	cenv.Add_MP_Send_Listeners()
 	net.deliver()
 	for _, m in ipairs({ hm, cm_ }) do
-		m.env.NEXT_CRUSADE_MESSAGE_TURN = -1
 		turn_start(m, FRANCE)
 	end
 	return net, hm, henv, hui, cm_, cenv, cui
@@ -131,7 +133,7 @@ test("PUI-5: with the path on, the join button puts the bundle on the army click
 		{ "force_diplomacy", FRANCE, TARGET, "peace", false, false },
 		{ "force_diplomacy", TARGET, FRANCE, "peace", false, false },
 		{ "trigger_mission", FRANCE, ATTACK_KEY },
-		{ "Add_Pope_Favour", FRANCE, 2, "joined_crusade" },
+		{ "Add_Pope_Favour", FRANCE, 1, "joined_crusade" },
 	})
 	eq_log(join_log(cm_), join_log(hm))
 	eq({ henv.CHARACTERS_ON_CRUSADE, cenv.CHARACTERS_ON_CRUSADE }, { { 12 }, { 12 } })
@@ -140,7 +142,7 @@ test("PUI-5: with the path on, the join button puts the bundle on the army click
 	eq(hm.saved, cm_.saved)
 end)
 
-test("PUI-5: a second army of a joined faction joins on its own: its bundle only, no second war or mission", function()
+test("PUI-5: a second army of a joined faction joins on its own: its bundle and favour only, no second war or mission", function()
 	local net, hm, henv, _, cm_, cenv = session()
 	click_join(hm, henv, 12)
 	net.deliver()
@@ -148,8 +150,11 @@ test("PUI-5: a second army of a joined faction joins on its own: its bundle only
 	click_join(hm, henv, 11)
 	net.deliver()
 	local log = join_log(hm)
-	eq_log({ log[before + 1] }, { { "apply_effect_bundle_to_characters_force", "mk_bundle_army_crusade", 11, 0, true } })
-	eq(#log, before + 1)
+	eq_log({ log[before + 1], log[before + 2] }, {
+		{ "apply_effect_bundle_to_characters_force", "mk_bundle_army_crusade", 11, 0, true },
+		{ "Add_Pope_Favour", FRANCE, 1, "joined_crusade" },
+	})
+	eq(#log, before + 2)
 	eq_log(join_log(cm_), log)
 	eq(cenv.CHARACTERS_ON_CRUSADE, { 12, 11 })
 end)
@@ -181,13 +186,14 @@ test("PUI-5: a click that isn't valid in the model is dropped the same way on ev
 	eq(#join_log(hm), before, "an old crusade's click")
 end)
 
-test("PUI-5: with the path on, no join dilemma is offered; with it off, it is, and the button sends nothing", function()
-	local _, hm = session()
-	for _, e in ipairs(join_log(hm)) do ok(e[1] ~= "trigger_dilemma", "a join dilemma with the path on") end
+test("S-009: 1212's join dilemma is offered with the path on and off, as in SP; with it off the button sends nothing", function()
+	for _, opts in ipairs({ {}, { client = { no_twase = true } } }) do
+		local _, hm = session(opts)
+		local asked = 0
+		for _, e in ipairs(join_log(hm)) do if e[1] == "trigger_dilemma" and e[3] == JOIN_CAIRO then asked = asked + 1 end end
+		eq(asked, 1)
+	end
 	local net, hm2, henv2 = session({ client = { no_twase = true } })
-	local asked = false
-	for _, e in ipairs(join_log(hm2)) do if e[1] == "trigger_dilemma" and e[3] == JOIN_5 then asked = true end end
-	ok(asked, "no join dilemma with the path off")
 	click_join(hm2, henv2, 12)
 	eq(#net.queue, 0)
 end)
@@ -215,17 +221,14 @@ test("PUI-5: the client's own click joins its army at its turn, on every machine
 	ok(henv.HasValue(henv.CURRENT_CRUSADE_FACTIONS_JOINED, HUNGARY), "Hungary did not join")
 end)
 
-test("PUI-5: a dilemma offered before the path came on, answered after a click, does nothing more", function()
+test("PUI-5: the join dilemma answered after a click has joined the realm does nothing more", function()
 	local net, hm, henv, _, cm_, cenv = session()
-	for _, env in ipairs({ henv, cenv }) do
-		table.insert(env.MP_CHOICE_PENDING, { faction = FRANCE, dilemma = JOIN_5, turn = 11, data = { crusade = "5" } })
-	end
 	click_join(hm, henv, 12)
 	net.deliver()
 	local before = #join_log(hm)
 	for _, m in ipairs({ hm, cm_ }) do
 		local f = faction(m, FRANCE)
-		m.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return JOIN_5 end, choice = function() return 0 end })
+		m.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return JOIN_CAIRO end, choice = function() return 0 end })
 	end
 	eq(#join_log(hm), before)
 	eq_log(join_log(cm_), join_log(hm))
@@ -264,7 +267,7 @@ end)
 test("PUI-5: an army that joined through the dilemma is recorded, so its button can't give the bundle again", function()
 	local net, hm, henv, _, cm_, cenv = session({ client = { no_twase = true } })
 	local f = faction(hm, FRANCE)
-	hm.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return JOIN_5 end, choice = function() return 0 end })
+	hm.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return JOIN_CAIRO end, choice = function() return 0 end })
 	eq(henv.CHARACTERS_ON_CRUSADE, { 11 })
 end)
 
@@ -277,7 +280,6 @@ test("PUI-6: the armies on crusade are wiped when the crusade ends (MP and SP), 
 	eq({ henv.CHARACTERS_ON_CRUSADE, cenv.CHARACTERS_ON_CRUSADE }, { {}, {} })
 	local sp = machine(Net.new(), FRANCE, { sp = true })
 	sp.env.CHARACTERS_ON_CRUSADE = { 11 }
-	sp.env.NEXT_CRUSADE_MESSAGE_TURN = -1
 	turn_start(sp, FRANCE)
 	ok(sp.env.CRUSADE_ACTIVE, "SP crusade did not begin")
 	eq(sp.env.CHARACTERS_ON_CRUSADE, {}) -- an old save's list from an earlier crusade
@@ -289,7 +291,6 @@ end)
 test("PUI-5 SP: unchanged, the button joins with the selected army and sends nothing", function()
 	local net = Net.new()
 	local m, env = machine(net, FRANCE, { sp = true })
-	env.NEXT_CRUSADE_MESSAGE_TURN = -1
 	turn_start(m, FRANCE)
 	local before = #join_log(m)
 	click_join(m, env, 12)
