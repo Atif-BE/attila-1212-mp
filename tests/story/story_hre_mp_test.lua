@@ -1,5 +1,5 @@
 -- STORY-HRE: 1212's HRE and Sicily story runs in MP with HRE itself. The 10-turn realm peace, Sicily's war and the
--- pretender's mission are the same on every machine. Sicily's own crusade dilemma stays SP-only: in MP every human
+-- pretender's mission are the same on every machine. Sicily's own crusade dilemma is gone (removed upstream in 25.11.26): every human
 -- Catholic is already asked through mpfix_crusade_*.
 
 local Mock = require("lib/mock_cm")
@@ -112,16 +112,28 @@ test("STORY-HRE: on in MP, in story/main.lua, whenever the story is", function()
 	eq(called, { "Aragon", "England", "France", "Hungary", "Reconquista", "HRE", "Sicily", "World" })
 end)
 
-test("STORY-HRE: in MP a human emperor Sicily gets no second crusade question; SP still does", function()
-	local function run_crusade(multiplayer)
-		local m, env = machine({ multiplayer = multiplayer, bavaria_human = multiplayer })
+test("SSIC-2: given a Sicily campaign, when a crusade is under way, then no removed dilemma key is triggered", function()
+	local REMOVED = { mk_dilemma_story_sicily_join_crusade = true, mk_dilemma_crusades_join_fifth_crusade = true }
+	local function run_crusade(multiplayer, sicily_human)
+		local m, env = machine({ multiplayer = multiplayer, sicily_human = sicily_human, bavaria_human = multiplayer })
+		local excommunicated = {}
+		env.Force_Excommunication = function(key) table.insert(excommunicated, key) end
 		env.mkHRE.emperor_key = "mk_fact_sicily"
 		env.CRUSADE_ACTIVE = true
-		m.set_turn(5)
-		turn_start(m, "mk_fact_sicily")
-		turn_start(m, "mk_fact_sicily") -- SICILY_BECAME_EMPEROR is set on the first
-		return count(m.log, "trigger_dilemma")
+		for turn = 5, 7 do
+			m.set_turn(turn)
+			turn_start(m, "mk_fact_sicily")
+		end
+		local removed = {}
+		for _, e in ipairs(m.log) do
+			if e[1] == "trigger_dilemma" and REMOVED[e[3]] then table.insert(removed, e[3]) end
+		end
+		return removed, excommunicated, env
 	end
-	eq(run_crusade(true), 0)
-	eq(run_crusade(false), 1)
+	for _, case in ipairs({ { true, true }, { false, true }, { true, false }, { false, false } }) do
+		local removed, excommunicated, env = run_crusade(case[1], case[2])
+		eq(removed, {})
+		eq(excommunicated, {})
+		eq(env.SICILY_BECAME_EMPEROR, true)
+	end
 end)

@@ -49,7 +49,7 @@ Nothing ships to players until C is done. HRE stays off in MP until B.
 9. Old-save setup.
 10. `Add_HRE_Listeners` in the MP branch. Test the DFN and kingdom readers with live `mkHRE` state (HREF-1).
 
-Also done in B: 1212's HRE and Sicily story on in MP (STORY-HRE; Sicily's crusade dilemma stays SP-only, as `mpfix_crusade_*` already asks), one pretender offer at a time (HREF-9), abandoned regions (HREG-5).
+Also done in B: 1212's HRE and Sicily story on in MP (STORY-HRE; Sicily's crusade dilemma stayed SP-only, as `mpfix_crusade_*` already asks; 1212 25.11.26 removed it, SSIC-2), one pretender offer at a time (HREF-9), abandoned regions (HREG-5).
 
 **C. Human choices, through TWASE (user, 2026-11-03). Done 2026-11-03 (HREU-4, HRER-6, HREF-11).** This replaces the `MP_Choice` design in the decisions table above: the panel's own buttons act, as in SP, through `MP_Send` (HREU-4), like Decisions, Annex and the crusade join button. Without TWASE on every PC the panel stays view only; no `mpfix_hre_*` dilemmas are built.
 11. Reform votes and passing a reform (`hre_reform_vote`, `hre_reform`).

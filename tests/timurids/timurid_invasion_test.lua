@@ -113,3 +113,58 @@ test("TIM-4: spawns that collide are identical on machines with different math.r
 	eq_log(a.log, b.log)
 	eq_log(a.draws, b.draws)
 end)
+
+-- TIM-5 (1212 25.11.26): the invasion start plays 1212's new cutscene once.
+local START_FACTIONS = {
+	{ name = "p1", human = true, regions = { "r_p1" } },
+	{ name = "p2", human = true, regions = { "r_p2" } },
+	{ name = "mk_fact_timurids" },
+}
+
+local function start_machine(local_faction, math_seed)
+	local m = Mock.new({ multiplayer = true, local_faction = local_faction, seed = 9, turn = 336, factions = START_FACTIONS })
+	local env = Scenario.load(m, { "common/mk1212_common.lua", "timurids/timurid_lists.lua", "timurids/timurid_invasion.lua" }, { math_seed = math_seed })
+	env.HUMAN_FACTIONS = { 101, 102 }
+	env.REGIONS_ILKHANATE = { "r_p1" }
+	local cutscenes = {}
+	env.Cutscene_Play = function(name) table.insert(cutscenes, name) end
+	env.Add_Timurid_Invasion_Listeners()
+	return m, env, cutscenes
+end
+
+local function round(m)
+	for _, key in ipairs({ "p1", "p2", "mk_fact_timurids" }) do
+		local f = m.cm:model():world():faction_by_key(key)
+		m.fire("FactionTurnStart", { faction = function() return f end })
+	end
+end
+
+test("TIM-5 MP: given the invasion start, when it fires, then Cutscene_Play is called once and both machines' logs are equal", function()
+	local function run(local_faction, math_seed)
+		local m, env, cutscenes = start_machine(local_faction, math_seed)
+		for turn = env.TIMURID_INVASION_TURN - 1, env.TIMURID_INVASION_TURN + 1 do
+			m.set_turn(turn)
+			round(m)
+		end
+		return m, cutscenes
+	end
+	local a, cut_a = run("p1", 1)
+	local b, cut_b = run("p2", 999)
+	eq(cut_a, { "mk1212_timurid_invasion" })
+	eq(cut_b, { "mk1212_timurid_invasion" })
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+end)
+
+test("TIM-5: the invasion cutscene is not played again after a save and load", function()
+	local m, env = start_machine("p1")
+	m.set_turn(env.TIMURID_INVASION_TURN)
+	round(m)
+	m.save()
+	local m2, env2, cutscenes = start_machine("p1")
+	m2.saved = m.saved
+	m2.load()
+	m2.set_turn(env2.TIMURID_INVASION_TURN)
+	round(m2)
+	eq(cutscenes, {})
+end)

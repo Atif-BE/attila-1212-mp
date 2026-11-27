@@ -31,6 +31,13 @@
 - Where: `original/campaigns/main_attila/kingdoms/kingdom_persia.lua:121-123`; achievement unlock gated SP at `:104-110`.
 - What: `Add_Character_Nickname` only writes the Lua table `CHARACTERS_TO_NICKNAMES` (display state, saved). Deterministic here. See notes/nicknames/nicknames_tracking.md.
 
+### KPER-4 — achievement names the forming faction (1212 25.11.26)
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** `Persian_Empire_Formed` passes `faction_name` to `Unlock_Achievement("achievement_king_of_kings", ...)` (`src/.../kingdoms/kingdom_persia.lua:142`), so an AI realm forming Persia unlocks nothing. SP only: the call sits in the SP branch, and upstream's `Unlock_Achievement` (`ironman/ironman_achievements.lua:287-290`) returns at once in MP.
+- **Proof:** `tests/kingdoms/kingdom_persia_test.lua`, "KPER-4 SP".
+- **Confidence reason:** one argument, SP only.
+- **In-game:** not yet tested
+
 ## Dependencies
 - `Has_Required_Regions`, `Rename_Faction` (`common/mk1212_common.lua:566-592`), `FACTIONS_DFN_LEVEL` (saved by `mechanics/mechanics_dynamic_faction_names.lua:366-378`), `Register_Decision`/`Add_Decision`/`Enable_Decision` (mechanics decisions; SP-only).
 - Saved state (`*_FACTION`, `*_REGIONS_OWNED`) is persisted consistently; listener registration depends only on the saved `*_FACTION` value, identical on every machine.

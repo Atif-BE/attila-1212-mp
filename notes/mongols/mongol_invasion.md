@@ -46,6 +46,11 @@
 - Fix direction: saved "issued" flag; loop all `HUMAN_FACTIONS`.
 
 ### MONG-5 LOW — Tolui turn-1 war declares Jochi vs Khwarazm
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** upstream now declares `cm:force_declare_war(TOLUI_KEY, KHWARAZM_KEY)` in the Tolui branch (`original/.../mongols/mongol_invasion.lua:164-165`). Our `src/` copy was rebased onto it.
+- **Proof:** `tests/mongols/mongol_invasion_test.lua`, "MONG-5": over a turn-1 round the wars are Golden Horde → Cumans and Ilkhanate → Khwarazm, in SP and MP. Against the previous code the second one was Golden Horde → Khwarazm.
+- **Confidence reason:** a single deterministic engine call on model state (an AI Tolui, at war or not), the same on every PC.
+- **In-game:** not yet tested
 - Where: `:163-164` (`cm:force_declare_war(JOCHI_KEY, KHWARAZM_KEY)` in the Tolui branch). This is a bug in both SP and MP, and deterministic.
 
 ### MONG-6 LOW — army id can repeat within a turn (deterministic, not a desync)
@@ -68,6 +73,13 @@
 - What: five spawns in the same zone and turn can produce the same (x, y), roughly 5% of the time for the Golden Horde zone. Vanilla `create_force` then registers a duplicate persistent listener and may apply `ApplyMongolInvasionBundle` to the wrong army, or skip it.
 - Why it is not a desync: since MONG-1 the coordinates are identical on all machines, so the collision happens everywhere. It is a gameplay bug.
 - Fix direction: add a per-turn spawn counter to the id.
+
+### MONG-7 — invasion cutscene (1212 25.11.26)
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** the invasion start calls `Cutscene_Play("mk1212_mongol_invasion")` (`src/.../mongols/mongol_invasion.lua:230`), inside the `MONGOL_INVASION_STARTED == false` branch, which is saved (`:457`, `:477`). `Cutscene_Play` (`common/mk1212_campaign_cutscenes.lua:59-65`) only plays a movie and a sound (`play_movie_in_ui`, `play_sound`): UI on each PC, no model state. The branch runs at the same turn start on every PC, so each player sees the movie.
+- **Proof:** `tests/mongols/mongol_invasion_test.lua`, "MONG-7": over turns 1-16 with two humans, `Cutscene_Play` is called once per machine, and the logs and draws of two machines (different local faction and `math.random` stream) are equal; after a save and load it is not played again. Against the previous code it was never called.
+- **Confidence reason:** no state change; the guard is saved model-driven state.
+- **In-game:** not yet tested. Whether the movie panel opening on an AI faction's turn start disturbs anything in MP is unseen; the crusade intro (`mechanics_pope_crusades.lua`) already does the same in MP.
 
 ## Dependencies
 - `HUMAN_FACTIONS` (common/mk1212_common.lua:15,121-125), `Get_Strongest_Faction`/`SetFactionsHostile` (common, deterministic), `REGIONS_GOLDEN_HORDE`/`REGIONS_ILKHANATE` (kingdoms/list_regions.lua), spawn zones and army strings (mongols/mongol_lists.lua, data only).

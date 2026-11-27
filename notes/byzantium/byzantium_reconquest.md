@@ -36,5 +36,12 @@
 - **Proof:** `tests/byzantium/byzantium_reconquest_panel_test.lua` (4 tests): the entry for a human Byzantine Empire, the same on machines with different local factions, registered; none for an AI one or once Rome is restored; the automatic restoration still renames and drops the entry; SP unchanged. 2 fail without the change.
 - **In-game:** not yet tested.
 
+### BYZR-5 — achievement names the restoring faction (1212 25.11.26)
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** `Roman_Empire_Restored` passes `faction_name` to `Unlock_Achievement("achievement_basileia_rhomaion", ...)` (`src/.../byzantium/byzantium_reconquest.lua:310`). SP only, as KPER-4.
+- **Proof:** `tests/byzantium/byzantium_reconquest_panel_test.lua`, "BYZR-5 SP".
+- **Confidence reason:** one argument, SP only.
+- **In-game:** not yet tested
+
 ## Dependencies
 - `BYZANTINE_EMPIRE_FACTION` (kingdoms/kingdom_byzantium.lua, saved there), `BYZ_REGIONS_*` (byzantium/byzantium_regions.lua, data), `Has_Required_Regions`/`Rename_Faction` (common), `FACTIONS_DFN_LEVEL` (dynamic faction names), `Add_Character_Nickname` (nicknames; Lua-only).

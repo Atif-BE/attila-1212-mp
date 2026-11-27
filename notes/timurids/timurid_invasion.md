@@ -49,5 +49,12 @@
 - **In-game:** not yet tested
 - Same as MONG-6, for `SpawnTimuridArmyInZone` (`timurid_invasion.lua:136`).
 
+### TIM-5 — invasion cutscene (1212 25.11.26)
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** as MONG-7: the invasion start calls `Cutscene_Play("mk1212_timurid_invasion")` (`src/.../timurids/timurid_invasion.lua:75`), inside the saved `TIMURID_INVASION_STARTED == false` branch (`:255`, `:261`). UI only.
+- **Proof:** `tests/timurids/timurid_invasion_test.lua`, "TIM-5": over turns 336-338 with two humans, `Cutscene_Play` is called once per machine and two machines' logs and draws are equal; not played again after a save and load. Against the previous code it was never called.
+- **Confidence reason:** as MONG-7.
+- **In-game:** not yet tested
+
 ## Dependencies
 - `HUMAN_FACTIONS` (common, model-derived), `REGIONS_ILKHANATE` (kingdoms/list_regions.lua), `TIMURID_SPAWN_ZONE`/army strings (timurids/timurid_lists.lua, data only), `SetFactionsHostile` (common).

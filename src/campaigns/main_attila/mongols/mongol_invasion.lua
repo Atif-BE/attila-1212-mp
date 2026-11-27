@@ -161,7 +161,8 @@ function FactionTurnStart_Mongols(context)
 		if tolui:is_human() == false then
 			if turn_number == 1 then
 				if tolui:at_war_with(khwarazm) == false then
-					cm:force_declare_war(JOCHI_KEY, KHWARAZM_KEY);
+					-- The Ilkhanate goes to war with Khwarazm (was JOCHI_KEY: the Golden Horde declared instead; fixed 2026-11-08).
+					cm:force_declare_war(TOLUI_KEY, KHWARAZM_KEY);
 				end
 			elseif turn_number == MONGOL_INVASION_TURN then
 				local valid_factions = {};
@@ -225,6 +226,8 @@ function FactionTurnStart_Mongols(context)
 				cm:force_change_cai_faction_personality(TOLUI_KEY, "att_expansionist_dominator_aggressive_variant_cultural_dislikes_sassanids");
 			end
 		end
+
+		Cutscene_Play("mk1212_mongol_invasion");
 
 		local faction_name = (cm:model():faction_for_command_queue_index(HUMAN_FACTIONS[1])):name();
 		cm:show_message_event(

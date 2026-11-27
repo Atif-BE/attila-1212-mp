@@ -9,6 +9,7 @@
 
 require("mechanics/mechanics_lists");
 
+require("mechanics/mechanics_agent_skills");
 require("mechanics/mechanics_annex_vassals");
 require("mechanics/mechanics_buffer_states");
 require("mechanics/mechanics_dynamic_faction_names");
@@ -27,6 +28,7 @@ require("mechanics/population/mechanics_population");
 
 function Mechanic_Initializer()
 	if cm:is_multiplayer() == false then
+		Add_Agent_Skills_Listeners();
 		Add_Annex_Vassals_Listeners();
 		Add_Buffer_States_Listeners();
 		Add_Decisions_Listeners();

@@ -131,3 +131,81 @@ test("MONG-6: spawns that collide are identical on machines with different math.
 	eq_log(a.log, b.log)
 	eq_log(a.draws, b.draws)
 end)
+
+-- MONG-5 / MONG-7 (1212 25.11.26): the Ilkhanate, not the Golden Horde, declares on Khwarazm, and the invasion
+-- start plays 1212's new cutscene once.
+local START_FACTIONS = {
+	{ name = "p1", human = true, regions = { "r_p1" } },
+	{ name = "p2", human = true, regions = { "r_p2" } },
+	{ name = "mk_fact_goldenhorde" }, { name = "mk_fact_ilkhanate" }, { name = "mk_fact_khwarazm" }, { name = "mk_fact_cumans" },
+}
+
+local function start_machine(multiplayer, local_faction, math_seed)
+	local factions = START_FACTIONS
+	if not multiplayer then factions = { START_FACTIONS[1], { name = "p2", regions = { "r_p2" } }, START_FACTIONS[3], START_FACTIONS[4], START_FACTIONS[5], START_FACTIONS[6] } end
+	local m = Mock.new({ multiplayer = multiplayer, local_faction = local_faction, seed = 9, turn = 1, factions = factions })
+	local env = Scenario.load(m, { "common/mk1212_common.lua", "mongols/mongol_lists.lua", "mongols/mongol_invasion.lua" }, { math_seed = math_seed })
+	env.HUMAN_FACTIONS = multiplayer and { 101, 102 } or { 101 }
+	env.REGIONS_ILKHANATE = { "r_p1" }
+	env.REGIONS_GOLDEN_HORDE = { "r_p2" }
+	env.ApplyMongolInvasionBundle = function() end
+	local cutscenes = {}
+	env.Cutscene_Play = function(name) table.insert(cutscenes, name) end
+	env.Add_Mongol_Invasion_Listeners()
+	return m, env, cutscenes
+end
+
+local function round(m, keys)
+	for _, key in ipairs(keys) do
+		local f = m.cm:model():world():faction_by_key(key)
+		m.fire("FactionTurnStart", { faction = function() return f end })
+	end
+end
+
+local function wars(log)
+	local out = {}
+	for _, e in ipairs(log) do
+		if e[1] == "force_declare_war" then table.insert(out, { e[2], e[3] }) end
+	end
+	return out
+end
+
+local ROUND = { "p1", "p2", "mk_fact_goldenhorde", "mk_fact_ilkhanate", "mk_fact_khwarazm", "mk_fact_cumans" }
+
+test("MONG-5: given the Mongol invasion starts, when its war is declared, then the Ilkhanate declares on Khwarazm in SP and MP alike", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local m = start_machine(multiplayer, "p1")
+		round(m, ROUND)
+		eq(wars(m.log), { { "mk_fact_goldenhorde", "mk_fact_cumans" }, { "mk_fact_ilkhanate", "mk_fact_khwarazm" } })
+	end
+end)
+
+test("MONG-7 MP: given the invasion start, when it fires, then Cutscene_Play is called once and both machines' logs are equal", function()
+	local function run(local_faction, math_seed)
+		local m, env, cutscenes = start_machine(true, local_faction, math_seed)
+		for turn = 1, env.MONGOL_INVASION_TURN + 1 do
+			m.set_turn(turn)
+			round(m, ROUND)
+		end
+		return m, cutscenes
+	end
+	local a, cut_a = run("p1", 1)
+	local b, cut_b = run("p2", 999)
+	eq(cut_a, { "mk1212_mongol_invasion" })
+	eq(cut_b, { "mk1212_mongol_invasion" })
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+end)
+
+test("MONG-7: the invasion cutscene is not played again after a save and load", function()
+	local m, env = start_machine(true, "p1")
+	m.set_turn(env.MONGOL_INVASION_TURN)
+	round(m, ROUND)
+	m.save()
+	local m2, env2, cutscenes = start_machine(true, "p1")
+	m2.saved = m.saved
+	m2.load()
+	m2.set_turn(env2.MONGOL_INVASION_TURN)
+	round(m2, ROUND)
+	eq(cutscenes, {})
+end)

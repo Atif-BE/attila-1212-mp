@@ -132,6 +132,12 @@ function T.new()
 				count = count + 1
 				table.insert(tests, { file = path, name = name, fn = fn })
 			end,
+			-- A test that is known to fail until the named story lands. It still runs: failing is reported as PEND,
+			-- passing fails the run so the story turns it back into test().
+			pending = function(story, name, fn)
+				count = count + 1
+				table.insert(tests, { file = path, name = name, fn = fn, story = story })
+			end,
 			eq = T.eq, ok = T.ok, raises = T.raises, eq_log = T.eq_log,
 		}, { __index = _G })
 		setfenv(chunk, env)
@@ -146,7 +152,7 @@ function T.new()
 	-- out: print-like function (defaults to print). Returns true only if at least one test ran and none failed.
 	function R.run(out)
 		out = out or print
-		local passed, failed = 0, 0
+		local passed, failed, pending = 0, 0, 0
 		local last_file
 		for _, t in ipairs(tests) do
 			if t.file ~= last_file then
@@ -158,7 +164,15 @@ function T.new()
 				if type(e) == "table" then return debug.traceback(serialize(e), 2) end
 				return debug.traceback(tostring(e), 2)
 			end)
-			if ok then
+			if t.story and ok then
+				failed = failed + 1
+				out("  FAIL " .. t.name)
+				out("       pending on " .. t.story .. " but passes now: make it a test() again")
+			elseif t.story then
+				pending = pending + 1
+				out("  PEND " .. t.name .. " (until " .. t.story .. ")")
+				out("       " .. (tostring(err):match("^[^\n]*")))
+			elseif ok then
 				passed = passed + 1
 				out("  ok   " .. t.name)
 			else
@@ -167,7 +181,7 @@ function T.new()
 				out("       " .. (tostring(err):gsub("\n", "\n       ")))
 			end
 		end
-		out(string.format("\n%d passed, %d failed", passed, failed))
+		out(string.format("\n%d passed, %d failed", passed, failed) .. (pending > 0 and string.format(", %d pending", pending) or ""))
 		return failed == 0 and passed > 0
 	end
 

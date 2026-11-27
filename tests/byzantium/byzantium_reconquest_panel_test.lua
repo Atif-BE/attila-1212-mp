@@ -253,3 +253,12 @@ test("MPC-1 MP: after 'never', losing a province and meeting the conditions agai
 	turn_start(m, "mk_fact_nicaea", 3)
 	eq(rome_log(m), { ASKED })
 end)
+
+test("BYZR-5 SP: restoring Rome names the restoring faction to Unlock_Achievement (1212 25.11.26: no achievement for an AI realm)", function()
+	local m, env = machine({ multiplayer = false })
+	local unlocked = {}
+	env.IRONMAN_ENABLED = true
+	env.Unlock_Achievement = function(key, faction_name) table.insert(unlocked, { key, faction_name }) end
+	env.Roman_Empire_Restored("mk_fact_nicaea")
+	eq(unlocked, { { "achievement_basileia_rhomaion", "mk_fact_nicaea" } })
+end)

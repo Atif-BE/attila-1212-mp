@@ -83,3 +83,40 @@ test("ENG-1/FRA-2: England holding Rouen fails France's mission; England's scrip
 	eq(france_mission_turn("mk_fact_england", true), { false })
 	eq(france_mission_turn("mk_fact_england", false), { false })
 end)
+
+-- ENG-4 (1212 25.11.26): a save from before ENG-3 still has ENGLISH_MISSION_ACTIVE with Normandy won. England's
+-- next turn start does the clean-up once.
+local function old_save_turns(multiplayer)
+	local factions = {
+		{ name = "mk_fact_france", human = multiplayer },
+		{ name = "mk_fact_england", human = true, regions = { "att_reg_lugdunensis_rotomagus" }, wars = { "mk_fact_france" } },
+		{ name = "mk_fact_earldoms" }, { name = "mk_fact_hre" },
+	}
+	local m = Mock.new({ multiplayer = multiplayer, turn = 20, factions = factions })
+	local env = Scenario.load(m, { "common/mk1212_common.lua", "story/story_england.lua" })
+	env.ENGLISH_MISSION_ACTIVE = true
+	env.ENGLAND_HRE_MESSAGE_SENT = true -- not under test
+	local england = m.cm:model():world():faction_by_key("mk_fact_england")
+	for turn = 20, 22 do
+		m.set_turn(turn)
+		env.FactionTurnStart_England({ faction = function() return england end })
+	end
+	local neutral, succeeded = 0, 0
+	for _, e in ipairs(m.log) do
+		if e[1] == "cai_strategic_stance_manager_clear_all_blocking_between_factions" and e[2] == "mk_fact_england" and e[3] == "mk_fact_france" then
+			neutral = neutral + 1
+		elseif e[1] == "override_mission_succeeded_status" and e[3] == "mk_mission_story_england_take_normandy" then
+			succeeded = succeeded + 1
+		end
+	end
+	return neutral, succeeded, env
+end
+
+test("ENG-4: given an old save where Normandy was already won, when England's turn starts, then England and France are set neutral once", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local neutral, succeeded, env = old_save_turns(multiplayer)
+		eq(neutral, 1)
+		eq(succeeded, 1)
+		eq(env.ENGLISH_MISSION_ACTIVE, false)
+	end
+end)

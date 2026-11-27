@@ -26,6 +26,14 @@
 - **Gameplay change, SP and MP (decided 2026-10-29: fix to the intent):** once England takes Normandy, `SetFactionsNeutral` clears the forced England↔France AI stances that `SetFactionsHostile` set when the war began (`:209`). France's AI then goes back to normal diplomacy with England. Before, it stayed forced-hostile forever, because nothing else clears it; the turn check at `:143-150` only re-confirms the mission. `ENGLISH_MISSION_ACTIVE` now clears, so the Normandy garrison listener is no longer re-registered on every load (`:64-71`). The test runs the real `SetFactionsNeutral`.
 - **In-game:** not yet tested
 - Where: `:311-319` (`mission_name` is a nil global), so the branch never runs and `ENGLISH_MISSION_ACTIVE` stays true until the turn check at `:143-150`. Bug in both SP and MP; deterministic.
+- **1212 25.11.26:** upstream adopted this fix (`original/.../story/story_england.lua:314-319`).
+
+### ENG-4 LOW — old saves with Normandy already won (1212 25.11.26)
+- **Status:** FIXED (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** England's turn-start Normandy check (`src/.../story/story_england.lua:143-154`) now also calls `SetFactionsNeutral(ENGLAND_KEY, FRANCE_KEY)` and clears `ENGLISH_MISSION_ACTIVE`, as `MissionSucceeded_England` does. A save from before ENG-3, where Normandy was won but the mission stayed active, gets the clean-up once. Our `src/` copy is upstream's file with only the ENG-1 hunk re-applied.
+- **Proof:** `tests/story/story_england_test.lua`, "ENG-4": with England holding Rouen and the mission still active, three England turn starts give one neutral-stance clean-up and one mission success, and the mission ends, in SP and MP. Against the previous code there was no clean-up.
+- **Confidence reason:** model state only (Rouen's owner, a saved flag), the same on every PC.
+- **In-game:** not yet tested
 
 ## Safe local-only uses
 - None. All human checks use model `is_human()`. Listener registration gated on `england:is_human()` (`:34`) is the same on every machine.

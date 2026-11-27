@@ -79,6 +79,12 @@
 - Risk (from `mk1212_mp_send.md`, Limits): `MP_Send_Available()` read in a model event differs between PCs only in the window after one PC's script state alone is new. A whole-session load is safe.
 - **Status:** DONE (2026-11-03) | Confidence: MEDIUM. The decision is synced (the handshake ran identically on the rig), but no turn start with the path on has been seen in game. **Fix:** `Decision_MP_Offer` (`mechanics_decisions.lua`), used by the 10 decision offers. **Proof:** the DEC-UI-6 tests in `mechanics_decisions_mp_send_test.lua` (path on: no dilemma; off: the dilemma; a static check that the 10 files offer through it and that annexation and crusades keep `MP_Choice_Offer`), and the Poland and Pope money end-to-end tests. **In-game:** passed on 2026-11-03, 2 instances, 1 PC: no decision dilemma came on turn 2 on either PC (see DEC-UI-5).
 
+### DEC-UI-7 — no decisions button flash (1212 25.11.26)
+- **Status:** DONE (2026-11-27, S-003: adopted from 1212 25.11.26) | Confidence: HIGH
+- **Fix:** `Highlight_Decisions_Button` is empty (`src/.../mechanics/decisions/mechanics_decisions_ui.lua:482-484`), as upstream's. The local-faction filter on the flash in `mechanics_decisions.lua` (`Highlight_Decision_For`) stays and now calls a no-op. UI only.
+- **Proof:** `tests/mechanics/decisions/mechanics_decisions_test.lua`, DEC-1 MP and SP: enabling a decision flashes no button on any machine.
+- **In-game:** not yet tested
+
 ## Safe local-only uses
 - `CreateDecisionsPanel` (`:44-71`), `Create_Decisions_Map`/`Refresh_Decisions_Map` (`:73-169`, `get_local_faction` at `:144` only colours the map), `OnComponentMouseOn_Decisions_UI` (`:171-193`), `CloseDecisionsPanel` (`:255-293`), `Highlight/Unhighlight_Decisions_Button`: UI only.
 - `FactionTurnEnd_Decisions_UI` (`:240-249`): on any human's turn end it closes the local panel. UI only; with 2 humans it may close a panel the other player has open (cosmetic).

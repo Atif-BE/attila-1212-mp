@@ -69,7 +69,7 @@ local RECORDED = {
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
 	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
-	"set_region_abandoned", "autosave_at_next_opportunity",
+	"set_region_abandoned", "autosave_at_next_opportunity", "force_change_cai_faction_personality",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).

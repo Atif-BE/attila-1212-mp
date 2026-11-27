@@ -375,3 +375,12 @@ test("MPC-1 MP: another candidate's turn start does not end a 15-turn snooze", f
 	turn_start(m, "mk_fact_ghurids")
 	eq(persia_log(m), { { "trigger_dilemma", "mk_fact_ghurids", DILEMMA } })
 end)
+
+test("KPER-4 SP: forming Persia names the forming faction to Unlock_Achievement (1212 25.11.26: no achievement for an AI realm)", function()
+	local m, env = machine({ multiplayer = false })
+	local unlocked = {}
+	env.IRONMAN_ENABLED = true
+	env.Unlock_Achievement = function(key, faction_name) table.insert(unlocked, { key, faction_name }) end
+	env.Persian_Empire_Formed("mk_fact_ghurids")
+	eq(unlocked, { { "achievement_king_of_kings", "mk_fact_ghurids" } })
+end)

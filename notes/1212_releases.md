@@ -75,7 +75,7 @@ Plus `lua_scripts/frontend_scripted.lua` (11, not overridden). "Overridden" mark
 | `text/db/mkscript_message_event_text.loc.tsv` | 340 → 435 | +99 / -4 |
 | `text/db/mkscript_missions.loc.tsv` | 93 → 661 | +568 / -0 |
 
-- **Dilemmas removed:** `mk_dilemma_crusades_join_fifth_crusade` and `mk_dilemma_story_sicily_join_crusade`. Our `src/campaigns/main_attila/story/story_sicily.lua:105` still fires the second one (S-003).
+- **Dilemmas removed:** `mk_dilemma_crusades_join_fifth_crusade` and `mk_dilemma_story_sicily_join_crusade`. Our `src/campaigns/main_attila/story/story_sicily.lua:105` fired the second one; since S-003 `src/` no longer overrides that file (SSIC-2).
 - **Dilemmas added:** `mk_dilemma_college_vote_offer_2`..`_20`, `mk_dilemma_crusades_join` plus 15 per-city `mk_dilemma_crusades_join_<region>`, `mk_dilemma_rome_conquered_catholic`, `mk_dilemma_rome_conquered_catholic_pretender` and `mk_dilemma_rome_restore_papacy`.
 - `tools/test_attila_db.py` RealDataTests round-trip all 4 of the pack's schema-covered tables and all 19 `.loc` files byte for byte. `tools/test_src_dilemmas.py` passes, so no `mpfix_` row collides with or references a removed key.
 
@@ -102,5 +102,7 @@ Before the switch the suite was 996 passed, 0 failed. After it: 984 passed, 12 f
 | same file, "SP unchanged: the Jerusalem mission" | same | S-009 |
 | same file, "SP unchanged: the random target walks 1212's own order" | same | S-009 |
 | same file, "SP unchanged: a defence army spawn" | same | S-009 |
+
+Since S-003 the suite is green again: the crusade test stubs `Pope_Turns_Per_Year` at 2 turns per year (which fixes "difficulty sets the defence army's experience" and "the random target walks 1212's own order"), and the other 10 run as `pending(story, ...)` (`tests/lib/t.lua`). They are printed as PEND, and each fails the run once it passes, so S-005 and S-009 turn them back into `test()`.
 
 S-009 reworks `mechanics_pope_crusades_test.lua` on upstream's crusade flow (its SP tests are then checked against the new `original/`). The SP-equivalence tests for the other changed overrides (common, pope, favour, UI, population, DFN, story, invasions) still pass: they only cover paths that upstream left alone. Each rebase story re-checks them against the new upstream mechanics.
