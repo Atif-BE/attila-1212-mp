@@ -257,6 +257,10 @@ COLLEGE_VOTE_OFFER = ""; -- The realm whose offer of votes waits for the player'
 COLLEGE_VOTE_OFFER_TURN = 0; -- ...the vacancy (CONCLAVE_VACANCY_TURN) it is for...
 COLLEGE_VOTE_OFFER_CARDINALS = 0; -- ...and the cardinals it sells (the price is COLLEGE_VOTE_OFFER_COST_PER_CARDINAL for each).
 COLLEGE_VOTE_PLEDGE = {}; -- Realm -> the vacancy (CONCLAVE_VACANCY_TURN) whose ballots its cardinals sold to the player.
+COLLEGE_VOTE_PLEDGE_BUYER = {};
+COLLEGE_VOTE_OFFER_MP = {};
+COLLEGE_VOTE_OFFERED_MP = {};
+CONCLAVE_MP_VOTES = {};
 POPE_REGNAL_COUNT = {}; -- Regnal name -> the highest number taken so far (filled from POPE_REGNAL_COUNT_1212 when empty).
 
 -- An election waiting for the player's vote: Rome's candidate and the late Pope. "" when none.
@@ -382,6 +386,7 @@ function Add_Pope_College_Listeners()
 		MP_Send_Register("college_pope", College_Pope_MP_Click);
 		MP_Send_Register("college_assassinate", College_Assassinate_MP_Click);
 		MP_Send_Register("college_crusade", College_Crusade_MP_Click);
+		MP_Send_Register("conclave_vote", Conclave_Vote_MP_Pope_College);
 	end
 
 	-- The College of 1212. Also replaces the College of saves from before the roster.
@@ -458,6 +463,14 @@ function FactionTurnStart_Pope_College(context)
 			-- The See is vacant: the College holds its first ballot, or votes again (not while Rome's conqueror decides its fate).
 			Log_Conclave("The See has been vacant since turn "..tostring(CONCLAVE_VACANCY_TURN)..": "..(CONCLAVE_BALLOTS == 0 and "the College holds its first ballot." or "the College votes again."));
 			Begin_Conclave_Pope_College(CONCLAVE_VACANCY_NAME, CONCLAVE_VACANCY_AGE);
+		elseif cm:is_multiplayer() and PAPAL_FAVOUR_SYSTEM_ACTIVE and CONCLAVE_VACANCY_TURN > 0 and turn_number > CONCLAVE_LAST_BALLOT_TURN
+			and not Rome_Dilemma_Pending_Pope() then
+			Begin_Conclave_MP_Pope_College();
+		end
+
+		if cm:is_multiplayer() and PAPAL_FAVOUR_SYSTEM_ACTIVE and CONCLAVE_VACANCY_TURN > 0 and COLLEGE_VOTE_OFFERED_MP[faction_name] ~= CONCLAVE_VACANCY_TURN then
+			COLLEGE_VOTE_OFFERED_MP[faction_name] = CONCLAVE_VACANCY_TURN;
+			Offer_Votes_Pope_College(faction_name);
 		end
 	end
 end
@@ -488,6 +501,8 @@ function End_Sede_Vacante_Pope_College()
 	CONCLAVE_STRAY = {};
 	CONCLAVE_TIE_ROLL = {};
 	COLLEGE_VOTE_PLEDGE = {};
+	COLLEGE_VOTE_PLEDGE_BUYER = {};
+	CONCLAVE_MP_VOTES = {};
 	Log_Conclave("The vacancy ends without an election.");
 end
 
@@ -904,15 +919,26 @@ end
 
 -- Everyone in the College, by order (bishops, priests, deacons), then longest serving:
 -- {key, name, order, title, home, support, age, appointed, nature, pope, character (priests only)}.
-function Get_Members_Pope_College()
+function Get_Members_Pope_College(read_only)
 	local members = {};
 	local order_rank = {["bishop"] = 1, ["priest"] = 2, ["deacon"] = 3};
+	local turn_number = read_only and cm:model():turn_number();
 
-	Prune_Pope_College();
+	if not read_only then
+		Prune_Pope_College();
+	end
 
 	for k, v in pairs(COLLEGE_OF_CARDINALS) do
-		table.insert(members, {key = k, name = v.name, order = v.order, title = v.title, home = v.home, support = v.support, age = Get_Cardinal_Age_Pope_College(v),
-			appointed = v.appointed, nature = v.nature, pope = v.pope, coerced = v.coerced, character = Get_Cardinal_Character_Pope_College(v)});
+		local support = v.support;
+
+		if read_only then
+			support = Get_Pruned_Support_Pope_College(v, turn_number);
+		end
+
+		if support then
+			table.insert(members, {key = k, name = v.name, order = v.order, title = v.title, home = v.home, support = support, age = Get_Cardinal_Age_Pope_College(v),
+				appointed = v.appointed, nature = v.nature, pope = v.pope, coerced = v.coerced, character = Get_Cardinal_Character_Pope_College(v)});
+		end
 	end
 
 	table.sort(members, function(a, b)
@@ -926,6 +952,27 @@ function Get_Members_Pope_College()
 	end);
 
 	return members;
+end
+
+-- Who the cardinal would support once Prune_Pope_College ran, without running it: nil if he would leave the College.
+function Get_Pruned_Support_Pope_College(cardinal, turn_number)
+	if cardinal.cqi ~= "" then
+		if not Get_Cardinal_Character_Pope_College(cardinal) or cardinal.support == PAPAL_STATES_KEY then
+			return nil;
+		end
+	elseif turn_number >= cardinal.death_turn then
+		return nil;
+	end
+
+	if cardinal.support ~= PAPAL_STATES_KEY then
+		local faction = cm:model():world():faction_by_key(cardinal.support);
+
+		if not faction or FactionIsAlive(cardinal.support) ~= true or faction:state_religion() ~= "att_rel_chr_catholic" or FACTION_EXCOMMUNICATED[cardinal.support] == true then
+			return (cardinal.cqi == "") and PAPAL_STATES_KEY or nil;
+		end
+	end
+
+	return cardinal.support;
 end
 
 ---------------------------------------------------------------------------- New cardinals
@@ -2318,8 +2365,8 @@ end
 -- draw. If fewer realms have cardinals, senior cardinals of the Curia stand in the empty places (curia = true, faction PAPAL_STATES_KEY).
 -- A realm that sold its votes to the player for this vacancy stands aside (2026-11-13): its cardinals vote for the player's man, so
 -- its own would only fill a place with no votes; the realm with the next most cardinals stands instead.
-function Get_Conclave_Candidates_Pope_College()
-	local members = Get_Members_Pope_College();
+function Get_Conclave_Candidates_Pope_College(read_only)
+	local members = Get_Members_Pope_College(read_only);
 	local parties = {};
 	local by_faction = {};
 
@@ -2348,8 +2395,8 @@ function Get_Conclave_Candidates_Pope_College()
 			return a.regions > b.regions;
 		end
 
-		local roll_a = Get_Tie_Roll_Pope_College(a.faction);
-		local roll_b = Get_Tie_Roll_Pope_College(b.faction);
+		local roll_a = read_only and (CONCLAVE_TIE_ROLL[a.faction] or 0) or Get_Tie_Roll_Pope_College(a.faction);
+		local roll_b = read_only and (CONCLAVE_TIE_ROLL[b.faction] or 0) or Get_Tie_Roll_Pope_College(b.faction);
 
 		if roll_a ~= roll_b then
 			return roll_a > roll_b;
@@ -2377,6 +2424,10 @@ function Get_Conclave_Candidates_Pope_College()
 	return members, parties;
 end
 
+function Peek_Conclave_Candidates_Pope_College()
+	return Get_Conclave_Candidates_Pope_College(true);
+end
+
 -- The cardinals who will vote for the realm's candidate (none if it can't stand one).
 function Count_Faction_Votes_Pope_College(faction_name)
 	return Can_Field_Party_Pope_College(faction_name) and Count_Faction_Supporters_Pope_College(faction_name) or 0;
@@ -2393,6 +2444,7 @@ function Open_Sede_Vacante_Pope_College(roman_name, roman_age, quiet_faction)
 	CONCLAVE_BALLOTS = 0;
 	CONCLAVE_ACCESSION = {};
 	CONCLAVE_STRAY = {};
+	CONCLAVE_MP_VOTES = {};
 	Log_Conclave("SEDE VACANTE: the cardinals gather in Rome; the first ballot is next turn (the Curia's candidate will reign as "..Name_Pope_College(roman_name)..").");
 
 	local faction_list = cm:model():world():faction_list();
@@ -2420,20 +2472,46 @@ function Get_Faction_Name_Key_Pope_College(faction_name)
 end
 
 -- The gold the waiting offer of votes asks: COLLEGE_VOTE_OFFER_COST_PER_CARDINAL for each of the realm's cardinals.
-function Get_Vote_Offer_Price_Pope_College()
+function Get_Vote_Offer_Price_Pope_College(faction_name)
+	if cm:is_multiplayer() and faction_name then
+		local offer = COLLEGE_VOTE_OFFER_MP[faction_name];
+
+		return offer and (tonumber(offer[3]) * COLLEGE_VOTE_OFFER_COST_PER_CARDINAL) or 0;
+	end
+
 	return COLLEGE_VOTE_OFFER_CARDINALS * COLLEGE_VOTE_OFFER_COST_PER_CARDINAL;
+end
+
+function Vote_Offer_Free_Pope_College(realm, player_faction_name)
+	if not cm:is_multiplayer() then
+		return true;
+	end
+
+	if COLLEGE_VOTE_PLEDGE[realm] == CONCLAVE_VACANCY_TURN then
+		return false;
+	end
+
+	for _, faction_name in ipairs(Sorted_Keys_Pope_College(COLLEGE_VOTE_OFFER_MP)) do
+		local offer = COLLEGE_VOTE_OFFER_MP[faction_name];
+
+		if faction_name ~= player_faction_name and offer[1] == realm and tonumber(offer[2]) == CONCLAVE_VACANCY_TURN then
+			return false;
+		end
+	end
+
+	return true;
 end
 
 -- The See has fallen vacant: one AI realm may offer the player its cardinals' votes in this election, for COLLEGE_VOTE_OFFER_COST_PER_CARDINAL
 -- gold for each of them. The player must stand a candidate and be able to pay; the realm is the Catholic AI realm with the most cardinals (at
 -- least COLLEGE_VOTE_OFFER_MIN_CARDINALS; ties: the larger realm), not at war with the player. A message names it with its cardinals and
 -- price, then the dilemma for that many cardinals asks (its text gets the realm's name when it opens). Returns the realm's key, or nil.
-function Offer_Votes_Pope_College()
-	if cm:is_multiplayer() then
+function Offer_Votes_Pope_College(player_faction_name)
+	if cm:is_multiplayer() and not player_faction_name then
 		return nil;
 	end
 
-	local player_faction_name = cm:get_local_faction();
+	player_faction_name = player_faction_name or cm:get_local_faction();
 	local player_faction = cm:model():world():faction_by_key(player_faction_name);
 	local members, parties = Get_Conclave_Candidates_Pope_College();
 	local standing = false;
@@ -2458,7 +2536,7 @@ function Offer_Votes_Pope_College()
 		local count = counts[faction_name] or 0;
 
 		if faction_name ~= player_faction_name and not current_faction:is_human() and count >= COLLEGE_VOTE_OFFER_MIN_CARDINALS and Can_Field_Party_Pope_College(faction_name)
-		and FactionIsAlive(faction_name) == true and not current_faction:at_war_with(player_faction) then
+		and FactionIsAlive(faction_name) == true and not current_faction:at_war_with(player_faction) and Vote_Offer_Free_Pope_College(faction_name, player_faction_name) then
 			local regions = current_faction:region_list():num_items();
 
 			if best == nil or count > best_count or (count == best_count and regions > best_regions) then
@@ -2473,10 +2551,15 @@ function Offer_Votes_Pope_College()
 		return nil;
 	end
 
-	COLLEGE_VOTE_OFFER = best;
-	COLLEGE_VOTE_OFFER_TURN = CONCLAVE_VACANCY_TURN;
-	COLLEGE_VOTE_OFFER_CARDINALS = best_count;
-	Log_Conclave(best.." offers "..player_faction_name.." the votes of its "..tostring(best_count).." cardinals for "..tostring(Get_Vote_Offer_Price_Pope_College())..
+	if cm:is_multiplayer() then
+		COLLEGE_VOTE_OFFER_MP[player_faction_name] = {best, tostring(CONCLAVE_VACANCY_TURN), tostring(best_count)};
+	else
+		COLLEGE_VOTE_OFFER = best;
+		COLLEGE_VOTE_OFFER_TURN = CONCLAVE_VACANCY_TURN;
+		COLLEGE_VOTE_OFFER_CARDINALS = best_count;
+	end
+
+	Log_Conclave(best.." offers "..player_faction_name.." the votes of its "..tostring(best_count).." cardinals for "..tostring(Get_Vote_Offer_Price_Pope_College(player_faction_name))..
 		" gold ("..tostring(COLLEGE_VOTE_OFFER_COST_PER_CARDINAL).." each).");
 	Message_Pope_College(player_faction_name, "message_event_text_text_mk_event_college_of_cardinals_vote_offer_title", Get_Faction_Name_Key_Pope_College(best),
 		"message_event_text_text_mk_event_college_of_cardinals_vote_offer_secondary_"..tostring(best_count), 701);
@@ -2493,6 +2576,11 @@ end
 -- The player's answer to the offer of votes. Accepted (choice 0; the dilemma's payload took the gold): the realm is paid, and its cardinals
 -- vote for the player's candidate on every ballot of that vacancy.
 function Answer_Vote_Offer_Pope_College(faction_name, choice)
+	if cm:is_multiplayer() then
+		Answer_Vote_Offer_MP_Pope_College(faction_name, choice);
+		return;
+	end
+
 	local realm = COLLEGE_VOTE_OFFER;
 	local price = Get_Vote_Offer_Price_Pope_College();
 
@@ -2510,6 +2598,103 @@ function Answer_Vote_Offer_Pope_College(faction_name, choice)
 	else
 		Log_Conclave(faction_name.." refuses "..realm.."'s offer of votes.");
 	end
+end
+
+function Answer_Vote_Offer_MP_Pope_College(faction_name, choice)
+	local offer = COLLEGE_VOTE_OFFER_MP[faction_name];
+
+	COLLEGE_VOTE_OFFER_MP[faction_name] = nil;
+
+	if not offer then
+		return;
+	end
+
+	local realm = offer[1];
+	local price = tonumber(offer[3]) * COLLEGE_VOTE_OFFER_COST_PER_CARDINAL;
+
+	if choice == 0 then
+		if tonumber(offer[2]) == CONCLAVE_VACANCY_TURN then
+			COLLEGE_VOTE_PLEDGE[realm] = CONCLAVE_VACANCY_TURN;
+			COLLEGE_VOTE_PLEDGE_BUYER[realm] = faction_name;
+		end
+
+		cm:treasury_mod(realm, price);
+		Log_Conclave(faction_name.." pays "..tostring(price).." for the votes of "..realm.."'s cardinals.");
+	else
+		Log_Conclave(faction_name.." refuses "..realm.."'s offer of votes.");
+	end
+end
+
+function Begin_Conclave_MP_Pope_College()
+	local papacy = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
+	local votes = CONCLAVE_MP_VOTES;
+
+	CONCLAVE_MP_VOTES = {};
+	CONCLAVE_PENDING_LATE_POPE = "";
+
+	if papacy and papacy:has_faction_leader() then
+		CONCLAVE_PENDING_LATE_POPE = papacy:faction_leader():get_forename();
+	end
+
+	return Hold_Conclave_Pope_College(CONCLAVE_VACANCY_NAME, CONCLAVE_VACANCY_AGE, false, nil, votes);
+end
+
+function Conclave_Vote_MP_Pope_College(sender, data)
+	local candidate = data.candidate;
+
+	if PAPAL_FAVOUR_SYSTEM_ACTIVE and CONCLAVE_VACANCY_TURN > 0 and FACTION_TURN == sender and data.vacancy == tostring(CONCLAVE_VACANCY_TURN)
+	and data.ballot == tostring(CONCLAVE_BALLOTS) and Count_Faction_Votes_Pope_College(sender) > 0
+	and (candidate == "curia" or (candidate ~= nil and COLLEGE_OF_CARDINALS[candidate] ~= nil)) then
+		CONCLAVE_MP_VOTES[sender] = candidate;
+		Log_Conclave(sender.." directs its cardinals to "..candidate.." for ballot "..tostring(CONCLAVE_BALLOTS + 1)..".");
+	end
+end
+
+function Send_Conclave_Vote_Pope_College(candidate)
+	if not cm:is_multiplayer() or not MP_Send or type(candidate) ~= "string" or candidate == "" or CONCLAVE_VACANCY_TURN == 0 then
+		return false;
+	end
+
+	return MP_Send("conclave_vote", {ballot = tostring(CONCLAVE_BALLOTS), candidate = candidate, vacancy = tostring(CONCLAVE_VACANCY_TURN)});
+end
+
+function Get_Vote_Choice_Pope_College(candidate, parties)
+	if candidate == "curia" then
+		return 0;
+	end
+
+	for i = 1, #parties do
+		if candidate ~= nil and parties[i].candidate.key == candidate then
+			return i;
+		end
+	end
+
+	return nil;
+end
+
+function Get_Conclave_Players_Pope_College(player_faction_name, player_choice, mp_votes, parties)
+	local players, player_list = {}, {};
+
+	if not cm:is_multiplayer() then
+		players[player_faction_name] = {choice = player_choice, votes = 0, deserted = 0};
+		table.insert(player_list, player_faction_name);
+		return players, player_list;
+	end
+
+	local faction_list = cm:model():world():faction_list();
+
+	for i = 0, faction_list:num_items() - 1 do
+		local current_faction = faction_list:item_at(i);
+
+		if current_faction:is_human() then
+			local faction_name = current_faction:name();
+
+			players[faction_name] = {choice = Get_Vote_Choice_Pope_College((mp_votes or {})[faction_name], parties), votes = 0, deserted = 0};
+			table.insert(player_list, faction_name);
+		end
+	end
+
+	return players, player_list;
 end
 
 -- A ballot (single player). A Catholic player gets the Conclave panel: to choose who the cardinals supporting him vote for if he has any,
@@ -2561,7 +2746,17 @@ end
 
 -- Whether the realm's cardinals were sold to the player for this vacancy's ballots (Answer_Vote_Offer_Pope_College).
 function Is_Pledged_Pope_College(faction_name)
-	return CONCLAVE_VACANCY_TURN > 0 and COLLEGE_VOTE_PLEDGE[faction_name] == CONCLAVE_VACANCY_TURN and faction_name ~= cm:get_local_faction();
+	local buyer = Get_Pledge_Buyer_Pope_College(faction_name);
+
+	return CONCLAVE_VACANCY_TURN > 0 and COLLEGE_VOTE_PLEDGE[faction_name] == CONCLAVE_VACANCY_TURN and buyer ~= nil and faction_name ~= buyer;
+end
+
+function Get_Pledge_Buyer_Pope_College(faction_name)
+	if cm:is_multiplayer() then
+		return COLLEGE_VOTE_PLEDGE_BUYER[faction_name];
+	end
+
+	return cm:get_local_faction();
 end
 
 -- The cardinals whose realms were paid to vote for the player's candidate in this vacancy.
@@ -2569,7 +2764,7 @@ function Count_Pledged_Votes_Pope_College()
 	local pledged = 0;
 
 	for k, v in pairs(COLLEGE_OF_CARDINALS) do
-		if Is_Pledged_Pope_College(v.support) then
+		if Is_Pledged_Pope_College(v.support) and Get_Pledge_Buyer_Pope_College(v.support) == cm:get_local_faction() then
 			pledged = pledged + 1;
 		end
 	end
@@ -2609,7 +2804,7 @@ end
 -- (index 0 = the Curia's candidate; each vote listed under the realm its cardinal supports, the candidate's own side first), winner (0 = Curia, -1 = debug winner who wasn't a candidate, -2 = nobody), winning_member, pope_name, player_votes, deserted
 -- (the player's cardinals who voted with the Curia instead), total_votes, needed, vacant, locked_in, tied, late_pope, backed_winner (the player's
 -- cardinals elected another realm's candidate)}.
-function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, player_choice)
+function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, player_choice, mp_votes)
 	local members, parties = Get_Conclave_Candidates_Pope_College();
 	local player_faction_name = cm:get_local_faction();
 	local curia = Get_Curia_Candidate_Pope_College(CURRENT_POPE, roman_name);
@@ -2647,6 +2842,8 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 		end
 	end
 
+	local players, player_list = Get_Conclave_Players_Pope_College(player_faction_name, player_choice, mp_votes, parties);
+
 	Log_Conclave("ELECTION: the Curia's candidate "..curia.name.." ("..Name_Pope_College(roman_name).."), "..tostring(#members).." cardinals ("..tostring(result.needed)..
 		" votes elect), "..tostring(#parties).." more candidates.");
 
@@ -2665,11 +2862,13 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 	for i = 1, #members do
 		local member = members[i];
 		local faction_name = member.support;
+		local player = players[faction_name];
+		local buyer = Get_Pledge_Buyer_Pope_College(faction_name);
 		local choice = party_index[faction_name] or 0;
 		local accession = CONCLAVE_ACCESSION[member.key];
 
-		if not party_index[faction_name] and faction_name ~= player_faction_name and Can_Field_Party_Pope_College(faction_name)
-		and not (Is_Pledged_Pope_College(faction_name) and party_index[player_faction_name]) then
+		if not party_index[faction_name] and not player and Can_Field_Party_Pope_College(faction_name)
+		and not (Is_Pledged_Pope_College(faction_name) and party_index[buyer]) then
 			choice = Stray_Vote_Pope_College(member, parties, party_index);
 		end
 
@@ -2679,16 +2878,16 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 			choice = party_index[accession];
 		end
 
-		if faction_name == player_faction_name and Can_Field_Party_Pope_College(faction_name) then
-			result.player_votes = result.player_votes + 1;
+		if player and Can_Field_Party_Pope_College(faction_name) then
+			player.votes = player.votes + 1;
 
-			if player_choice ~= nil then
-				choice = player_choice;
+			if player.choice ~= nil then
+				choice = player.choice;
 			end
 		end
 
-		if Is_Pledged_Pope_College(faction_name) and party_index[player_faction_name] then
-			choice = party_index[player_faction_name];
+		if Is_Pledged_Pope_College(faction_name) and party_index[buyer] then
+			choice = party_index[buyer];
 			result.pledged = result.pledged + 1;
 		end
 
@@ -2696,8 +2895,8 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 			Log_Conclave("  Cardinal "..member.name.." ("..member.key..") was coerced by "..faction_name.." and votes with the Curia.");
 			choice = 0;
 
-			if faction_name == player_faction_name then
-				result.deserted = result.deserted + 1;
+			if player then
+				player.deserted = player.deserted + 1;
 			end
 		end
 
@@ -2706,6 +2905,11 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 		-- The board shows each vote with the flag of the realm its cardinal supports, whoever he voted for (2026-11-13). Votes for the
 		-- Curia's man used to all show the Papal flag, so a stray, coerced or crossing-over realm's cardinals seemed not to vote.
 		table.insert(result.voter_factions[choice], faction_name);
+	end
+
+	if players[player_faction_name] then
+		result.player_votes = players[player_faction_name].votes;
+		result.deserted = players[player_faction_name].deserted;
 	end
 
 	-- Each candidate's flags grouped: his own side first, then each other realm's together, in the order they voted.
@@ -2812,7 +3016,7 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 		CONCLAVE_LAST_BALLOT_TURN = turn_number;
 		CONCLAVE_BALLOTS = CONCLAVE_BALLOTS + 1;
 		if not tied then
-			Accession_Pope_College(members, ballot, leader, parties, curia.key);
+			Accession_Pope_College(members, ballot, leader, parties, curia.key, players);
 		end
 
 		Log_Conclave("  Nobody has "..tostring(result.needed).." votes: the See stays vacant (since turn "..tostring(CONCLAVE_VACANCY_TURN)..").");
@@ -2826,6 +3030,8 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 
 	-- Elected: the vacancy is over, and the votes sold for it and the draws for places among the candidates with it.
 	COLLEGE_VOTE_PLEDGE = {};
+	COLLEGE_VOTE_PLEDGE_BUYER = {};
+	CONCLAVE_MP_VOTES = {};
 	CONCLAVE_TIE_ROLL = {};
 	CONCLAVE_VACANCY_TURN = 0;
 	CONCLAVE_VACANCY_NAME = "";
@@ -2881,7 +3087,7 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 	if cqi then
 		-- A priest leaves his realm for Rome.
 		cm:set_character_immortality("character_cqi:"..cqi, false);
-		cm:kill_character("character_cqi:"..cqi, false, false);
+		cm:kill_character("character_cqi:"..cqi, false, cm:is_multiplayer());
 	end
 
 	Log_Conclave("  "..winning_member.name.." ("..winning_faction..") is elected as "..Name_Pope_College(result.pope_name)..".");
@@ -2889,10 +3095,17 @@ function Hold_Conclave_Pope_College(roman_name, roman_age, debug_human_wins, pla
 	Gain_Backing_Favour_Pope_College(winning_faction);
 
 	-- The player's cardinals voted for him, though he supports another realm (one deserting to the Curia doesn't count).
-	if player_choice and player_choice > 0 and parties[player_choice].faction == winning_faction and winning_faction ~= player_faction_name
-		and result.player_votes > result.deserted then
-		result.backed_winner = true;
-		Reward_Backing_Winner_Pope_College(player_faction_name, winning_faction);
+	for _, faction_name in ipairs(player_list) do
+		local player = players[faction_name];
+
+		if player.choice and player.choice > 0 and parties[player.choice].faction == winning_faction and winning_faction ~= faction_name
+			and player.votes > player.deserted then
+			if faction_name == player_faction_name then
+				result.backed_winner = true;
+			end
+
+			Reward_Backing_Winner_Pope_College(faction_name, winning_faction);
+		end
 	end
 
 	return result;
@@ -2910,9 +3123,11 @@ function Reward_Backing_Winner_Pope_College(faction_name, winner_faction_name)
 		return;
 	end
 
+	local key = cm:is_multiplayer() and (winner_faction_name.."|"..faction_name) or winner_faction_name;
+
 	cm:cai_strategic_stance_manager_promote_specified_stance_towards_target_faction(winner_faction_name, faction_name, COLLEGE_GOODWILL_STANCE);
-	COLLEGE_GOODWILL[winner_faction_name] = cm:model():turn_number() + (COLLEGE_GOODWILL_YEARS * Pope_Turns_Per_Year());
-	Log_Conclave("  "..winner_faction_name.." is friendlier to "..faction_name.." until turn "..tostring(COLLEGE_GOODWILL[winner_faction_name])..".");
+	COLLEGE_GOODWILL[key] = cm:model():turn_number() + (COLLEGE_GOODWILL_YEARS * Pope_Turns_Per_Year());
+	Log_Conclave("  "..winner_faction_name.." is friendlier to "..faction_name.." until turn "..tostring(COLLEGE_GOODWILL[key])..".");
 end
 
 -- At the player's turn start: goodwill that has run its time ends. If the realm and the player are at war by then the stances between them
@@ -2920,11 +3135,16 @@ end
 function Expire_Goodwill_Pope_College(faction)
 	local turn_number = cm:model():turn_number();
 
-	for _, winner_faction_name in ipairs(Sorted_Keys_Pope_College(COLLEGE_GOODWILL)) do
-		local end_turn = COLLEGE_GOODWILL[winner_faction_name];
+	for _, key in ipairs(Sorted_Keys_Pope_College(COLLEGE_GOODWILL)) do
+		local end_turn = COLLEGE_GOODWILL[key];
+		local winner_faction_name, helper = string.match(key, "^(.-)|(.+)$");
 
-		if turn_number >= end_turn then
-			COLLEGE_GOODWILL[winner_faction_name] = nil;
+		if not winner_faction_name then
+			winner_faction_name, helper = key, faction:name();
+		end
+
+		if helper == faction:name() and turn_number >= end_turn then
+			COLLEGE_GOODWILL[key] = nil;
 
 			if FactionIsAlive(winner_faction_name) and not faction:at_war_with(cm:model():world():faction_by_key(winner_faction_name)) then
 				cm:cai_strategic_stance_manager_clear_all_promotions_between_factions(winner_faction_name, faction:name());
@@ -3065,10 +3285,11 @@ end
 
 -- After a deadlocked ballot each cardinal who voted for someone other than the front-runner may go over to him for the rest of the vacancy
 -- (CONCLAVE_ACCESSION_CHANCE). The player's cardinals vote as he directs, and the candidates themselves don't change sides.
-function Accession_Pope_College(members, ballot, leader, parties, curia_key)
+function Accession_Pope_College(members, ballot, leader, parties, curia_key, players)
 	local leader_key = PAPAL_STATES_KEY;
-	local player_faction_name = cm:get_local_faction();
 	local candidates = {};
+
+	players = players or {[cm:get_local_faction()] = true};
 
 	if leader > 0 and parties[leader].curia then
 		-- A man of the Curia in an empty place leads only with the player's votes: nobody goes over to him.
@@ -3088,7 +3309,7 @@ function Accession_Pope_College(members, ballot, leader, parties, curia_key)
 	for i = 1, #members do
 		local key = members[i].key;
 
-		if members[i].support ~= player_faction_name and not candidates[key] and ballot[key] ~= leader and cm:random_number(100) <= CONCLAVE_ACCESSION_CHANCE then
+		if not players[members[i].support] and not candidates[key] and ballot[key] ~= leader and cm:random_number(100) <= CONCLAVE_ACCESSION_CHANCE then
 			CONCLAVE_ACCESSION[key] = leader_key;
 			Log_Conclave("  Cardinal "..members[i].name.." ("..key..") goes over to the front-runner ("..leader_key..").");
 		end
@@ -3302,6 +3523,10 @@ cm:register_saving_game_callback(
 		SaveKeyPairTable(context, POPE_ASSASSINATION_TRIED, "POPE_ASSASSINATION_TRIED");
 		SaveKeyPairTable(context, COLLEGE_GOODWILL, "COLLEGE_GOODWILL");
 		SaveKeyPairTable(context, COLLEGE_VOTE_PLEDGE, "COLLEGE_VOTE_PLEDGE");
+		SaveKeyPairTable(context, COLLEGE_VOTE_PLEDGE_BUYER, "COLLEGE_VOTE_PLEDGE_BUYER");
+		SaveKeyPairTables(context, COLLEGE_VOTE_OFFER_MP, "COLLEGE_VOTE_OFFER_MP");
+		SaveKeyPairTable(context, COLLEGE_VOTE_OFFERED_MP, "COLLEGE_VOTE_OFFERED_MP");
+		SaveKeyPairTable(context, CONCLAVE_MP_VOTES, "CONCLAVE_MP_VOTES");
 		cm:save_value("COLLEGE_VOTE_OFFER", COLLEGE_VOTE_OFFER, context);
 		cm:save_value("COLLEGE_VOTE_OFFER_TURN", COLLEGE_VOTE_OFFER_TURN, context);
 		cm:save_value("COLLEGE_VOTE_OFFER_CARDINALS", COLLEGE_VOTE_OFFER_CARDINALS, context);
@@ -3374,6 +3599,10 @@ cm:register_loading_game_callback(
 		POPE_ASSASSINATION_TRIED = LoadKeyPairTableNumbers(context, "POPE_ASSASSINATION_TRIED");
 		COLLEGE_GOODWILL = LoadKeyPairTableNumbers(context, "COLLEGE_GOODWILL");
 		COLLEGE_VOTE_PLEDGE = LoadKeyPairTableNumbers(context, "COLLEGE_VOTE_PLEDGE");
+		COLLEGE_VOTE_PLEDGE_BUYER = LoadKeyPairTable(context, "COLLEGE_VOTE_PLEDGE_BUYER");
+		COLLEGE_VOTE_OFFER_MP = LoadKeyPairTables(context, "COLLEGE_VOTE_OFFER_MP");
+		COLLEGE_VOTE_OFFERED_MP = LoadKeyPairTableNumbers(context, "COLLEGE_VOTE_OFFERED_MP");
+		CONCLAVE_MP_VOTES = LoadKeyPairTable(context, "CONCLAVE_MP_VOTES");
 		COLLEGE_VOTE_OFFER = cm:load_value("COLLEGE_VOTE_OFFER", "", context);
 		COLLEGE_VOTE_OFFER_TURN = cm:load_value("COLLEGE_VOTE_OFFER_TURN", 0, context);
 		COLLEGE_VOTE_OFFER_CARDINALS = cm:load_value("COLLEGE_VOTE_OFFER_CARDINALS", 0, context);

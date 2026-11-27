@@ -1,6 +1,14 @@
 # mechanics/pope/mechanics_pope.lua
-**MP status:** PARTIAL. Since S-007 (2026-11-27) `src/` is 1212 25.11.26's file with our MP hunks. `Add_Pope_Listeners()` is called in both branches of `Mechanic_Initializer`. It requires the College (`original/.../mechanics/pope/mechanics_pope.lua:16`) in SP and MP. In MP: succession (`FactionTurnStart_Pope`, once per round, queued kill, POPE-2/POPE-6), the faction-leader listeners, papal favour (`:50`), the College's priest-bundle clean-up (`:52`, upstream runs it in MP too), the College's own listeners (`Add_Pope_College_Listeners`, since S-012), crusades and the MP pope UI listeners. SP-only: `Add_Pope_UI_Listeners`. In MP `Pope_Succession` (`:287-295`) never opens the conclave: it takes `Pope_Changeover_Automatic` (the conclave in MP is S-014), which in MP also takes the Curia's candidate out of the College (PCOL-6).
-**Purpose:** The hub for the papacy. It requires the list, favour, College, crusade and UI files (`:14-19`), blocks diplomacy with the Papal States, replaces Popes on scripted dates or at random (in SP through the College's conclave), and tracks whether the Papal States are alive.
+**MP status:** PARTIAL. Since S-007 (2026-11-27) `src/` is 1212 25.11.26's file with our MP hunks. `Add_Pope_Listeners()` is called in both branches of `Mechanic_Initializer`. It requires the College (`original/.../mechanics/pope/mechanics_pope.lua:16`) in SP and MP. In MP: succession (`FactionTurnStart_Pope`, once per round, queued kill, POPE-2/POPE-6), the faction-leader listeners, papal favour (`:50`), the College's priest-bundle clean-up (`:52`, upstream runs it in MP too), the College's own listeners (`Add_Pope_College_Listeners`, since S-012), crusades and the MP pope UI listeners. SP-only: `Add_Pope_UI_Listeners`. Since S-014, `Pope_Succession` (`src/...:306-314`) opens the conclave in MP as in SP while the favour system is on. Otherwise it takes `Pope_Changeover_Automatic`, as in SP.
+**Purpose:** The hub for the papacy. It requires the list, favour, College, crusade and UI files (`:14-19`), blocks diplomacy with the Papal States, replaces Popes on scripted dates or at random (through the College's conclave, in SP and MP), and tracks whether the Papal States are alive.
+
+## S-014: the conclave in MP
+- **Status:** DONE (2026-11-27) | Confidence: MEDIUM. The design note and proof are in `notes/mechanics/pope/mechanics_pope_college.md`.
+- **Hunks here (`src/.../mechanics/pope/mechanics_pope.lua`):**
+  - `Pope_Succession` opens the See in MP too (`:307`).
+  - Upstream's MP-only `AUTOMATIC_POPE_SELECTION = true` (`original/.../mechanics_pope.lua:67`) is removed (review, 2026-11-28): nothing read it any more, since `Pope_Succession` opens the See in MP whatever it holds. The saved key is unchanged. An older MP save loads `true` into it, and the conclave still runs ("an MP save from before S-014 ... still opens the See", `tests/mechanics/pope/conclave_mp_test.lua`). SP never set it in the MP branch, so SP is unchanged.
+  - PCOL-6's MP hunk in `Pope_Changeover_Automatic` is gone: the conclave now removes the Curia's candidate as in SP.
+- **POPE-2/POPE-6 in MP now:** the succession still runs once per round, at the first human's turn start, but it opens the See. The old Pope's queued kill comes at the ballot, the next round's first human turn start, through `Seat_Pope_Character` as before. `tests/mechanics/pope/mechanics_pope_test.lua`'s MP succession tests now run that second round.
 
 ## S-013: the Pope button and an assassinated Pope's succession in MP
 - **Status:** DONE in tests (2026-11-28) | Confidence: MEDIUM
@@ -11,7 +19,7 @@
 - **Status:** DONE (2026-11-27) | Confidence: MEDIUM. The details are in `notes/mechanics/pope/mechanics_pope_college.md`.
 - **Hunks here (`src/.../mechanics/pope/mechanics_pope.lua`):**
   - `Add_Pope_College_Listeners()` runs before the SP/MP branch. The MP-only `Init_Regnal_Count_Pope_College()` added in S-007 is gone, because the College's registration does it in both. The S-007 regnal-number test still passes.
-  - `Pope_Changeover_Automatic` removes the Curia's candidate from the College in MP (PCOL-6).
+  - `Pope_Changeover_Automatic` removes the Curia's candidate from the College in MP (PCOL-6; retired in S-014).
 
 ## S-007: rebase on 1212 25.11.26's succession
 - **Status:** DONE (2026-11-27) | Confidence: MEDIUM

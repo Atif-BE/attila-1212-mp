@@ -18,6 +18,8 @@ CRUSADE_PANEL_TARGETS = {}; -- The targets listed, in row order (Get_Crusade_Tar
 COLLEGE_HIDDEN_MODEL = {}; -- Portrait components hidden while the See is vacant -> whether each was visible before.
 CONCLAVE_PANEL_RESULT = nil; -- Result shown in the Conclave panel (nil while it waits for the player's vote).
 CONCLAVE_SELECTED_ROW = nil; -- Candidate row whose tick the player clicked last.
+CONCLAVE_PANEL_MP_VOTE = false;
+CONCLAVE_PANEL_PARTIES = {};
 CONCLAVE_TEXTPANEL_EXTRA_HEIGHT = 20; -- Added to the Conclave panel's text box so three lines fit.
 COLLEGE_SELECTED_CARDINAL = nil; -- Cardinal id selected in the College panel.
 COLLEGE_ROW_RANK_TEXT = {}; -- Cardinal id -> the rank line of his row in the College panel, without the selection mark.
@@ -275,8 +277,22 @@ function Add_Pope_UI_MP_Listeners()
 		"OnComponentMouseOn_Pope_UI_MP",
 		"ComponentMouseOn",
 		function(context) return context.string == "button_join_crusade" or context.string == "button_pope" or CRUSADER_RECRUITMENT_PANEL_OPEN == true
-			or COLLEGE_OF_CARDINALS_PANEL_OPEN == true or CRUSADE_PANEL_OPEN == true end,
+			or COLLEGE_OF_CARDINALS_PANEL_OPEN == true or CRUSADE_PANEL_OPEN == true or POPE_ELECTION_PANEL_OPEN == true end,
 		function(context) OnComponentMouseOn_Pope_UI(context) end,
+		true
+	);
+	cm:add_listener(
+		"FactionTurnStart_Pope_UI_MP",
+		"FactionTurnStart",
+		function(context) return context:faction():name() == cm:get_local_faction() end,
+		function(context) Conclave_Turn_Start_Pope_UI_MP() end,
+		true
+	);
+	cm:add_listener(
+		"FactionTurnEnd_Pope_UI_MP",
+		"FactionTurnEnd",
+		function(context) return context:faction():name() == cm:get_local_faction() and CONCLAVE_PANEL_MP_VOTE == true end,
+		function(context) Remove_Conclave_Panel_Pope_UI() end,
 		true
 	);
 	cm:add_listener(
@@ -442,7 +458,24 @@ function CharacterSelected_Pope_UI_MP(character)
 	end
 end
 
+function Can_Vote_Conclave_Pope_UI_MP()
+	return PAPAL_FAVOUR_SYSTEM_ACTIVE == true and CONCLAVE_VACANCY_TURN > 0 and MP_Send_Available ~= nil and MP_Send_Available()
+		and Count_Faction_Votes_Pope_College(cm:get_local_faction()) > 0;
+end
+
+function Conclave_Turn_Start_Pope_UI_MP()
+	if Can_Vote_Conclave_Pope_UI_MP() then
+		Open_Conclave_Panel_Pope_UI(nil);
+	elseif CONCLAVE_PANEL_MP_VOTE == true then
+		Remove_Conclave_Panel_Pope_UI();
+	end
+end
+
 function OnComponentLClickUp_Pope_UI_MP(context)
+	if POPE_ELECTION_PANEL_OPEN == true and OnComponentLClickUp_Conclave_Pope_UI(context) then
+		return;
+	end
+
 	local ok, handled = pcall(OnComponentLClickUp_College_Pope_UI_MP, context);
 
 	if not ok then
@@ -601,7 +634,7 @@ function OnComponentMouseOn_Pope_UI(context)
 		UIComponent(context.component):SetTooltipText(COLLEGE_UI_TEXT["vote_tooltip"]);
 	elseif POPE_ELECTION_PANEL_OPEN == true and context.string == "button_decline" then
 		UIComponent(context.component):SetTooltipText(COLLEGE_UI_TEXT["decline_tooltip"]);
-	elseif POPE_ELECTION_PANEL_OPEN == true and context.string == "button_accept" and CONCLAVE_PANEL_RESULT == nil and CONCLAVE_PENDING_NAME ~= "" then
+	elseif POPE_ELECTION_PANEL_OPEN == true and context.string == "button_accept" and CONCLAVE_PANEL_RESULT == nil and (CONCLAVE_PENDING_NAME ~= "" or CONCLAVE_PANEL_MP_VOTE == true) then
 		UIComponent(context.component):SetTooltipText(COLLEGE_UI_TEXT["confirm_tooltip"]);
 	elseif context.string == "button_join_crusade" then
 		local faction = cm:model():world():faction_by_key(cm:get_local_faction());
@@ -2235,6 +2268,8 @@ function Remove_Conclave_Panel_Pope_UI()
 	POPE_ELECTION_PANEL_OPEN = false;
 	CONCLAVE_PANEL_RESULT = nil;
 	CONCLAVE_SELECTED_ROW = nil;
+	CONCLAVE_PANEL_MP_VOTE = false;
+	CONCLAVE_PANEL_PARTIES = {};
 	CRUSADE_PANEL_OPEN = false;
 	CRUSADE_SELECTED_ROW = nil;
 end
@@ -2284,6 +2319,7 @@ end
 function Build_Conclave_Panel_Pope_UI(result)
 	local panel_uic = Create_Election_Panel_Pope_UI();
 	local voting = (result == nil);
+	local mp_vote = voting and cm:is_multiplayer();
 	local roman_name = CONCLAVE_PENDING_NAME;
 	local roman_age = CONCLAVE_PENDING_AGE;
 	local curia = nil;
@@ -2294,8 +2330,23 @@ function Build_Conclave_Panel_Pope_UI(result)
 
 	POPE_ELECTION_PANEL_OPEN = true;
 	CONCLAVE_PANEL_RESULT = result;
+	CONCLAVE_PANEL_MP_VOTE = mp_vote;
 
-	if voting then
+	if mp_vote then
+		local papacy = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
+
+		roman_name = CONCLAVE_VACANCY_NAME;
+		roman_age = CONCLAVE_VACANCY_AGE;
+
+		if papacy and papacy:has_faction_leader() then
+			late_pope = papacy:faction_leader():get_forename();
+		end
+
+		members, parties = Peek_Conclave_Candidates_Pope_College();
+		CONCLAVE_PANEL_PARTIES = parties;
+		curia = Get_Curia_Candidate_Pope_College(CURRENT_POPE, roman_name);
+		player_votes = Count_Faction_Votes_Pope_College(cm:get_local_faction());
+	elseif voting then
 		members, parties = Get_Conclave_Candidates_Pope_College();
 		curia = Get_Curia_Candidate_Pope_College(CURRENT_POPE, roman_name);
 		player_votes = Count_Faction_Votes_Pope_College(cm:get_local_faction());
@@ -2472,12 +2523,25 @@ function Cast_Conclave_Vote_Pope_UI(row)
 	end
 end
 
+function Send_Conclave_Vote_MP_Pope_UI(row)
+	local party = CONCLAVE_PANEL_PARTIES[row - 1];
+	local candidate = (row == 1) and "curia" or (party and party.candidate.key);
+
+	if candidate and Send_Conclave_Vote_Pope_College(candidate) then
+		Log_Conclave("UI: vote for "..candidate.." sent.");
+		cm:add_time_trigger("Pope_Conclave_Close", 0.1);
+	else
+		Log_Conclave("UI: the vote for row "..tostring(row).." was not sent.");
+	end
+end
+
 -- Returns true if the click belonged to the Conclave panel. The panel is rebuilt or closed by time trigger, not inside its own click.
 -- Voting: tick a candidate, then Confirm (button_accept in accept_decline); Decline lets our cardinals vote for our own candidate.
 function OnComponentLClickUp_Conclave_Pope_UI(context)
 	local id = tostring(context.string);
 	local row = tonumber(string.match(id, "^button_vote_(%d+)$") or "");
-	local waiting = (CONCLAVE_PENDING_NAME ~= "" and CONCLAVE_PANEL_RESULT == nil);
+	local mp_vote = (CONCLAVE_PANEL_MP_VOTE == true and CONCLAVE_PANEL_RESULT == nil);
+	local waiting = mp_vote or (CONCLAVE_PENDING_NAME ~= "" and CONCLAVE_PANEL_RESULT == nil);
 
 	if row then
 		Log_Conclave("UI: tick "..tostring(row).." clicked (waiting for a vote: "..tostring(waiting)..").");
@@ -2489,7 +2553,10 @@ function OnComponentLClickUp_Conclave_Pope_UI(context)
 
 		return true;
 	elseif id == "button_decline" and Is_In_Election_Panel_Pope_UI(context.component) then
-		if waiting then
+		if mp_vote then
+			Log_Conclave("UI: player declines to direct his cardinals.");
+			cm:add_time_trigger("Pope_Conclave_Close", 0.1);
+		elseif waiting then
 			Log_Conclave("UI: player declines to direct his cardinals.");
 			Cast_Conclave_Vote_Pope_UI(nil);
 		end
@@ -2503,7 +2570,12 @@ function OnComponentLClickUp_Conclave_Pope_UI(context)
 
 			if selected_row then
 				Log_Conclave("UI: player confirms his vote for row "..tostring(selected_row)..".");
-				Cast_Conclave_Vote_Pope_UI(selected_row);
+
+				if mp_vote then
+					Send_Conclave_Vote_MP_Pope_UI(selected_row);
+				else
+					Cast_Conclave_Vote_Pope_UI(selected_row);
+				end
 			else
 				Log_Conclave("UI: Confirm clicked with no candidate ticked.");
 			end

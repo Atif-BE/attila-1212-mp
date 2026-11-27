@@ -532,9 +532,9 @@ test("S-013: with the path off the panel still opens, an action sends nothing an
 	ok(status_text(hm):find("TWASE", 1, true), status_text(hm))
 end)
 
-test("S-013: MP_SEND_PROTOCOL is 16: the College actions are new handlers", function()
+test("S-013: MP_SEND_PROTOCOL is at least 16: the College actions are new handlers", function()
 	local _, _, henv = session()
-	eq(henv.MP_SEND_PROTOCOL, "16")
+	ok(tonumber(henv.MP_SEND_PROTOCOL) >= 16, henv.MP_SEND_PROTOCOL)
 end)
 
 ------------------------------------------------ SP

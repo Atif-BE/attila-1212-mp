@@ -320,7 +320,7 @@ end)
 
 test("S-010 AC3: given a peer on the older protocol 14, when its announcement arrives, then it is refused: the path stays off on both machines, and Join and the crusader cards send nothing", function()
 	local net, hm, henv, hui, cm_, cenv = session({ client = { protocol = "14" } })
-	eq(henv.MP_SEND_PROTOCOL, "16") -- S-013's College actions
+	eq(henv.MP_SEND_PROTOCOL, "17") -- S-014 conclave_vote after S-013's College actions
 	ok(not henv.MP_Send_Available() and not cenv.MP_Send_Available(), "the path is on with an older peer")
 	for _, m in ipairs({ hm, cm_ }) do m.env.CHARACTERS_ON_CRUSADE = { 12 } end
 	local before = { [hm] = #hm.log, [cm_] = #cm_.log }

@@ -86,7 +86,7 @@ Decision (SP is the baseline):
 - **Proof:** `tests/mechanics/pope/rome_dilemmas_mp_test.lua` (17 tests). Two humans; machines that differ in local faction and in when their timers fire (early or never); equal logs and draws in every MP test:
   - the siege asks the conquest dilemma at France's next turn start (no MP dilemma);
   - a subjugation notes it for the human with the army at Rome, not the local faction (red before);
-  - **install, spare and restore:** the militia call, peace, the lifted excommunication, Rome's transfer and the queued kill each happen once, after the resolving human's turn start and before the next turn start, with no Rome timer (all red before: the timer);
+  - **install, spare and restore:** the militia call, peace, the lifted excommunication, Rome's transfer and the queued kill each happen once, after the resolving human's turn start and before the next turn start, with no Rome timer (all red before: the timer). Since S-014, restore's new Pope comes from the conclave as in SP: the See falls vacant at the hand-over, and the queued kill comes at the ballot, the next round's first human turn start;
   - **depose and leave:** nothing handed over (these pass on upstream's code too, as guards);
   - with one human it waits for that human's next turn start;
   - succession and College hold off while it waits;

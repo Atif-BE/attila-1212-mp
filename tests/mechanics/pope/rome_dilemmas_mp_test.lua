@@ -323,12 +323,17 @@ test("MP: spare (1212's MP dilemma from an older save): the same hand-over at th
 	eq(count(log, is_rome_timer), 0)
 end)
 
-test("MP: restore: the Papacy comes back, Rome goes to it and the College's Pope is seated, at the next human turn start", function()
+-- S-014: as in SP, the restored Papacy's See falls vacant at the hand-over, and the College elects its Pope at the next round's first
+-- human turn start, where the queued kill comes.
+test("MP: restore: the Papacy comes back and Rome goes to it at the next human turn start, and the College elects its Pope the round after", function()
 	local host = two_machines(function(opts) return restore(opts) end)
 	local log = host.m.log
 	eq(count(log, function(e) return e[1] == "trigger_dilemma" and e[2] == FRANCE and e[3] == RESTORE end), 1)
 	resolved_in(log, marker(log, "turn_start", ENGLAND, 2), {
-		militia = is_militia_call, peace = is_peace, transfer = is_transfer, kill = is_kill })
+		militia = is_militia_call, peace = is_peace, transfer = is_transfer })
+	resolved_in(log, marker(log, "turn_start", FRANCE, 3), { kill = is_kill })
+	eq(count(log, function(e) return e[1] == "kill_character" and e[4] == true end), 1)
+	eq(host.env.CONCLAVE_VACANCY_TURN, 0)
 	eq(host.env.PAPAL_FAVOUR_SYSTEM_ACTIVE, true)
 	eq(host.env.POPE_DEPOSED, false)
 	eq(count(log, is_rome_timer), 0)

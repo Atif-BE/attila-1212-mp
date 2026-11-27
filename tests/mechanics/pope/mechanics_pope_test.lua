@@ -191,23 +191,35 @@ test("S-012 MP: favour, priest bundles, crusades, the College and the MP pope UI
 	local called, env = registered(true, false)
 	eq(called, { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_Pope_College", "Add_Crusade_Event_Listeners",
 		"Add_Pope_College_Listeners", "Add_Pope_UI_MP_Listeners" })
-	eq(env.AUTOMATIC_POPE_SELECTION, true)
+	-- S-014: upstream's MP-only AUTOMATIC_POPE_SELECTION = true is gone; the conclave runs in MP whatever it holds.
+	eq(env.AUTOMATIC_POPE_SELECTION, false)
 end)
 
 ------------------------------------------------ Succession in MP (POPE-6)
 
+-- S-014: in MP as in SP the Pope's death at turn 10 opens the See, and the College elects his successor at the next round's first
+-- human turn start, where the old Pope is killed.
+local function succession(m, keys)
+	round(m, keys or BOTH)
+	m.set_turn(11)
+	round(m, keys or BOTH)
+end
+
 local function mp_round(local_faction)
 	local m, env = machine({ multiplayer = true, local_faction = local_faction })
 	listen(m, env)
-	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
+	succession(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
 	leader_event(m, "mk_fact_papacy", 737)
 	return m, env
 end
 
-test("S-007 MP: a Pope's death with two humans gives one succession in the round, one queued kill at a human turn start, and equal logs on two machines", function()
+test("S-007 MP: a Pope's death with two humans gives one succession, one queued kill at a human turn start, and equal logs on two machines", function()
 	local a, env = mp_round("mk_fact_france")
 	local b = mp_round("mk_fact_england")
 	eq_log(only(a, { "turn_start", "spawn_character_into_family_tree", "kill_character" }), {
+		{ "turn_start", "mk_fact_france" },
+		{ "turn_start", "mk_fact_papacy" },
+		{ "turn_start", "mk_fact_england" },
 		{ "turn_start", "mk_fact_france" },
 		{ "spawn_character_into_family_tree", "mk_fact_papacy", "names_name_2147380346", "", "", "", 67, true, "", "", true,
 			"mk_pap_t1_pope", true, false },
@@ -229,7 +241,7 @@ end)
 test("POPE-6 MP: the old Pope's kill is queued, and the trait waits for the leader event", function()
 	local m, env = machine({ multiplayer = true })
 	listen(m, env)
-	round(m, BOTH)
+	succession(m)
 	eq_log(kill_and_trait(m), {
 		{ "set_character_immortality", "character_cqi:3", false },
 		{ "kill_character", "character_cqi:3", false, true },
@@ -240,7 +252,7 @@ end)
 test("POPE-6 MP: the trait and hide go to the Papal States' leader event's character, once", function()
 	local m, env = machine({ multiplayer = true })
 	listen(m, env)
-	round(m, BOTH)
+	succession(m)
 	local before = #kill_and_trait(m)
 	leader_event(m, "mk_fact_portugal", 500)
 	leader_event(m, "mk_fact_papacy", 737)
@@ -275,7 +287,7 @@ end)
 test("POPE-6 MP: the pending trait survives a save and load", function()
 	local m, env = machine({ multiplayer = true })
 	listen(m, env)
-	round(m, BOTH)
+	succession(m)
 	m.save()
 	local m2, env2 = machine({ multiplayer = true, saved = m.saved })
 	listen(m2, env2)
@@ -289,7 +301,7 @@ end)
 test("POPE-6 MP: the trait listener survives the favour system removing the listeners named _Pope (POPE-4)", function()
 	local m, env = machine({ multiplayer = true })
 	listen(m, env)
-	round(m, BOTH)
+	succession(m)
 	m.cm:remove_listener("CharacterBecomesFactionLeader_Pope")
 	local before = #kill_and_trait(m)
 	leader_event(m, "mk_fact_papacy", 737)
@@ -304,7 +316,7 @@ test("POPE-6 MP: with no Pope to kill nothing is pending, so a revived Papacy's 
 	}
 	local m, env = machine({ multiplayer = true, factions = world })
 	listen(m, env)
-	round(m, BOTH)
+	succession(m)
 	eq(env.POPE_TRAIT_PENDING, false)
 	leader_event(m, "mk_fact_papacy", 737)
 	eq_log(kill_and_trait(m), {})

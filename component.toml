@@ -157,8 +157,8 @@ touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope.l
 
 [[component]]
 id = "pope_college"
-title = "College of Cardinals in MP: each realm's cardinals, pensions and approaches, once-per-round turn processing, fixed loop order"
-findings = ["PCOL-3", "PCOL-4", "PCOL-5", "PCOL-6"]
+title = "College of Cardinals in MP: each realm's cardinals, pensions and approaches, once-per-round turn processing, fixed loop order; the conclave with every human's vote from the conclave panel through MP_Send"
+findings = ["PCOL-3", "PCOL-4", "PCOL-5", "PCOL-6", "PCOL-7", "PCOL-8", "PCOL-9"]
 owner = "Atif-BE"
 format = ["lua"]
 status = "dev"

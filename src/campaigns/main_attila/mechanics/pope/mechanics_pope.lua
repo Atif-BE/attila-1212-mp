@@ -64,7 +64,6 @@ function Add_Pope_Listeners()
 	if cm:is_multiplayer() == false then
 		Add_Pope_UI_Listeners();
 	else
-		AUTOMATIC_POPE_SELECTION = true;
 		Add_Pope_UI_MP_Listeners();
 	end
 	
@@ -325,7 +324,7 @@ end
 -- The Pope's time is up: the See falls vacant and the College of Cardinals elects his successor (single player), otherwise Rome's candidate
 -- takes over. quiet_faction: a realm whose assassins killed him (it has its own message).
 function Pope_Succession(quiet_faction)
-	if cm:is_multiplayer() == false and AUTOMATIC_POPE_SELECTION == false and PAPAL_FAVOUR_SYSTEM_ACTIVE == true then
+	if (cm:is_multiplayer() or AUTOMATIC_POPE_SELECTION == false) and PAPAL_FAVOUR_SYSTEM_ACTIVE == true then
 		local name, age = Get_Roman_Candidate_Pope();
 
 		Open_Sede_Vacante_Pope_College(name, age, quiet_faction);
@@ -337,14 +336,6 @@ end
 function Pope_Changeover_Automatic()
 	local name, age = Get_Roman_Candidate_Pope();
 	local previous_controller = Set_Papal_Controller(PAPAL_STATES_KEY);
-
-	if cm:is_multiplayer() then
-		local curia = Get_Curia_Candidate_Pope_College(CURRENT_POPE, name);
-
-		if curia.key then
-			Remove_Cardinal_Pope_College(curia.key, "elected Pope");
-		end
-	end
 
 	Pope_Changeover(name, age, previous_controller);
 end

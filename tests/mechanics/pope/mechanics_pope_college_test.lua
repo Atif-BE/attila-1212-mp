@@ -365,7 +365,7 @@ end)
 
 ------------------------------------------------ The Pope and the College in MP
 
-test("S-012 MP: the Curia's candidate leaves the College when the succession seats him, as when SP's conclave elects him", function()
+test("S-014 MP: the Curia's candidate leaves the College when the conclave elects him, as in SP", function()
 	local m, env = machine({ multiplayer = true, two_humans = true, local_faction = FRANCE })
 	listen(m, env)
 	local function holds(pope_index)
@@ -375,24 +375,34 @@ test("S-012 MP: the Curia's candidate leaves the College when the succession sea
 	end
 	eq(holds(2), "Cencio Savelli")
 	run(m, 2, 10)
+	eq(env.CONCLAVE_VACANCY_TURN, 10)
+	eq(holds(2), "Cencio Savelli")
+	run(m, 11, 11)
 	eq(env.CURRENT_POPE, 2)
+	eq(env.CONCLAVE_VACANCY_TURN, 0)
 	eq(holds(2), nil)
 	eq(holds(3), "Ugolino dei Conti di Segni")
 end)
 
-test("S-012 MP: a vacant See starts no ballot from the local faction (the conclave in MP is S-014)", function()
-	local m, env = machine({ multiplayer = true, two_humans = true, local_faction = FRANCE, turn = 6 })
-	listen(m, env)
-	env.CONCLAVE_VACANCY_TURN = 5
-	env.CONCLAVE_VACANCY_NAME = "names_name_2147380346"
-	env.CONCLAVE_VACANCY_AGE = 67
-	env.CONCLAVE_LAST_BALLOT_TURN = 5
-	local draws = #m.draws
-	fire_turn_start(m, FRANCE)
-	eq(env.CONCLAVE_BALLOTS, 0)
-	eq(env.CONCLAVE_PENDING_NAME, "")
-	eq(env.CONCLAVE_LAST_BALLOT_TURN, 5)
-	eq(#m.draws, draws)
+test("S-014 MP: a vacant See holds its ballot at the first human's turn start, the same whichever the local faction (PCOL-5)", function()
+	local function ballot(local_faction)
+		local m, env = machine({ multiplayer = true, two_humans = true, local_faction = local_faction, turn = 6 })
+		listen(m, env)
+		env.CONCLAVE_VACANCY_TURN = 5
+		env.CONCLAVE_VACANCY_NAME = "names_name_2147380346"
+		env.CONCLAVE_VACANCY_AGE = 67
+		env.CONCLAVE_LAST_BALLOT_TURN = 5
+		fire_turn_start(m, FRANCE)
+		fire_turn_start(m, PAPACY)
+		fire_turn_start(m, ENGLAND)
+		eq(env.CONCLAVE_PENDING_NAME, "")
+		eq(env.CONCLAVE_LAST_BALLOT_TURN, 6)
+		return m
+	end
+	local a, b = ballot(FRANCE), ballot(ENGLAND)
+	ok(#a.draws > 0, "the ballot drew")
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
 end)
 
 ------------------------------------------------ SP against the new original/ (AC3)
