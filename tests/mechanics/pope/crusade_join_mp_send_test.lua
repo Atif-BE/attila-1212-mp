@@ -1,7 +1,7 @@
 -- PUI-5 (TWASE_PLAN phase 6, step 3): with TWASE on every machine, the army's "Join crusade" button acts in MP as in
 -- SP (1212 25.11.26, S-009: the bundle and a point of favour for each army pledged, and the faction joins on its first
 -- army), on every machine through MP_Send. 1212's join dilemma is offered either way. PUI-6: the list of armies on
--- crusade is wiped when a crusade ends or begins.
+-- crusade is wiped when a crusade ends or begins. S-010: the click path on 1212 25.11.26's pope UI.
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -117,7 +117,7 @@ local function click_join(m, env, cqi)
 	m.fire("ComponentLClickUp", { string = "button_join_crusade", component = "c" })
 end
 
-test("PUI-5: with the path on, the join button puts the bundle on the army clicked and joins the faction, on every machine", function()
+test("S-010 AC1: given a human clicks Join on one machine, when the message is handled, then the same army gets the bundle and the same favour on both machines", function()
 	local net, hm, henv, _, cm_, cenv = session()
 	ok(henv.MP_Send_Available() and henv.CRUSADE_ACTIVE, "path off or no crusade")
 	local before = #join_log(hm)

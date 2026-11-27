@@ -371,7 +371,7 @@ test("S-007 SP: the elected Pope is seated as in the new original: the kill is u
 	eq_log(ours.draws, base.draws)
 end)
 
--- With our pope UI file (not yet rebased, S-010) the College's conclave panel calls must not fail.
+-- With our pope UI file (rebased in S-010) the College's conclave panel calls must not fail.
 local function sp_conclave()
 	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS, real_ui = true })
 	listen(m, env)
@@ -396,12 +396,20 @@ test("S-007 SP: with our pope UI file, the round after a Pope's death elects and
 	})
 end)
 
-test("S-007 SP: the Pope button stays hidden while our pope UI file has no handler for it", function()
-	local _, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS, real_ui = true })
-	local shown = {}
-	local button = { SetVisible = function(_, v) table.insert(shown, v) end, Visible = function() return false end }
-	env.UIComponent = function() return button end
-	env.cm.ui_root = function() return { Find = function(_, name) if name == "button_pope" then return {} end end } end
-	env.Pope_Button_Check()
-	eq(shown, { false })
+test("S-010: the Pope button shows for a Catholic player in SP, as in the new original/, and stays hidden in MP", function()
+	local function shown_with(opts)
+		local _, env = machine(opts)
+		local shown = {}
+		local button = { SetVisible = function(_, v) table.insert(shown, v) end, Visible = function() return false end }
+		env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
+		env.UIComponent = function() return button end
+		env.cm.ui_root = function() return { Find = function(_, name) if name == "button_pope" then return {} end end } end
+		env.Pope_Button_Check()
+		return shown
+	end
+	local sp = { multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS, real_ui = true }
+	eq(shown_with(sp), { true })
+	sp.original = true
+	eq(shown_with(sp), { true })
+	eq(shown_with({ multiplayer = true, local_faction = "mk_fact_france", real_ui = true }), { false })
 end)

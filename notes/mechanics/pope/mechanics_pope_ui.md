@@ -1,10 +1,46 @@
 # mechanics/pope/mechanics_pope_ui.lua
-**MP status:** PARTLY ON. With TWASE on every PC, the "Join crusade" army button acts in MP (PUI-5, `Add_Pope_UI_MP_Listeners`: only the join button's listeners). Since S-009 every Catholic human is also asked with 1212's own join dilemma at its own turn start, with or without TWASE (CRUS-14). Recruitment stays SP-only for now (PUI-2). The rest of the Pope UI (`Add_Pope_UI_Listeners()`) runs in SP only, as in 1212 (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:53-56`). The file is `require`d unconditionally (`mechanics_pope.lua:19`), so its save/load callbacks (`:875-887`) run in MP too, and they carry `CHARACTERS_ON_CRUSADE`.
+**MP status:** PARTLY ON. Rebased on 1212 25.11.26 (S-010, 2026-11-27). With TWASE on every PC, the "Join crusade" army button (PUI-5) and crusader recruitment (PUI-2, PUI-7) act in MP through MP_Send (`Add_Pope_UI_MP_Listeners`). Since S-009 every Catholic human is also asked with 1212's own join dilemma at its own turn start, with or without TWASE (CRUS-14). The rest of the Pope UI (`Add_Pope_UI_Listeners()`) runs in SP only, as in 1212 (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:53-56`). The file is `require`d unconditionally (`mechanics_pope.lua:19`), so its save/load callbacks (`:875-887`) run in MP too, and they carry `CHARACTERS_ON_CRUSADE`.
 **Purpose:** The "Join crusade" army button, the crusader-unit recruitment panel, mission and tooltip text tweaks, and an unfinished Pope-election and College-of-Cardinals panel.
 
-**Bridge from S-007 (2026-11-27):** until S-010 rebases this file, our copy has `Open_Conclave_Panel_Pope_UI` (returns `false`), an empty `Remove_Conclave_Panel_Pope_UI` and `POPE_BUTTON_HIDDEN_POPE_UI = true`, because the College, now required, calls the first two in SP, and `button_pope` has no click handler here. S-010 replaces them with upstream's file and drops the `POPE_BUTTON_HIDDEN_POPE_UI` condition in `mechanics_pope.lua`'s `Pope_Button_Check`. See `notes/mechanics/pope/mechanics_pope.md`, S-007.
+## S-010: rebased on 1212 25.11.26 (2026-11-27)
+`src/` is now upstream's file (`original/.../mechanics_pope_ui.lua`, 2,400 lines: the College, conclave, crusade-request and spy panels, and the reworked join and recruitment) plus our MP block. SP runs upstream's code unchanged.
+
+**The S-007 bridge is gone.** Upstream's `Open_Conclave_Panel_Pope_UI` and `Remove_Conclave_Panel_Pope_UI` replace the stubs, and `POPE_BUTTON_HIDDEN_POPE_UI` and its condition in `mechanics_pope.lua`'s `Pope_Button_Check` are removed. So the Pope button shows in SP as in 1212, and it stays hidden in MP (`Pope_Button_Check` is SP-only). The conclave is still gated off in MP by PCOL-5, so MP never opens its panel.
+
+**Re-applied, MP only (`Add_Pope_UI_MP_Listeners`, registered by `mechanics_pope.lua`'s MP branch):**
+- `CharacterSelected_Pope_UI_MP`: the join and crusaders buttons, as before (PUI-5, PUI-2). It shows the join button only when the path is on and the model rule `Crusade_Join_MP_Click_Allowed` holds. UI only.
+- Hover: upstream's `OnComponentMouseOn_Pope_UI` for `button_join_crusade` and, while the crusader panel is open, for any component. The old `"_crusader"` filter never matched, because the game sends the hover for a component inside the card (upstream `:401-410`).
+- `OnComponentLClickUp_Pope_UI_MP`:
+  - **Join:** sends `crusade_join` with the selected army's cqi when `Crusade_Join_MP_Click_Allowed(local faction, army)` holds. The synced handler `Crusade_Join_MP_Click` (S-009) does what upstream's button does (`:459-490`): `Get_Crusade_Army_Bundle_Pope_College()` on that army, the realm joins on its first army with the excommunication lifted, and +`CRUSADE_ARMY_JOIN_FAVOUR_GAIN` favour for each army.
+  - **Recruit:** the card is found with upstream's `Get_Crusader_Card_Pope_UI(context.component)` (`:521-545`) and goes to upstream's `Recruit_Crusader_Pope_UI` (`:549`). Its MP branch, after upstream's own checks (fewer than 20 units, places left), sends `crusade_recruit` and returns: no unit is added and no cap is changed on the click. The handler `Crusade_Recruit_MP_Click` (PUI-2) adds the unit and counts it for the sender.
+  - **Panel:** `button_crusaders` fills and opens the panel, and the same buttons close it, as before.
+- `TimeTrigger_Pope_UI_MP`: `Crusader_Recruit_MP_Refresh`, queued by the handler on the sending PC only, refills the cards with that faction's counts and refreshes the army's unit list through upstream's `Click_Army_Row_Pope_UI` / `Hide_Units_Dropdown`. Unlike SP, it never uses the auto-merge shortcut. Other timers go to upstream's `TimeTrigger_Pope_UI`.
+- Panel opened closes the crusader panel; panel closed and unit disbanded use upstream's handlers.
+- **Per-faction counts:** the card count, the card's greyed state, the hover tooltip and `Recruit_Crusader_Pope_UI`'s check read `Crusade_Recruit_Units_Left(unit, local faction)`. In SP that returns 1212's `CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit]`, so SP reads the same values.
+- PUI-6 (`CHARACTERS_ON_CRUSADE` wiped at each crusade's start and end) is in `mechanics_pope_crusades.lua` and unchanged.
+- `MP_SEND_PROTOCOL` is 15: `crusade_recruit` now comes from upstream's card lookup.
+
+**Protocol (AC3):** a peer on an older protocol (14, S-015's) announces itself, and the announcement check (`MP_Send_Available`, `notes/common/mk1212_mp_send.md`) refuses it, so the path is off on every PC. Neither the join button nor the cards send, and joining keeps 1212's dilemma (CRUS-14). As that note's design rules say, receivers don't re-check the path: an older pack never sends while the protocols differ.
+
+**Proof:** `tests/mechanics/pope/crusade_join_mp_send_test.lua` ("S-010 AC1": the clicked army's bundle and the favour are identical on both machines, saves equal) and `tests/mechanics/pope/crusade_recruit_mp_send_test.lua`. In the recruit test the click now comes from the card's icon, under a `<unit>_crusader` card that only reports `NewState`, as in game. Its tests:
+- "S-010 AC2": the unit, `MP_CRUSADE_RECRUITED` and the saves are identical on both machines.
+- "S-010 AC3": an older-protocol peer, with nothing sent or changed.
+- "S-010 SP": Join and three card clicks equal the new `original/`, call for call, draw for draw, caps and `CHARACTERS_ON_CRUSADE`.
+- The PUI-2 and PUI-5 tests still pass.
+
+`tests/mechanics/pope/mechanics_pope_test.lua` "S-010": the Pope button shows in SP, as in `original/`, and is hidden in MP. Against the old copy, AC2, AC3, the SP test, the Pope-button test and five PUI-2 tests fail. AC1 passes on both, because the join path was already right.
+
+**Confidence:** MEDIUM. Mocks only. The card lookup is upstream's own, and the click path is the one PUI-5 proved on the rig for Join.
+
+**In-game:** not yet tested (S-018: recruit a crusader card in MP on both PCs).
+
+### PUI-7 HIGH (MP) — Our MP card click never matched a crusader card
+- **Where:** our old `OnComponentLClickUp_Pope_UI_MP` sent `crusade_recruit` only when `context.string` contained `"_crusader"` and the clicked component's state was `active`.
+- **Why it failed:** as 1212 25.11.26 found for SP (`original/.../mechanics_pope_ui.lua:516-520`), the game sends the click for a component inside the card, and the `<unit>_crusader` card's only state is `NewState`. Every MP recruit click was silently dropped. No desync, but recruiting never worked in MP. The same kind of state check had broken the join button before (PUI-5 rig fix).
+- **Status:** FIXED (S-010). The click goes through `Get_Crusader_Card_Pope_UI` and `Recruit_Crusader_Pope_UI`, as in SP. Confidence MEDIUM (mocks only).
 
 ## Findings
+Line numbers in the findings below (except PUI-7) point into 1212's earlier file, from before 25.11.26. The S-010 section above gives the current ones. PUI-5's "the recruitment cards keep their `active` check" no longer holds: see PUI-7.
 
 ### PUI-1 HIGH — Joining a crusade changes model state from a UI click
 - Where: `original/campaigns/main_attila/mechanics/pope/mechanics_pope_ui.lua:306-349` (`ComponentLClickUp` "button_join_crusade").

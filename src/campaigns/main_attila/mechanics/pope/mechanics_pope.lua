@@ -141,7 +141,7 @@ function Pope_Button_Check()
 	local button_pope_uic = UIComponent(button_pope);
 	local faction_name = cm:get_local_faction();
 
-	if cm:is_multiplayer() == false and PAPAL_FAVOUR_SYSTEM_ACTIVE == true and POPE_BUTTON_HIDDEN_POPE_UI ~= true and cm:model():world():faction_by_key(faction_name):state_religion() == "att_rel_chr_catholic" then
+	if cm:is_multiplayer() == false and PAPAL_FAVOUR_SYSTEM_ACTIVE == true and cm:model():world():faction_by_key(faction_name):state_religion() == "att_rel_chr_catholic" then
 		button_pope_uic:SetVisible(true);
 	else
 		button_pope_uic:SetVisible(false);

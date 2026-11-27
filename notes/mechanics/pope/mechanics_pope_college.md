@@ -92,5 +92,5 @@ PCOL-1 (`pairs` in the old election) and PCOL-2 (the UI-driven election) were fo
   - In SP and MP: `Intercede_Pope_College` (the cardinals' plea, `src/.../mechanics_pope_favour.lua:1448`), `Revoke_Support_Pope_College` (`:1457`, `:1514`), and the sede-vacante calls (`Is_Sede_Vacante`, `End_Sede_Vacante`, `Suspend_Ballot`).
   - In SP and MP since S-015: the priests' cardinal reward (`src/.../mechanics_pope_favour.lua:544-550`, at a human realm's turn start; PFAV-8).
   - In SP and MP since S-011: `Install_Pope_Pope_College` (the Rome hand-over's "install", in MP at a human turn start or in the militia's `create_force` callback; `notes/mechanics/pope/mechanics_pope_favour.md`, S-011).
-- `mechanics_pope_ui.lua`: `Open_Conclave_Panel_Pope_UI` and `Remove_Conclave_Panel_Pope_UI` (conclave, SP; bridged in our copy until S-010).
+- `mechanics_pope_ui.lua`: `Open_Conclave_Panel_Pope_UI` and `Remove_Conclave_Panel_Pope_UI` (conclave, SP; upstream's own since S-010).
 - `common/mk1212_common.lua`: `SaveKeyPairTable(s)`, `LoadKeyPairTable*`, `FactionIsAlive`, `GetTurnFromYear` and `HasValue`.

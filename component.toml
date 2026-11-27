@@ -171,7 +171,7 @@ touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_c
 [[component]]
 id = "crusades"
 title = "Crusades in MP on 1212 25.11.26's flow: 1212's join dilemma at each human's turn, recruitment caps per faction and Join crusade through MP_Send"
-findings = ["CRUS-1", "CRUS-3..5", "CRUS-7..11", "CRUS-14..16", "PUI-1", "PUI-2", "PUI-5", "PUI-6"]
+findings = ["CRUS-1", "CRUS-3..5", "CRUS-7..11", "CRUS-14..16", "PUI-1", "PUI-2", "PUI-5", "PUI-6", "PUI-7"]
 owner = "Atif-BE"
 format = ["lua"]
 status = "testing"

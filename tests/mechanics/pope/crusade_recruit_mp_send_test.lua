@@ -1,5 +1,7 @@
 -- PUI-2 (TWASE_PLAN phase 6, step 4): with TWASE on every machine, crusader recruitment works in MP as in SP, on
 -- every machine through MP_Send, with separate caps per faction (user, 2026-11-03). Off without the path; SP unchanged.
+-- S-010: on 1212 25.11.26's pope UI the card is found with Get_Crusader_Card_Pope_UI. As in game, a click comes from a
+-- component inside the card, and the card itself only reports NewState (our old "_crusader"/"active" test never matched).
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -29,9 +31,14 @@ local function machine(net, local_faction, opts)
 	local factions = world()
 	local m = Mock.new({ multiplayer = opts.sp ~= true, local_faction = local_faction, turn = 11, new_game = true, factions = factions })
 	m.factions_config = factions
-	local env = Scenario.load(m, { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "common/mk1212_mp_send.lua",
-		"mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_college.lua", "mechanics/pope/mechanics_pope_crusades.lua",
-		"mechanics/pope/mechanics_pope_ui.lua" })
+	local scripts = { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_college.lua",
+		"mechanics/pope/mechanics_pope_crusades.lua", "mechanics/pope/mechanics_pope_ui.lua" }
+	if not opts.original then
+		table.insert(scripts, 2, "common/mk1212_mp_send.lua")
+		table.insert(scripts, 2, "common/mk1212_mp_choice.lua")
+	end
+	local env = Scenario.load(m, scripts, { original = opts.original })
+	if opts.protocol then env.MP_SEND_PROTOCOL = opts.protocol end
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
 	env.POPE_CONTROLLING_FACTION = "mk_fact_papacy"
@@ -52,24 +59,37 @@ local function machine(net, local_faction, opts)
 	env.UNIT_NAMES_LOCALISATION = {}
 	local ui = { visible = {}, texts = {} }
 	local component
-	component = setmetatable({}, { __index = function(_, method)
-		return function(_, value)
-			if method == "SetVisible" then table.insert(ui.visible, value) end
-			if method == "SetStateText" then table.insert(ui.texts, value) end
-			if method == "TriggerShortcut" then ui.shortcuts = (ui.shortcuts or 0) + 1 end
-			if method == "CurrentState" then return ui.current or "active" end
-			if method == "Visible" then return false end
-			if method == "ChildCount" then return 0 end
-			if method == "Id" then return "x" end
-			if method == "Position" or method == "Bounds" or method == "Dimensions" then return 0, 0 end
-			return component
-		end
-	end })
-	env.UIComponent = function() return component end
+	local function generic(method, value)
+		if method == "SetVisible" then table.insert(ui.visible, value) end
+		if method == "SetStateText" then table.insert(ui.texts, value) end
+		if method == "TriggerShortcut" then ui.shortcuts = (ui.shortcuts or 0) + 1 end
+		if method == "CurrentState" then return ui.current or "active" end
+		if method == "Visible" then return false end
+		if method == "ChildCount" then return 0 end
+		if method == "Id" then return "x" end
+		if method == "Position" or method == "Bounds" or method == "Dimensions" then return 0, 0 end
+		return component
+	end
+	component = setmetatable({}, { __index = function(_, method) return function(_, value) return generic(method, value) end end })
+	-- A component of a card (card_part): its own id, parent and state; anything else as the generic component.
+	local function node(n)
+		return setmetatable({}, { __index = function(_, method)
+			return function(_, value)
+				if method == "Id" then return n.id end
+				if method == "Parent" then return n.parent end
+				if method == "CurrentState" then return n.state end
+				return generic(method, value)
+			end
+		end })
+	end
+	env.UIComponent = function(address)
+		if type(address) == "table" and address.id then return node(address) end
+		return component
+	end
 	m.cm.ui_root = function() return component end
-	if not opts.no_twase then net.attach(m, env, local_faction) end
+	if not opts.no_twase and not opts.original then net.attach(m, env, local_faction) end
 	m.env = env
-	env.Add_MP_Choice_Listeners()
+	if not opts.original then env.Add_MP_Choice_Listeners() end
 	env.Add_Crusade_Event_Listeners()
 	if opts.sp then env.Add_Pope_UI_Listeners() else env.Add_Pope_UI_MP_Listeners() end
 	return m, env, ui
@@ -109,13 +129,25 @@ end
 
 local function unit_of(env) return env.CURRENT_CRUSADE_RECRUITABLE_UNITS[1] end
 
+-- What the game sends for a click on a crusader card: the card's icon, inside the <unit>_crusader card, whose only state is NewState
+local function card_part(unit)
+	return { id = "unit_icon", state = "active", parent = { id = unit .. "_crusader", state = "NewState" } }
+end
+
 local function click_card(m, env, cqi, unit)
 	env.LAST_CHARACTER_SELECTED = m.cm:model():character_for_command_queue_index(cqi)
 	env.CRUSADER_RECRUITMENT_PANEL_OPEN = true
-	m.fire("ComponentLClickUp", { string = unit .. "_crusader", component = "c" })
+	m.fire("ComponentLClickUp", { string = "unit_icon", component = card_part(unit) })
 end
 
-test("PUI-2: with the path on, a card click recruits that unit into the army, on every machine", function()
+local function click_join(m, env, cqi)
+	local character = m.cm:model():character_for_command_queue_index(cqi)
+	env.LAST_CHARACTER_SELECTED = character
+	m.fire("CharacterSelected", { character = function() return character end })
+	m.fire("ComponentLClickUp", { string = "button_join_crusade", component = "c" })
+end
+
+test("S-010 AC2: given a human recruits a crusader card on one machine, when the message is handled, then the unit and the per-faction cap change identically on both machines", function()
 	local net, hm, henv, _, cm_, cenv = session()
 	local unit = unit_of(henv)
 	ok(unit and henv.MP_Send_Available(), "no unit or path off")
@@ -263,4 +295,52 @@ test("PUI-2 SP: unchanged, the card recruits into the selected army and uses up 
 	eq_log(recruits(m), { { "add_unit_to_force", unit, 12 } })
 	eq(env.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit], cap - 1)
 	eq(env.Crusade_Recruit_Units_Left(unit, FRANCE), cap - 1)
+end)
+
+test("S-010 SP: Join and a crusader card do what the new original/ does, call for call", function()
+	local runs = {}
+	for _, original in ipairs({ false, true }) do
+		local m, env, ui = machine(Net.new(), FRANCE, { sp = true, original = original })
+		turn_start(m, FRANCE)
+		click_join(m, env, 12)
+		local unit = unit_of(env)
+		click_card(m, env, 12, unit)
+		click_card(m, env, 12, unit)
+		click_card(m, env, 12, unit)
+		table.insert(runs, { m = m, env = env, ui = ui, unit = unit })
+	end
+	local ours, base = runs[1], runs[2]
+	ok(#recruits(base.m) > 0, "the original recruited nothing")
+	eq_log(ours.m.log, base.m.log)
+	eq_log(ours.m.draws, base.m.draws)
+	eq(ours.env.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS, base.env.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS)
+	eq(ours.env.CHARACTERS_ON_CRUSADE, base.env.CHARACTERS_ON_CRUSADE)
+	eq(ours.ui.shortcuts, base.ui.shortcuts)
+end)
+
+test("S-010 AC3: given a peer on the older protocol 14, when its announcement arrives, then it is refused: the path stays off on both machines, and Join and the crusader cards send nothing", function()
+	local net, hm, henv, hui, cm_, cenv = session({ client = { protocol = "14" } })
+	eq(henv.MP_SEND_PROTOCOL, "15")
+	ok(not henv.MP_Send_Available() and not cenv.MP_Send_Available(), "the path is on with an older peer")
+	for _, m in ipairs({ hm, cm_ }) do m.env.CHARACTERS_ON_CRUSADE = { 12 } end
+	local before = { [hm] = #hm.log, [cm_] = #cm_.log }
+	hui.visible = {}
+	click_join(hm, henv, 11)
+	eq(hui.visible[#hui.visible], false) -- no join button
+	click_card(hm, henv, 12, unit_of(henv))
+	eq(#net.queue, 0)
+	net.inject(HUNGARY, "mpfix1|hello|c=none,p=14,r=0,t=1.4.0") -- the older peer announces itself again
+	net.deliver()
+	ok(not henv.MP_Send_Available() and not cenv.MP_Send_Available(), "the path came on")
+	click_join(hm, henv, 11)
+	click_card(hm, henv, 12, unit_of(henv))
+	eq(#net.queue, 0)
+	for _, m in ipairs({ hm, cm_ }) do
+		for i = before[m] + 1, #m.log do
+			ok(m.log[i][1] ~= "apply_effect_bundle_to_characters_force" and m.log[i][1] ~= "add_unit_to_force", "state changed with the path off")
+		end
+	end
+	eq({ henv.CHARACTERS_ON_CRUSADE, cenv.CHARACTERS_ON_CRUSADE }, { { 12 }, { 12 } })
+	eq({ henv.Crusade_Recruit_Units_Left(unit_of(henv), FRANCE), cenv.Crusade_Recruit_Units_Left(unit_of(cenv), FRANCE) },
+		{ henv.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_of(henv)], cenv.CURRENT_CRUSADE_RECRUITABLE_UNITS_CAPS[unit_of(cenv)] })
 end)

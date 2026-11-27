@@ -20,7 +20,7 @@
 - CRUS-10: defence army experience uses Normal in MP (`:1371`).
 - CRUS-11: `Crusade_Issue_Owned_Target_Dilemma`: the Cairo settlement (`:1210`) waits for the owner's own turn start in MP (`CRUSADE_OWNED_TARGET_DILEMMA_FACTION`, saved).
 - Recruitment caps per faction (PUI-2): `MP_CRUSADE_RECRUITED`, `Crusade_Recruit_Units_Left`, `Crusade_Recruit_MP_Click` unchanged; reset in `Begin_Crusade`.
-- PUI-5: `Crusade_Join_MP_Click` now pledges the army as upstream's button does (`original/.../mechanics_pope_ui.lua:459-490`): `Get_Crusade_Army_Bundle_Pope_College()` on that army, `Join_Crusade_Crusades(faction, true)` on its first army (with the excommunication lifted), +1 favour for every army (`CRUSADE_ARMY_JOIN_FAVOUR_GAIN`). `MP_SEND_PROTOCOL` 13. PUI-6 (`CHARACTERS_ON_CRUSADE` wiped at each start and end) stays. The UI side is S-010.
+- PUI-5: `Crusade_Join_MP_Click` now pledges the army as upstream's button does (`original/.../mechanics_pope_ui.lua:459-490`): `Get_Crusade_Army_Bundle_Pope_College()` on that army, `Join_Crusade_Crusades(faction, true)` on its first army (with the excommunication lifted), +1 favour for every army (`CRUSADE_ARMY_JOIN_FAVOUR_GAIN`). `MP_SEND_PROTOCOL` 13. PUI-6 (`CHARACTERS_ON_CRUSADE` wiped at each start and end) stays. The UI side is S-010 (`mechanics_pope_ui.md`: upstream's UI file, with recruiting on `Get_Crusader_Card_Pope_UI`, PUI-7; `MP_SEND_PROTOCOL` 15).
 
 ### CRUS-14 HIGH (M1, L1) — Every human is asked to join at once, outside their own turn
 - Where: `Offer_Crusade_To_Players_Crusades` (`:1031-1045`) triggers the join dilemma for every Catholic player from `Complete_Crusade_Start_Crusades`, i.e. at the turn start of whichever human begins the crusade.
