@@ -5,6 +5,7 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 == Unreleased ==
 [b]Unreleased[/b]
 [list]
+[*]The Pope names a pretender in MP, as in 1212 25.11.26: when the Pope backs a realm and the Emperor is low in his favour, the realm he backs rises as pretender to the Imperial throne. Another player he backs is asked at the start of their turn, even when the Emperor is a player too. Every MP player must update.
 [*]1212 25.11.26's priest skill Papal Favour and the spy action Undermine Papal Favour now work in MP, the same on every PC. A priest with the skill earns his realm +1 papal favour once, and with its second level a player's priest wins a cardinal over, at the start of your next turn. A successful Undermine Papal Favour takes 1 to 3 favour from the target. In MP both need TWASE 1.4.0-mp2 on every player's PC; without it only the priest's +1 works. Every MP player must update (MP_SEND_PROTOCOL 14).
 [*]Agent starting skills from 1212 25.11.26 now work in MP: every new spy, priest and assassin starts with 2 skill points, given at the start of the next player's turn. Agents already on the map get theirs once, in a new MP campaign or when an older MP save is loaded. In SP they work as in 1212.
 [*]The Pope's succession follows 1212 25.11.26: in SP the College of Cardinals elects the next Pope as in 1212. In MP the next Pope still takes over once per round for every player alike, now with 1212's regnal numbers.

@@ -10,7 +10,7 @@ Each human runs the College as an SP player would, side by side.
 - **Turn processing.** The yearly business runs on the Papal States' own turn start (`:402-432`): deaths, new cardinals, priests raised, the AI's attempts and the Curia's reclaim. That is once per round however many humans there are, so no `MP_Once_Per_Round` guard is needed. It is an AI turn. It issues effect bundles, messages and model draws, and never a kill or a treasury change for a human. Favour already applies bundles at AI turns in MP. Only kills are known to break there (PLAYBOOK K1).
 - **Excommunication.** Through S-008's favour file, a realm whose favour falls to 0 has its cardinals plead once per Pope (`COLLEGE_OF_CARDINALS_INTERCESSION[faction]`), and an excommunicated realm loses its own cardinals (`Revoke_Support_Pope_College(faction_name)`). Both run from favour updates, which are model events, and both are keyed by that realm.
 - **Saves.** Every College value that affects a later decision is already saved by upstream (`:3160-3282`). The one unsaved global, `CONCLAVE_LAST_CENSUS_TURN`, only gates the test log. No saved key changed, so SP saves load as before.
-- **Not in S-012:** the conclave and its get_local_faction() reads (S-014), the panel actions (S-013), the Rome dilemma's installed Pope (S-011), and the Pope naming a pretender (S-016). See "Handed on".
+- **Not in S-012:** the conclave and its get_local_faction() reads (S-014), the panel actions (S-013), the Rome dilemma's installed Pope (S-011), and the Pope naming a pretender (S-016, done: HREF-12 in `notes/mechanics/hre/mechanics_hre_factions.md`). See "Handed on".
 
 ## S-012: the College per faction in MP
 - **Status:** DONE (2026-11-27) | Confidence: MEDIUM

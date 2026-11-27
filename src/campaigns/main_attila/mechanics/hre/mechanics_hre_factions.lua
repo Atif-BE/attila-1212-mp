@@ -165,7 +165,7 @@ function FactionTurnStart_HRE_Factions(context)
 
         if mkHRE.emperor_pretender_key == "nil" and pope_against_emperor and mkHRE.emperor_pretender_cooldown <= 0 then
             if context:faction():is_human() then
-                mkHRE:Assign_New_Pretender(true);
+                mkHRE:Assign_New_Pretender(true, faction_name);
             else
                 mkHRE:Assign_New_Pretender(false);
             end
@@ -960,7 +960,7 @@ function mkHRE:Pretender_Offer_Valid(faction_name)
 		and FACTION_EXCOMMUNICATED[faction_name] ~= true and faction:allied_with(cm:model():world():faction_by_key(self.emperor_key)) ~= true;
 end
 
-function mkHRE:Assign_New_Pretender(exclude_player)
+function mkHRE:Assign_New_Pretender(exclude_player, excluded_faction)
     if self.mp_pretender_offer ~= "nil" then
         if FactionIsAlive(self.mp_pretender_offer) then
             return;
@@ -1008,7 +1008,7 @@ function mkHRE:Assign_New_Pretender(exclude_player)
 
 				if weight > pretender_weight then
 					if current_faction:is_human() then
-						if exclude_player == false then
+						if exclude_player == false or (cm:is_multiplayer() and excluded_faction ~= nil and current_faction_name ~= excluded_faction) then
 							pretender = current_faction_name;
 							pretender_weight = weight;
 						end

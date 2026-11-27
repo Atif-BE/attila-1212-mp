@@ -184,7 +184,7 @@ touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_c
 [[component]]
 id = "hre"
 title = "Holy Roman Empire: elections, decrees, reforms, regions and UI made MP-safe"
-findings = ["HRE-1", "HRE-3", "HREL-1", "HREL-3", "HREF-1", "HREF-2", "HREF-4", "HREF-6", "HREF-9", "HREG-1", "HREG-2", "HREG-5", "HRED-1", "HRED-3", "HRED-4", "HRER-1..4", "HREV-2..4", "HREU-1..3", "STORY-HRE"]
+findings = ["HRE-1", "HRE-3", "HREL-1", "HREL-3", "HREF-1", "HREF-2", "HREF-4", "HREF-6", "HREF-9", "HREF-12", "HREG-1", "HREG-2", "HREG-5", "HRED-1", "HRED-3", "HRED-4", "HRER-1..4", "HREV-2..4", "HREU-1..3", "STORY-HRE"]
 owner = "Atif-BE"
 format = ["lua"]
 status = "testing"

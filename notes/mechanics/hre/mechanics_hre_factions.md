@@ -79,7 +79,7 @@
 
 ### Rebase on 1212 25.11.26 (S-005, 2026-11-27): upstream mechanics taken
 - The pretender's mission is 20 turns (`hre_pretender_mission_turns`, the DB's `VAR_MISSION_LENGTH`), for both the pretender and an AI emperor's win turn.
-- A pretender also rises when the Pope backs another realm against the Emperor (`Pope_Opposes_Emperor_Pope_College`, guarded by `~= nil`). In `Assign_New_Pretender`, the realm the Pope controls gets +100000 weight. That weight reads only `POPE_CONTROLLING_FACTION`, which is saved and set from model code (`src/.../mechanics_pope.lua:339`, `:364`), so it is the same on every machine. The trigger reads `POPE_CONTROLLING_FACTION` and College state (`mechanics_pope_college.lua:2154`: favour system on, the controlling realm, sede vacante, the emperor's College favour). Our `src/.../mechanics_pope.lua:16` doesn't load the College yet, so in game the function is nil and only excommunication counts, alike on every machine. Once S-007 loads the College in MP, this emperor turn start reads College state, which must then be the same on every machine (S-012 to S-014).
+- A pretender also rises when the Pope backs another realm against the Emperor (`Pope_Opposes_Emperor_Pope_College`, guarded by `~= nil`). In `Assign_New_Pretender`, the realm the Pope controls gets +100000 weight. That weight reads only `POPE_CONTROLLING_FACTION`, which is saved and set from model code (`src/.../mechanics_pope.lua:339`, `:364`), so it is the same on every machine. The trigger reads `POPE_CONTROLLING_FACTION` and College state (`mechanics_pope_college.lua:2154`: favour system on, the controlling realm, sede vacante, the emperor's College favour). Our `src/.../mechanics_pope.lua:16` doesn't load the College yet, so in game the function is nil and only excommunication counts, alike on every machine. Since S-012 the College is loaded in MP and this check is live there; HREF-12 (S-016) covers it.
 - Ironman achievements in `Replace_Emperor`: they return early in MP (`Unlock_Achievement`, overview "Out of scope").
 - Our layer is unchanged: HREF-2's pending liberations and Frankfurt transfer, HREF-4's once-per-round checks, HREF-6's messages, HREF-8, HREF-9's offer, `Region_Owner_Name` (HREG-5).
 
@@ -98,9 +98,25 @@
 - **Left as is:** the MP panel keeps such a decision enabled until the next check. Clicking it then does nothing.
 - **In-game:** not yet tested.
 
+### HREF-12 MEDIUM (M1) — The Pope names a pretender in MP (S-016)
+- **Status:** FIXED (2026-11-27) | Confidence: HIGH
+- **Where:** the emperor's turn start, `original/.../mechanics_hre_factions.lua:150-156`: `Pope_Opposes_Emperor_Pope_College` (`original/.../mechanics_pope_college.lua:2154`), then `Assign_New_Pretender(context:faction():is_human())` (`:816`), where the realm the Pope backs gets +100000 weight.
+- **Live in MP since S-012:** the College is loaded in MP, so the check is no longer nil there. It reads `PAPAL_FAVOUR_SYSTEM_ACTIVE`, `POPE_CONTROLLING_FACTION`, `CONCLAVE_VACANCY_TURN`, `CONCLAVE_PENDING_NAME` and `FACTION_POPE_FAVOUR`. All of them are saved and set only from model code. It runs at the emperor's own turn start, once per round. An AI pick is named at once (HREF-6's messages). A human pick goes through HREF-9's MP offer at that human's turn start. Nothing reads the local faction.
+- **M1:** with a human Emperor, `Assign_New_Pretender(true)` skipped every human. In SP that only ever skips the one player, the Emperor, who is a member and skipped anyway. In MP it also skipped a second human the Pope backs, so the Pope's choice went to the strongest AI realm instead.
+- **Fix:** `Assign_New_Pretender(exclude_player, excluded_faction)`. At the emperor's turn start it gets the emperor's key, and in MP only that human is skipped (`src/.../mechanics_hre_factions.lua:168`, `:1011`). The refusal path (`:305`) still skips every human, as in SP: a refusal names an AI realm, so two humans can't pass the offer back and forth. SP is unchanged (`cm:is_multiplayer()` heads the new condition).
+- **Proof:** `tests/mechanics/hre/mechanics_hre_pope_pretender_mp_test.lua`. The machines load the Pope with its favour and College files and the HRE, and differ in local faction and `pairs` order.
+  - AC: the Pope backs human France against an AI Emperor at favour 2. France is offered the claim at its own turn start, accepts and is named. Logs, draws and the HRE state are equal on both machines.
+  - An AI realm the Pope backs is named at the emperor's turn, and every human is told.
+  - A human Emperor: the other human the Pope backs is offered the claim (red before the fix: Sicily, an AI, was named).
+  - A refusal names an AI realm.
+  - No pretender at favour 4, with the See vacant, with the Papal States in control, or with the favour system off.
+  - SP: a human Emperor still never gets a human pretender.
+- **Confidence reason:** every input is saved model state. The offer and the naming are S-005's tested paths. The nomination dilemma's answer (`DilemmaChoiceMadeEvent`) is synced (Q6).
+- **In-game:** not yet tested (S-018).
+
 ## Safe local-only uses
 - `Button_Check()` calls (`:206, :291, :916, :945`): button visibility only.
-- `is_human()` branches (`:148, :171, :184-187, :856-874`): `is_human` is model data and returns the same on every machine, so these are deterministic. Note: with 2+ humans, `Assign_New_Pretender(true)` excludes every human, not just "the player" (`:856-860`).
+- `is_human()` branches (`:148, :171, :184-187, :856-874`): `is_human` is model data and returns the same on every machine, so these are deterministic. Note: with 2+ humans, a refusal's `Assign_New_Pretender(true)` excludes every human, not just "the player" (`:856-860`); the emperor's turn start excludes only the emperor in MP (HREF-12).
 
 ## Dependencies
 - `FACTION_EXCOMMUNICATED` (pope, MP-active), `FACTIONS_DFN_LEVEL`, `DFN_*` (dynamic faction names, MP-active), `FACTIONS_TO_FACTIONS_VASSALIZED` (`common/mk1212_vassal_tracking.lua`), `Transfer_Region_To_Faction`, `SetFactionsHostile`/`SetFactionsNeutral` (`common/mk1212_common.lua:654`), `Subtract_Pope_Favour`, `SaveTable`/`LoadTable`/`SaveKeyPairTable` (`common/mk1212_common.lua:725-830`).
