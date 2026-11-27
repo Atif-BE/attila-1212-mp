@@ -170,16 +170,16 @@ touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_c
 
 [[component]]
 id = "crusades"
-title = "Crusades in MP: recruitment caps per faction and Join crusade through MP_Send, crusade dilemmas otherwise"
-findings = ["CRUS-1..5", "CRUS-7..12", "PUI-1", "PUI-2", "PUI-5", "PUI-6"]
+title = "Crusades in MP on 1212 25.11.26's flow: 1212's join dilemma at each human's turn, recruitment caps per faction and Join crusade through MP_Send"
+findings = ["CRUS-1", "CRUS-3..5", "CRUS-7..11", "CRUS-14..16", "PUI-1", "PUI-2", "PUI-5", "PUI-6"]
 owner = "Atif-BE"
-format = ["lua", "db", "text"]
+format = ["lua"]
 status = "testing"
 targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
 mp_safe = "yes"
 requires = ["mp_choice", "pope"]
 docs = "notes/mechanics/pope/mechanics_pope_crusades.md"
-touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua", "campaigns/main_attila/mechanics/pope/mechanics_pope_ui.lua", "db/*/mpfix_crusade_*", "text/db/mpfix_crusade_*"] }
+touches = { pack_files = ["campaigns/main_attila/mechanics/pope/mechanics_pope_crusades.lua", "campaigns/main_attila/mechanics/pope/mechanics_pope_ui.lua"] }
 
 [[component]]
 id = "hre"

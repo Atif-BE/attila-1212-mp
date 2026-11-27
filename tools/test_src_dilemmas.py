@@ -60,12 +60,6 @@ class SrcDilemmaTests(unittest.TestCase):
         for i in ids:
             self.assertGreaterEqual(i, 7712000, f"id {i} is not in the mpfix range (7712000+)")
 
-    def test_every_crusade_has_a_join_dilemma_with_four_choices(self):
-        for crusade in range(5, 10):  # CURRENT_CRUSADE + 1 up to MAX_NUM_OF_CRUSADES (mechanics_pope_crusades.lua)
-            key = f"mpfix_crusade_join_{crusade}"
-            self.assertIn(key, self.dilemmas)
-            self.assertEqual(sorted(c for c, d in self.choices if d == key), ["FIRST", "FOURTH", "SECOND", "THIRD"])
-
     def test_at_least_one_dilemma_exists(self):
         self.assertTrue(self.dilemmas, "no mpfix_ dilemmas in src/db")
 

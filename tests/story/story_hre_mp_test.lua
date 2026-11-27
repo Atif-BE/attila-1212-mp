@@ -1,6 +1,6 @@
 -- STORY-HRE: 1212's HRE and Sicily story runs in MP with HRE itself. The 10-turn realm peace, Sicily's war and the
 -- pretender's mission are the same on every machine. Sicily's own crusade dilemma is gone (removed upstream in 25.11.26): every human
--- Catholic is already asked through mpfix_crusade_*.
+-- Catholic is asked by the crusade's own join dilemma (S-009).
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
