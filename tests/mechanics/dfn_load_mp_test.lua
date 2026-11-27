@@ -30,6 +30,9 @@ local function machine(opts)
 	env.FACTIONS_DFN_KINGDOMS_EVENTS = {}
 	env.FACTIONS_DFN_EMPIRES_EVENTS = {}
 	env.FACTIONS_DFN_LEVEL = { mk_fact_a = 1, mk_fact_b = 1, mk_fact_ai = 1 }
+	for _, key in ipairs(env.DYNAMIC_FACTION_NAMES_FACTIONS) do
+		env.DFN_NAMES_LOCALISATION[key .. "_lvl2"] = key .. " kingdom" -- 1212 renames to a rank only if it has a name
+	end
 	env.FactionIsAlive = function() return true end -- common's check needs more of the model than this test sets up
 	env.Add_MK1212_Common_Listeners()
 	return m, env

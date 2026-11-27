@@ -92,7 +92,7 @@ function Add_Dynamic_Faction_Names_Listeners()
 			conditionstring = conditionstring.."(Current total: "..tostring(num_regions)..")";
 		
 			if FACTIONS_DFN_LEVEL[faction_name] == 4 then
-				conditionstring = conditionstring.."\n\nEffects:\n\n- Become the [[rgba:255:215:0:215]]"..DFN_NAMES_LOCALISATION[faction_name.."_lvl5"].."[[\rgba]].";
+				conditionstring = conditionstring.."\n\nEffects:\n\n- Become the [[rgba:255:215:0:215]]"..(DFN_NAMES_LOCALISATION[faction_name.."_lvl5"] or Get_DFN_Localisation(faction_name)).."[[\rgba]].";
 			else
 				conditionstring = conditionstring.."\n\nEffects:\n\n- Become the [[rgba:255:215:0:215]]"..DFN_NAMES_LOCALISATION[faction_name.."_lvl3"].."[[\rgba]].";
 			end
@@ -214,7 +214,12 @@ function Global_DFN_Check()
 						end
 					end
 				elseif FACTIONS_DFN_LEVEL[faction_name] == 4 then -- For Kingdom events.
-					if faction:region_list():num_items() >= NUM_REQUIRED_REGIONS_LVL3 and (not mkHRE or (mkHRE and not HasValue(mkHRE.factions, faction_name))) then
+					if not DFN_NAMES_LOCALISATION[faction_name.."_lvl5"] then
+						-- No rank 5 for this realm (the Persian factions: the Persian Empire is already an empire at rank 4), so nothing is left to found.
+						if faction:is_human() == true and cm:is_multiplayer() == false then
+							Remove_Decision("found_an_empire");
+						end
+					elseif faction:region_list():num_items() >= NUM_REQUIRED_REGIONS_LVL3 and (not mkHRE or (mkHRE and not HasValue(mkHRE.factions, faction_name))) then
 						if faction:is_human() == false or cm:is_multiplayer() == true then
 							DFN_Set_Faction_Rank(faction_name, 5);
 						else
@@ -253,7 +258,8 @@ function Get_DFN_Localisation(faction_name)
 	if FACTIONS_DFN_LEVEL[faction_name] and FACTIONS_DFN_LEVEL[faction_name] > 1 then
 		local dfn_string = faction_name.."_lvl"..tostring(FACTIONS_DFN_LEVEL[faction_name]);
 		
-		faction_string = DFN_NAMES_LOCALISATION[dfn_string];
+		-- A rank with no name keeps the base name: nil here would reach SetStateText and break the script bridge.
+		faction_string = DFN_NAMES_LOCALISATION[dfn_string] or faction_string;
 	end
 
 	if mkHRE then
@@ -280,6 +286,11 @@ function DFN_Set_Faction_Rank(faction_name, set_rank)
 
 	if rank == 3 and FACTIONS_DFN_LEVEL[faction_name] == 4 then
 		rank = 5;
+	end
+
+	-- No rank without a name (the Persian factions have no rank 5): the rename and every faction name lookup would find nothing.
+	if not DFN_NAMES_LOCALISATION[faction_name.."_lvl"..tostring(rank)] then
+		return;
 	end
 
 	if cm:is_multiplayer() == false then

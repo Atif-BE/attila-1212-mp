@@ -7,6 +7,7 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 [list]
 [*]The Pope's succession follows 1212 25.11.26: in SP the College of Cardinals elects the next Pope as in 1212. In MP the next Pope still takes over once per round for every player alike, now with 1212's regnal numbers.
 [*]Population follows 1212 25.11.26: a settlement holds at most 1,000,001 people, in SP and MP alike.
+[*]Faction names follow 1212 25.11.26: the Persian factions, already an empire, are no longer promoted to a rank they have no name for, so their name no longer goes blank.
 [*]Change Capital works in MP: pick one of your settlements in the settlement panel on your turn and confirm. The capital changes at once for every player, with no reload. In SP it works as before.
 [*]City battles run faster: 1212's Custom Cities buildings now have lower-detail versions for the distance. About 10 % more FPS in a siege in our test, with no visible change up close. Works with Sol Invictus' LOD packs. The download is about 200 MB larger.
 [*]Needs TWASE 1.4.0-mp2 on every player's PC. If any player still has an older TWASE, none of the synced panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts, Change Capital) work for anyone.

@@ -48,6 +48,15 @@
 - **Proof:** `tests/mechanics/dfn_panel_mp_test.lua` (11 tests): both entries per human duchy, the same list and saved value on machines with different local factions, none for AI; registered in MP; reaching 4 and 18 regions still ranks up on its own and drops the entry; rank 4 holds "Found an empire"; a scripted-kingdom faction holds no "Found a kingdom"; a rank-4 faction without a rank-5 name gets no entry, and the real lists lack it only for the four Persian factions; an older save gets the entries; state log and draws identical across machines; SP unchanged. 7 fail without the change.
 - **In-game:** not yet tested.
 
+### DFN-6 — 1212 25.11.26's guards for ranks with no name (Persian factions), taken into our copy (S-006)
+- Where: `original/.../mechanics_dynamic_faction_names.lua:96` (the "Found an empire" tooltip falls back to the current name), `:191-195` (a rank-4 faction with no `_lvl5` name is not promoted; SP removes its "Found an empire"), `:232` (`Get_DFN_Localisation` keeps the base name instead of nil), `:261-264` (`DFN_Set_Faction_Rank` returns for a rank with no name).
+- MP: model state from 1212's static name lists, the same on every PC. `DFN_MP_Panel_Sync` already gave such a faction no "Found an empire" (DFN-5), and still does.
+- **Status:** FIXED (rebase, 2026-11-27) | Confidence: HIGH
+- **Fix:** upstream's four changes taken verbatim into `src/`, over DFN-1 (no promotion at an MP load), DFN-5 (registration and the panel in MP, `DFN_MP_Panel_Sync`).
+- **Proof:** `tests/mechanics/dfn_panel_mp_test.lua`, "S-006": a Persian human at rank 4 with 18 regions is not promoted in MP, its name is the base name, the log and draws are equal on two machines; a rank-up to a nameless rank does nothing; a save at a nameless rank keeps the base name; SP drops "Found an empire" and the tooltip shows the base name. The made-up test factions in `dfn_panel_mp_test.lua` and `dfn_load_mp_test.lua` now have rank names, as 1212's real ones do, since a rank without a name is now refused.
+- **Confidence reason:** upstream's code unchanged; static lists only.
+- **In-game:** not yet tested. A Persian faction past 18 regions shows it.
+
 ## Dependencies
 - `FACTIONS_DFN_LEVEL` is also written by kingdoms/* and byzantium (`kingdoms/kingdom_*.lua`, `byzantium/byzantium_reconquest.lua:264`) and read by Annex, Pope and HRE. It is saved via `SaveKeyPairTable` (`:374-377`; string order follows `pairs`, but it reloads into a keyed table).
 - `FactionIsAlive` (`common/mk1212_common.lua:357`, also redefined in `civil_war_fix.lua:85`), `Rename_Faction` (`common/mk1212_common.lua:566`), decisions API (`mechanics/decisions/mechanics_decisions.lua`).

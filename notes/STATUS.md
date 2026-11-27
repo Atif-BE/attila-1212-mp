@@ -164,7 +164,7 @@ These come up again and again. Each needs one shared solution before any script 
 | Starting battle Las Navas | Active | MEDIUM | Q4 |
 | Mechanics: Settle Upkeep, Silk Road, Plague | Active | LOW | PLAGUE-1 not applicable (MP has at most two players). SILK-1 achievement unlock is local only. |
 | Mechanics: War Weariness | Active | LOW | WW-1 fixed (Normal rate in MP). WW-2/3 remain. |
-| Mechanics: Dynamic Faction Names | Active | MEDIUM | DFN-1 fixed (no promotion at an MP load). DFN-2 resolved by HREF-1 (HRE on in MP). Rank-ups automatic in MP, shown in the panel (DFN-5). |
+| Mechanics: Dynamic Faction Names | Active | MEDIUM | DFN-1 fixed (no promotion at an MP load). DFN-2 resolved by HREF-1 (HRE on in MP). Rank-ups automatic in MP, shown in the panel (DFN-5). Rebased on 1212 25.11.26: a rank with no name (Persian rank 5) is never given and never shows a nil name (DFN-6, S-006). |
 | Islam (Mecca active, Hajj not required) | Active | LOW | MECCA-1 fixed; MECCA-2 skipped (S1). Hajj is never required (HAJJ-1 only if it is ever enabled). |
 | Pope: favour, succession | Active | MEDIUM (PFAV-2 fixed) | Succession on 1212 25.11.26's split (S-007), with a queued kill (POPE-6). The excommunication-lift error. Double registration on revival fixed upstream (POPE-3). Favour still the old rebase until S-008 (it carries upstream's `Rome_Dilemma_Pending_Pope` as a bridge). |
 | Pope: crusades | Enabled in MP (CRUS-1..11): **with TWASE on every PC humans join with SP's army button (PUI-5, the bundle on the army clicked); without it** by synced dilemma (PUI-1). The armies on crusade are wiped at each crusade's end (PUI-6, decided). | MEDIUM | Start and joins seen 2026-10-31 (2 instances, 1 PC); the crusade's end not yet |

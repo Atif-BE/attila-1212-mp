@@ -31,6 +31,10 @@ local function machine(opts)
 	env.FACTIONS_DFN_KINGDOMS_EVENTS = opts.kingdom_events or {}
 	env.FACTIONS_DFN_EMPIRES_EVENTS = {}
 	env.FACTIONS_DFN_LEVEL = opts.levels or {}
+	for _, key in ipairs(env.DYNAMIC_FACTION_NAMES_FACTIONS) do
+		env.DFN_NAMES_LOCALISATION[key .. "_lvl2"] = key .. " kingdom" -- 1212 renames to a rank only if it has a name
+		env.DFN_NAMES_LOCALISATION[key .. "_lvl3"] = key .. " empire"
+	end
 	env.DFN_NAMES_LOCALISATION["mk_fact_a_lvl5"] = opts.lvl5_name and "Empire of A" or nil
 	env.FactionIsAlive = function() return true end -- common's check needs more of the model than this test sets up
 	env.mkHRE = opts.mkHRE
@@ -156,4 +160,53 @@ test("SP: unchanged, a new game gives the human both decisions and enables 'Foun
 	eq(env.FACTIONS_DFN_LEVEL["mk_fact_a"], 1)
 	eq(renames(m), {})
 	eq(decisions(env), { { "found_a_kingdom", "mk_fact_a", true }, { "found_an_empire", "mk_fact_a", false } })
+end)
+
+-- S-006: 1212 25.11.26 gives the Persian factions no rank 5 (the Persian Empire is already an empire at rank 4).
+
+local function persia(opts)
+	opts.levels = { mk_fact_a = 4 }
+	local m, env = machine(opts)
+	env.FACTIONS_NAMES_LOCALISATION["mk_fact_a"] = "A"
+	return m, env
+end
+
+test("S-006: a Persian human at rank 4 with 18 regions is not promoted in MP, the same on two machines, and its name is never nil", function()
+	local function run(local_faction)
+		local m, env = persia({ local_faction = local_faction, a_regions = 18 })
+		turn_start(m, "mk_fact_a")
+		return m, env
+	end
+	local m1, env1 = run("mk_fact_a")
+	local m2 = run("mk_fact_b")
+	eq(env1.FACTIONS_DFN_LEVEL["mk_fact_a"], 4)
+	eq(renames(m1), {})
+	eq(env1.Get_DFN_Localisation("mk_fact_a"), "A")
+	eq(decisions(env1), { BOTH_HUMANS[3], BOTH_HUMANS[4] })
+	eq_log(m1.log, m2.log)
+	eq_log(m1.draws, m2.draws)
+end)
+
+test("S-006: a rank-up to a rank with no name does nothing", function()
+	local m, env = persia({})
+	env.DFN_Set_Faction_Rank("mk_fact_a", 5)
+	env.DFN_Set_Faction_Rank("mk_fact_a")
+	eq(env.FACTIONS_DFN_LEVEL["mk_fact_a"], 4)
+	eq(renames(m), {})
+end)
+
+test("S-006: a faction saved at a rank with no name keeps its base name", function()
+	local _, env = persia({})
+	env.FACTIONS_DFN_LEVEL["mk_fact_a"] = 5
+	eq(env.Get_DFN_Localisation("mk_fact_a"), "A")
+end)
+
+test("SP: a Persian human at rank 4 with 18 regions is not promoted, its 'Found an empire' goes, and the tooltip names it", function()
+	local m, env = persia({ multiplayer = false, local_faction = "mk_fact_a", a_regions = 18, b_human = false })
+	env.Add_Decision("found_an_empire", "mk_fact_a", false, false)
+	ok(env.REGISTRY_DECISIONS["found_an_empire"].tooltip():find("Become the [[rgba:255:215:0:215]]A[[\rgba]]", 1, true), "tooltip names the base name")
+	turn_start(m, "mk_fact_a")
+	eq(env.FACTIONS_DFN_LEVEL["mk_fact_a"], 4)
+	eq(renames(m), {})
+	eq(decisions(env), {})
 end)
