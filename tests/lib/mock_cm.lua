@@ -21,7 +21,8 @@
 -- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army, type, forename, traits = { key = level } } }
 -- (trait_level is -1 for a trait the character lacks; force_add_trait is only logged and changes no level), a force's
 -- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
--- A detail's type = "dignitary" etc. answers character_type, forename answers get_forename, and
+-- A detail's type = "dignitary" etc. answers character_type, forename answers get_forename, skills = { key = true }
+-- answers has_skill (a boolean, as Attila's), and
 -- cm:model():character_for_command_queue_index finds it by its cqi while it is listed.
 -- These are read live, so a test can change them, or empty the lists, between turns.
 --
@@ -187,6 +188,7 @@ function Mock.new(opts)
 				faction = function() return faction end,
 				trait_level = function(_, key) return (c.traits or {})[key] or -1 end,
 				has_trait = function(_, key) return (c.traits or {})[key] ~= nil end,
+				has_skill = function(_, key) return (c.skills or {})[key] == true end,
 			})
 		end
 		local function current_characters()

@@ -106,14 +106,16 @@ function Add_Pope_Favour_Listeners()
 	);
 
 	-- A spy's settlement action: Undermine Papal Favour (single player only).
-	if cm:is_multiplayer() == false then
-		cm:add_listener(
-			"CharacterGarrisonTargetAction_Spy_Papal_Pope",
-			"CharacterGarrisonTargetAction",
-			true,
-			function(context) CharacterGarrisonTargetAction_Spy_Papal_Pope(context) end,
-			true
-		);
+	cm:add_listener(
+		"CharacterGarrisonTargetAction_Spy_Papal_Pope",
+		"CharacterGarrisonTargetAction",
+		true,
+		function(context) CharacterGarrisonTargetAction_Spy_Papal_Pope(context) end,
+		true
+	);
+	if cm:is_multiplayer() == true and MP_Send_Register then
+		MP_Send_Register("priest_favour_skill", Priest_Papal_Favour_Skill_MP);
+		MP_Send_Register("spy_papal_intrigue", Spy_Papal_Intrigue_MP);
 	end
 	cm:add_listener(
 		"FactionTurnStart_Check_Catholic_Nations",
@@ -481,7 +483,6 @@ function Get_Priest_Papal_Favour_Level_Pope(character)
 end
 
 function Initialize_Priest_Papal_Favour_Levels_Pope()
-	if cm:is_multiplayer() then return; end
 	local factions = cm:model():world():faction_list();
 	for i = 0, factions:num_items() - 1 do
 		local characters = factions:item_at(i):character_list();
@@ -495,13 +496,30 @@ function Initialize_Priest_Papal_Favour_Levels_Pope()
 end
 
 function CharacterSkillPointAllocated_Priest_Papal_Favour_Pope(context)
-	if cm:is_multiplayer() then return; end
 	local skill = context:skill_point_spent_on();
 	if not Is_Priest_Papal_Favour_Skill_Pope(skill) then return; end
 	local character = context:character();
 	if character:is_null_interface() or not character:character_type("dignitary") then return; end
+	if cm:is_multiplayer() then
+		if character:faction():is_human() and character:faction():name() == cm:get_local_faction() then
+			MP_Send("priest_favour_skill", {character = tostring(character:cqi()), skill = skill});
+		end
+		return;
+	end
+	Add_Priest_Papal_Favour_Level_Pope(character, skill);
+end
+
+function Add_Priest_Papal_Favour_Level_Pope(character, skill)
 	local key = tostring(character:cqi()).."|"..skill;
 	PRIEST_PAPAL_FAVOUR_LEVELS[key] = math.min(2, (PRIEST_PAPAL_FAVOUR_LEVELS[key] or 0) + 1);
+end
+
+function Priest_Papal_Favour_Skill_MP(sender, data)
+	if not Is_Priest_Papal_Favour_Skill_Pope(data.skill) or not tonumber(data.character) then return; end
+	local character = cm:model():character_for_command_queue_index(tonumber(data.character));
+	if not character or character:is_null_interface() or not character:character_type("dignitary")
+		or character:faction():name() ~= sender or not character:has_skill(data.skill) then return; end
+	Add_Priest_Papal_Favour_Level_Pope(character, data.skill);
 end
 
 -- Apply both purchases on the next eligible faction turn. A full College needs no
@@ -511,7 +529,7 @@ end
 -- Level two also waits while the realm is excommunicated (2026-11-13): the College releases an excommunicated realm's cardinals at
 -- its next turn, so the cardinal would go straight back to the Curia and the once-per-priest reward would be spent for nothing.
 function Check_Priest_Papal_Favour_Pope(faction)
-	if cm:is_multiplayer() or PAPAL_FAVOUR_SYSTEM_ACTIVE ~= true or PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED
+	if PAPAL_FAVOUR_SYSTEM_ACTIVE ~= true or PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED
 		or faction:state_religion() ~= "att_rel_chr_catholic" or faction:name() == PAPAL_STATES_KEY then return; end
 	local characters = faction:character_list();
 	for i = 0, characters:num_items() - 1 do
@@ -538,7 +556,7 @@ end
 -- A spy has finished a settlement action. Only Undermine Papal Favour (its ability and attribute) by a human player's spy counts; an AI
 -- spy's attempt is only logged.
 function CharacterGarrisonTargetAction_Spy_Papal_Pope(context)
-	if cm:is_multiplayer() or context:ability() ~= SPY_PAPAL_ACTION_ABILITY or context:attribute() ~= SPY_PAPAL_ACTION_ATTRIBUTE then
+	if context:ability() ~= SPY_PAPAL_ACTION_ABILITY or context:attribute() ~= SPY_PAPAL_ACTION_ATTRIBUTE then
 		return;
 	end
 
@@ -557,7 +575,21 @@ function CharacterGarrisonTargetAction_Spy_Papal_Pope(context)
 		return;
 	end
 
-	Undermine_Papal_Favour_Pope(faction:name(), target_name, context:mission_result_success() or context:mission_result_critial_success());
+	local succeeded = context:mission_result_success() or context:mission_result_critial_success();
+
+	if cm:is_multiplayer() then
+		if faction:name() == cm:get_local_faction() then
+			MP_Send("spy_papal_intrigue", {target = target_name, result = succeeded and "success" or "failure"});
+		end
+		return;
+	end
+
+	Undermine_Papal_Favour_Pope(faction:name(), target_name, succeeded);
+end
+
+function Spy_Papal_Intrigue_MP(sender, data)
+	if (data.result ~= "success" and data.result ~= "failure") or not data.target or data.target == sender then return; end
+	Undermine_Papal_Favour_Pope(sender, data.target, data.result == "success");
 end
 
 -- Why Undermine Papal Favour can do nothing against target_name (an outcome with its own message text), or nil if it can.
