@@ -276,6 +276,33 @@ test("faction and dilemma keys are validated, and dilemma keys must be mpfix_ ke
 	eq(#m.log, 0)
 end)
 
+test("S-009: one of 1212's own dilemmas is taken over only by name, through MP_Choice_Register_1212", function()
+	local m, env = machine()
+	raises(function() env.MP_Choice_Register_1212("mpfix_test_annex", function() end) end, "mk_")
+	raises(function() env.MP_Choice_Register_1212("", function() end) end, "mk_")
+	env.MP_Choice_Register_1212("mk_dilemma_crusades_join", function(faction_name, choice, data)
+		table.insert(m.log, { "handled", faction_name, choice, data.crusade })
+	end)
+	ok(offer(env, "mk_fact_hungary", "mk_dilemma_crusades_join", { crusade = "5" }), "offer refused")
+	ok(not offer(env, "mk_fact_hungary", "mk_dilemma_crusades_join", { crusade = "5" }), "a second pop-up")
+	choose(m, "mk_fact_hungary", "mk_dilemma_crusades_join", 1)
+	eq_log(m.log, {
+		{ "trigger_dilemma", "mk_fact_hungary", "mk_dilemma_crusades_join" },
+		{ "handled", "mk_fact_hungary", 1, "5" },
+	})
+	ok(env.MP_Choice_Snoozed_Until("mk_fact_hungary", "mk_dilemma_crusades_join") == nil, "a 1212 dilemma has no snooze")
+end)
+
+test("S-009: an answer to a taken-over 1212 dilemma with no pending offer is left to 1212's own listeners, unreported", function()
+	local m, env = machine()
+	local errors = {}
+	env.script_error = function(msg) table.insert(errors, msg) end
+	env.MP_Choice_Register_1212("mk_dilemma_crusades_join", function() table.insert(m.log, { "handled" }) end)
+	choose(m, "mk_fact_hungary", "mk_dilemma_crusades_join", 0)
+	eq(#errors, 0)
+	eq(#m.log, 0)
+end)
+
 test("the offer keeps its own copy of data", function()
 	local m, env = machine()
 	local data = { vassal = "mk_fact_croatia" }

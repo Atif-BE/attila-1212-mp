@@ -1,6 +1,6 @@
 # common/mk1212_mp_choice.lua (new, MP fixes submod)
 
-**MP status:** ACTIVE in SP and MP, loaded by `common/main.lua` (src). The `DilemmaChoiceMadeEvent_MP_Choice` listener is registered in `Common_Initializer`. Used by: Crusade join (PUI-1), Poland's kingdom formation (KPOL-2).
+**MP status:** ACTIVE in SP and MP, loaded by `common/main.lua` (src). The `DilemmaChoiceMadeEvent_MP_Choice` listener is registered in `Common_Initializer`. Used by: the crusade join (1212's own `mk_dilemma_crusades_join[_city]` since S-009), the region kingdoms, Byzantium, Rome, annexation, Decisions and Pope money.
 **Purpose:** blocker 1, phase 2 (`notes/BLOCKER1.md`). It gives any feature a synced path from a player's choice to game state:
 - `MP_Choice_Register(dilemma_key, handler)` runs when the feature's script loads.
 - `MP_Choice_Offer(faction, dilemma_key, data)` runs from a model event. It issues `cm:trigger_dilemma` and stores the offer with explicit keys.
@@ -18,7 +18,8 @@ MP_Choice_Offer(faction_name, "mpfix_dilemma_key", {vassal = "mk_fact_croatia"})
 ## Design rules (from PLAYBOOK U1)
 - **Only offer from model events.** An offer from a click handler would issue the dilemma on one machine only. The library cannot check where it is called from, so each feature's tests must.
 - **`data` holds explicit keys only** (faction/region keys as strings without `; | , =`). Never UI globals or `cm:get_local_faction()`. Faction keys and data are validated, and the data is copied at offer time. Anything invalid raises an error.
-- **Dilemma keys must start with `mpfix_`.** Our own DB records only, so a 1212 or vanilla dilemma can never be taken over.
+- **Dilemma keys must start with `mpfix_`.** Our own DB records only, so a 1212 or vanilla dilemma can never be taken over by accident.
+- **MPC-3 (S-009, 2026-11-27): one of 1212's own dilemmas is taken over only by name.** `MP_Choice_Register_1212(key, handler)` takes an `mk_` key and no snooze. The offer, pending, no-duplicate, own-turn and lost-offer rules are the same. An answer with no pending offer is not reported (1212's listeners may answer it themselves, e.g. a dilemma 1212 issued before the load), so the feature must keep 1212's own listener from applying the same answer in MP. Used by the crusade join (`notes/mechanics/pope/mechanics_pope_crusades.md`, CRUS-14). Proof: `tests/common/mk1212_mp_choice_test.lua`, the two S-009 tests.
 - **Human factions only, during their own turn.** An offer to an AI faction, or to a human outside its own turn (1212's saved `FACTION_TURN`), returns false. AI factions keep 1212's automatic paths.
 - **Unmatched answers are reported.** An answer to an `mpfix_` dilemma with no pending offer raises a `script_error` (an `SERR` line in tracer logs) instead of vanishing.
 - **Pending offers are saved** as `MP_CHOICE_PENDING` (`faction|dilemma|turn|k=v,...;`, data keys sorted), so a reload or rejoin before the answer still applies it. Older saves load with nothing pending.

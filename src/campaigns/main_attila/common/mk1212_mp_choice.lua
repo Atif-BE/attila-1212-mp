@@ -42,6 +42,15 @@ function MP_Choice_Register(dilemma_key, handler, snoozable)
 	mp_choice_snoozable[dilemma_key] = snoozable == true and MP_CHOICE_SNOOZE_TURNS or snoozable or nil;
 end
 
+function MP_Choice_Register_1212(dilemma_key, handler)
+	if not mp_choice_valid_key(dilemma_key) or string.sub(dilemma_key, 1, 3) ~= "mk_" then
+		error("MP_Choice_Register_1212: dilemma keys must be 1212's mk_ keys (" .. tostring(dilemma_key) .. ")", 2);
+	end
+
+	mp_choice_handlers[dilemma_key] = handler;
+	mp_choice_snoozable[dilemma_key] = nil;
+end
+
 function MP_Choice_Handler(dilemma_key)
 	return mp_choice_handlers[dilemma_key];
 end
