@@ -12,6 +12,8 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 [*]City battles run faster: 1212's Custom Cities buildings now have lower-detail versions for the distance. About 10 % more FPS in a siege in our test, with no visible change up close. Works with Sol Invictus' LOD packs. The download is about 200 MB larger.
 [*]Needs TWASE 1.4.0-mp2 on every player's PC. If any player still has an older TWASE, none of the synced panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts, Change Capital) work for anyone.
 [*]1212's 25.11.26 changes to the Mongol and Timurid invasions, England, Sicily, Persia, the Roman Empire and the Decisions button are now in, in SP and MP: the Ilkhanate goes to war with Khwarazm on turn 1, each invasion plays its new cutscene, in an old save where England already won Normandy, the AI no longer keeps England and France locked as enemies, Sicily's own crusade question is gone (every Catholic player is asked by the crusade itself), and the Decisions button no longer flashes.
+[*]Old age follows 1212 25.11.26: every character, not just faction leaders, can grow old and die of it. In MP it is checked once per round, however many players there are.
+[*]Governors handed over with their region become mortal again as in 1212 25.11.26 (half a second later in SP, at the next turn start or end in MP). Saves from plain 1212 and from older versions of this mod keep working.
 [*]Every MP player must update to this version.
 [/list]
 

@@ -17,46 +17,82 @@ local function turn_starts(m, keys)
 	end
 end
 
--- COM-2: old-age check of every faction leader.
-local function age_checks(multiplayer, factions, humans)
-	local m = Mock.new({ multiplayer = multiplayer, turn = 20, factions = factions })
-	local env = Scenario.load(m, { "common/mk1212_common.lua" })
+-- COM-2: upstream's old-age check of every character (Check_All_Character_Ages).
+-- Everyone except 21 (too young) and 22 (already at level 3) is due a level.
+local AGED = {
+	{ name = "p1", human = true, character_details = { { cqi = 11, age = 46 }, { cqi = 12, age = 61, traits = { mk_trait_old = 1 } }, { cqi = 13, age = 80 } } },
+	{ name = "p2", human = true, character_details = { { cqi = 21, age = 30 }, { cqi = 22, age = 76, traits = { mk_trait_old = 3 } } } },
+	{ name = "ai", character_details = { { cqi = 31, age = 59 }, { cqi = 32, age = 90 } } },
+}
+local AGE_SEED = 3
+
+-- rounds[r] = the factions whose turns start in round 19 + r.
+local function aged(opts, rounds, factions)
+	local m = Mock.new({ multiplayer = opts.multiplayer, local_faction = opts.local_faction, new_game = opts.new_game,
+		seed = AGE_SEED, turn = 20, factions = factions or AGED })
+	local env = Scenario.load(m, { "common/mk1212_common.lua" }, { original = opts.original })
 	env.Religion_Check = function() end
-	local checks = 0
-	env.Check_Character_Age = function() checks = checks + 1 end
 	env.Add_MK1212_Common_Listeners()
-	turn_starts(m, humans)
-	return checks
+	for r, keys in ipairs(rounds) do
+		m.set_turn(19 + r)
+		turn_starts(m, keys)
+	end
+	return m
 end
 
-test("COM-2 MP: faction leader age checks run once per round with two humans", function()
-	eq(age_checks(true, TWO_HUMANS, { "mk_fact_france", "mk_fact_england" }), 3)
+local function traits_added(m)
+	local n = 0
+	for _, e in ipairs(m.log) do
+		if e[1] == "force_add_trait" and e[3] == "mk_trait_old" then n = n + 1 end
+	end
+	return n
+end
+
+test("Given a turn with characters due an age level, when two humans start their turns, then old age is checked once per round and the draws are equal on both machines", function()
+	local both = { { "p1", "p2", "ai" }, { "p1", "p2", "ai" } }
+	local host = aged({ multiplayer = true, local_faction = "p1" }, both)
+	local client = aged({ multiplayer = true, local_faction = "p2" }, both)
+	eq_log(host.log, client.log)
+	eq_log(host.draws, client.draws)
+	local one_human = aged({ multiplayer = true, local_faction = "p1" }, { { "p1", "ai" }, { "p1", "ai" } })
+	eq_log(host.draws, one_human.draws)
+	eq_log(host.log, one_human.log)
+	local one_round = aged({ multiplayer = true, local_faction = "p1" }, { { "p1", "p2", "ai" } })
+	ok(#one_round.draws > 0, "no age roll in the first round")
+	ok(#host.draws > #one_round.draws, "the second round did not check again")
+	ok(traits_added(host) > 0, "no old-age trait added (pick another AGE_SEED)")
 end)
 
-test("COM-2 SP: one human, one check per round as before", function()
-	local one = { TWO_HUMANS[1], { name = "mk_fact_england", leader_cqi = 2 }, TWO_HUMANS[3] }
-	eq(age_checks(false, one, { "mk_fact_france" }), 3)
+test("COM-2 SP: old age matches the new original/ on a new game and at the human's turn starts", function()
+	local one = { AGED[1], { name = "p2", character_details = AGED[2].character_details }, AGED[3] }
+	local rounds = { { "p1", "p2", "ai" }, { "p1", "p2", "ai" } }
+	local m = aged({ new_game = true }, rounds, one)
+	local base = aged({ new_game = true, original = true }, rounds, one)
+	eq_log(m.log, base.log)
+	eq_log(m.draws, base.draws)
+	ok(traits_added(m) > 0, "no old-age trait added")
 end)
 
 test("COM-2 MP: the once-per-round guard survives a save and load", function()
-	local m = Mock.new({ multiplayer = true, turn = 20, factions = TWO_HUMANS })
-	local env = Scenario.load(m, { "common/mk1212_common.lua" })
-	env.Religion_Check = function() end
-	local checks = 0
-	env.Check_Character_Age = function() checks = checks + 1 end
-	env.Add_MK1212_Common_Listeners()
-	turn_starts(m, { "mk_fact_france" })
+	local m = aged({ multiplayer = true }, { { "p1" } })
+	ok(#m.draws > 0, "no age roll at p1's turn start")
 	m.save()
-	local saved = m.saved
-	local m2 = Mock.new({ multiplayer = true, turn = 20, factions = TWO_HUMANS })
-	local env2 = Scenario.load(m2, { "common/mk1212_common.lua" })
-	env2.Religion_Check = function() end
-	env2.Check_Character_Age = function() checks = checks + 1 end
-	env2.Add_MK1212_Common_Listeners()
-	m2.saved = saved
+	local m2 = aged({ multiplayer = true }, {})
+	m2.saved = m.saved
 	m2.load()
-	turn_starts(m2, { "mk_fact_england" })
-	eq(checks, 3)
+	turn_starts(m2, { "p2" })
+	eq(#m2.draws, 0)
+end)
+
+test("COM-2 MP: a plain 1212 save made after the round's age check does not check again that round", function()
+	local m = aged({ multiplayer = true }, {})
+	m.saved = { LAST_AGE_CHECK_TURN = 20 }
+	m.load()
+	turn_starts(m, { "p2" })
+	eq(#m.draws, 0)
+	m.set_turn(21)
+	turn_starts(m, { "p1" })
+	ok(#m.draws > 0, "the next round did not check")
 end)
 
 -- POPE-2: random Pope replacement roll.

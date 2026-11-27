@@ -18,7 +18,8 @@
 -- Buildings: factions[i].buildings = { region_key = { { name, health }, ... } } fills that region's
 -- slot_list (one building per slot).
 --
--- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army } }, a force's
+-- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army, traits = { key = level } } }
+-- (trait_level is -1 for a trait the character lacks; force_add_trait is only logged and changes no level), a force's
 -- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
 -- These are read live, so a test can change them, or empty the lists, between turns.
 --
@@ -172,6 +173,9 @@ function Mock.new(opts)
 					gravitas = function() return c.gravitas end,
 					is_faction_leader = function() return c.leader == true end,
 					has_military_force = function() return c.army == true end,
+					faction = function() return faction end,
+					trait_level = function(_, key) return (c.traits or {})[key] or -1 end,
+					has_trait = function(_, key) return (c.traits or {})[key] ~= nil end,
 				}))
 			end
 			return list

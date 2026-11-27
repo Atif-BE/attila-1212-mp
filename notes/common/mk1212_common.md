@@ -2,6 +2,14 @@
 **MP status:** ACTIVE — `Common_Initializer()` (common/main.lua:25-37) calls `Add_MK1212_Common_Listeners()` unconditionally; the save/load callbacks (`:699-719`) register at require time on every machine.
 **Purpose:** Shared globals, the global turn/garrison/selection listeners, and the shared helper library (save/load serializers, region/faction queries, `Transfer_Region_To_Faction`, CAI stance helpers) that most other areas call.
 
+## Rebase onto 1212 25.11.26 (S-004, 2026-11-27)
+1212's new release rewrote this file's old-age and immortality code (`original/.../common/mk1212_common.lua`). Our copy takes upstream's mechanics and keeps only the MP layer:
+- **Old age (COM-1/COM-2):** upstream's `Check_All_Character_Ages` (`:253-267`, every character of every faction, no longer just faction leaders) and refactored `Check_Character_Age` (`:269-297`) are taken verbatim, including the `pcall` at the turn start (`:165-174`). The refactor draws only when a level is due, and never with `random=false` (new game), so the draw count drops. Upstream's own once-per-round guard `LAST_AGE_CHECK_TURN` (`:166-167`, saved `:749`/`:762`) is replaced by our `MP_Once_Per_Round("faction_leader_age")`; the key keeps its old name so a mid-round save from older Rebirth does not check twice. A plain 1212 save's `LAST_AGE_CHECK_TURN` seeds that guard on load when our key is missing. SP is unchanged against `original/` (one human, so both guards pass once per turn).
+- **Immortality (COM-6):** upstream's `TEMP_IMMORTAL_CHARACTERS` list, `Clear_Temp_Immortality` (`:594-603`), `TimeTrigger_Global` (`:205-209`) and the turn-start safety net (`:148-151`) are taken verbatim; our `__PENDING_IMMORTALITY_CLEAR` and its cqi lookup are retired. In MP `Transfer_Region_To_Faction` skips upstream's `cm:add_time_trigger(..., 0.5)` (`:588`, T1) and `FactionTurnEnd_Global` also clears, so the clear lands at the next turn start or end on every machine. SP keeps upstream's 0.5 s trigger and safety net exactly.
+- **Saves:** upstream's `TEMP_IMMORTAL_CHARACTERS` key is now ours too (`:748`/`:761`). Older Rebirth saves' `PENDING_IMMORTALITY_CLEAR` is merged into it on load, without duplicates.
+- **`Log_Immortality`** (`:30-41`) is taken; `IMMORTALITY_LOG_ENABLED` stays `false`. It only writes a file and never feeds state.
+- COM-5 (`REGION_TO_TRANSFER` saved), COM-7 (`cm:random_number` in `Generate_Unit_List`) and DIFF-1 (MP difficulty 0) are re-applied unchanged.
+
 ## Findings
 
 ### COM-1 MEDIUM (was CRITICAL; RNG question resolved) — Old-age traits rolled with `cm:random_number`
@@ -16,8 +24,9 @@
 - **Fix:** the faction-leader age check in `FactionTurnStart_Global` is guarded by `MP_Once_Per_Round` (`src/.../common/mk1212_common.lua`): in MP it runs only at the first human turn start of each round. The guard is saved as `MP_ROUND_CHECKS`; older saves load it empty. SP is unchanged (the guard always passes).
 - **Proof:** `tests/m1/once_per_round_test.lua`, "COM-2 MP". Against the previous code it ran twice per round with two humans. A save and load inside a round keeps the guard.
 - **Confidence reason:** `turn_number` is the round count on every machine; the guard only reads model state and its own saved table.
+- **Rebased 2026-11-27 (S-004):** the guard now wraps upstream's `Check_All_Character_Ages` (every character). Proof: `tests/m1/once_per_round_test.lua`: two humans give the same log and draws on both machines and the same as one human starting (against the pre-rebase code nothing was checked, since it read only faction leaders); the next round checks again; SP log and draws equal `original/` on a new game and two rounds; the guard survives a reload, and a plain 1212 save's `LAST_AGE_CHECK_TURN` stops a second check in the same round. Confidence: HIGH (same guard, upstream's code otherwise verbatim).
 - **In-game:** not yet tested
-- Where: `:145-156`
+- Where: `:145-156` (pre-25.11.26 baseline)
 - What: the all-faction-leaders age check runs once per human `FactionTurnStart`. With N humans it runs N times per round.
 - Why it breaks MP: it is deterministic, but older leaders gain `mk_trait_old` (and die) noticeably faster in a 2+ human MP game than in SP. It is a "one player" assumption.
 - Fix direction: run once per round (e.g. on the first faction's turn start, or a round-start event) instead of per human turn.
@@ -63,7 +72,10 @@
   - a governor who dies before the clear is skipped, and nothing stays pending or saved.
 - **SP change (decided 2026-10-29: fix to the intent):** governors handed over by `Transfer_Region_To_Faction` become mortal again 0.1 s after the handover, instead of staying immortal forever.
 - **Confidence reason:** no timer is left in the MP path. The only assumptions are the one 1212 already made (the transfer has been processed by the next model event) and that `character_for_command_queue_index` behaves as in 1212's Pope college code. The clear runs first in `FactionTurnStart_Global`/`FactionTurnEnd_Global`. A listener registered before common that transferred during those events would be cleared in the same event; none does today.
-- **Deliberate MP-only difference:** the governor stays immortal until the next turn boundary instead of for 0.1 s. When England is human, the Magna Carta handover happens at England's turn start, so that governor is immortal for England's whole turn, battles included.
+- **Rebased 2026-11-27 (S-004):** 1212 25.11.26 fixed the same bug its own way: a saved `TEMP_IMMORTAL_CHARACTERS` list, cleared by a 0.5 s `TimeTrigger` and a turn-start safety net, with no character lookup (see the rebase section above). We take that and keep only the MP part: no time trigger in MP, and a clear at turn end as well as turn start. Upstream clears a governor who already left the game too (the command targets a cqi with no character); it is the same command on every machine, and the one SP now issues after every handover. **Status:** FIXED | Confidence: HIGH.
+  - **Proof:** `tests/common/mk1212_common_test.lua`: MP machines whose timers fire early or late issue the same clear at the same boundary, with no time trigger; SP logs equal `original/` with the timer firing at once, late, or lost to a save; a plain 1212 save's `TEMP_IMMORTAL_CHARACTERS` is cleared at the next boundary (turn end in MP, turn start in SP as upstream); an older Rebirth save's `PENDING_IMMORTALITY_CLEAR` is merged without clearing anyone twice; nothing stays saved once cleared.
+  - The points below about the 0.1 s callback and the cqi lookup describe the pre-25.11.26 code.
+- **Deliberate MP-only difference:** the governor stays immortal until the next turn boundary instead of for 0.5 s. When England is human, the Magna Carta handover happens at England's turn start, so that governor is immortal for England's whole turn, battles included.
 - **In-game:** 2026-10-29, 1 environment (SP, Flanders, tracer v5 + test-trigger): London had no governor, so `Transfer_Region_To_Faction` took the no-governor branch. The transfer itself worked (`transfer_region_to_faction ...,mk_fact_scotland`). The immortality path and `character_for_command_queue_index` are still unexercised; the test-trigger scenario should pick an AI region with a governor.
   - 2026-10-29, 2 environments (MP co-op, tracer v6): Dyrrhachium (Epirus, governor cqi 230) went to Scotland with `set_character_immortality ... true` then the transfer, identical on both PCs. No `false` followed on either PC. Dyrrhachium was Epirus's only region, and the next snapshot shows Epirus one character and one army short, so the governor apparently left the game with it and the lookup found nothing to clear (consistent on both PCs). The scenario now only picks a region whose owner keeps another one.
   - MP session 2026-10-30 (2 PCs, co-op, host Lesser Poland, tracer v7): Cyzicus (Latin Empire, which kept 2 regions; governor cqi 247, also its faction leader) went to Scotland, `true` then the transfer, identical on both PCs. Again no `false` on either PC, and 247 never appears in the logs again. **Explained 2026-11-03:** the governor leaves the game with the transfer (cqi 12, Brigantium, was `gone` at the next snapshot while Castile kept other regions), so the clear has no character to act on and nothing stays immortal. Before that it was unexplained: either the governor leaves the game with the transfer, or `character_for_command_queue_index` finds nothing. Consistent on both PCs, so no desync either way. A tracer probe of the lookup at the clear would settle it.
@@ -104,9 +116,10 @@
 ## Shared helpers (for other areas' notes)
 | Helper | Lines | Deterministic? | Notes |
 |---|---|---|---|
-| `Check_Character_Age(char, random)` | 229-270 | depends on `cm:random_number` (COM-1) | state-changing (`force_add_trait`) |
+| `Check_Character_Age(char, random)` | 269-297 (25.11.26) | yes (`cm:random_number`, COM-1); draws only when a level is due and `random` | state-changing (`force_add_trait`) |
+| `Check_All_Character_Ages` | 253-267 (25.11.26) | yes (index-ordered lists) | every character; once per round in MP (COM-2) |
 | `Generate_Unit_List` | 471-482 | **NO** (`math.random`) | unused |
-| `Transfer_Region_To_Faction(region, faction)` | 539-562 | defers via unsaved global; real-time immortality clear | COM-5, COM-6 |
+| `Transfer_Region_To_Faction(region, faction)` | 566-591 (25.11.26) | yes in our copy (saved deferral; MP clear at the next turn boundary) | COM-5, COM-6; upstream clears on a 0.5 s `TimeTrigger` |
 | `FindClosestRegion` / `FindClosestPort(x,y,faction|"none")` | 369-453 | yes (index-ordered lists, strict `<` tie → first) | if nothing is found and `faction=="none"`, `faction:home_region()` is called on a string and errors |
 | `FactionIsAlive` | 357-367 | yes | returns nil (not false) for nil/"nil"; overridden by civil_war_fix.lua:85 |
 | `Get_Strongest_Faction` | 484-517 | yes (array order; ties → first) | |

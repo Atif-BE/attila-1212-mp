@@ -1,6 +1,7 @@
 -- COM-6 (T1): the governor's temporary immortality around a region transfer must be cleared at
--- the same model point on every machine, not by a real-time callback.
--- COM-5 / COM-6 (S1): a deferred transfer and a pending immortality clear must survive a save.
+-- the same model point on every machine, not by upstream's 0.5 s time trigger. SP keeps 1212's timer.
+-- COM-5 / COM-6 (S1): a deferred transfer and a pending immortality clear must survive a save,
+-- including a save from plain 1212 (TEMP_IMMORTAL_CHARACTERS) and from older Rebirth (PENDING_IMMORTALITY_CLEAR).
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -14,9 +15,10 @@ local FACTIONS = {
 	{ name = "x" },
 }
 
+-- opts.original: 1212's own file, the SP baseline.
 local function machine(opts)
 	local m = Mock.new({ multiplayer = opts.multiplayer, factions = FACTIONS })
-	local env = Scenario.load(m, SCRIPTS)
+	local env = Scenario.load(m, SCRIPTS, { original = opts.original })
 	env.Religion_Check = function() end -- not under test
 	env.Add_MK1212_Common_Listeners()
 	return m, env
@@ -47,15 +49,11 @@ local function play(opts, fast)
 	return m
 end
 
-test("MP: the governor's immortality is cleared at the same model point whether timers fire early or late", function()
+test("Given a region transfer in MP, when two machines process the turn, then each issues the same immortality-clear commands at the same boundary", function()
 	local fast = play({ multiplayer = true }, true)
 	local slow = play({ multiplayer = true }, false)
 	eq_log(slow.log, fast.log)
-end)
-
-test("MP: no real-time callback; immortality is cleared at the next turn boundary", function()
-	local m = play({ multiplayer = true }, false)
-	eq_log(m.log, {
+	eq_log(fast.log, {
 		{ "event", "FactionTurnStart", "x" },
 		{ "set_character_immortality", "character_cqi:55", true },
 		{ "transfer_region_to_faction", "r_lon", "reb" },
@@ -65,15 +63,15 @@ test("MP: no real-time callback; immortality is cleared at the next turn boundar
 	})
 end)
 
--- The original called cm:get_character_by_cqi, which Attila does not have: the callback always
--- errored and the governor stayed immortal. Fixed to the intent (decided 2026-10-29).
-test("SP: the 0.1 s callback removes the governor's immortality", function()
-	local m = play({ multiplayer = false }, true)
-	eq_log(m.log, {
+test("Given SP, when a region transfer happens, then immortality is cleared as in the new original/", function()
+	for _, fast in ipairs({ true, false }) do
+		eq_log(play({ multiplayer = false }, fast).log, play({ multiplayer = false, original = true }, fast).log)
+	end
+	eq_log(play({ multiplayer = false }, true).log, {
 		{ "event", "FactionTurnStart", "x" },
 		{ "set_character_immortality", "character_cqi:55", true },
 		{ "transfer_region_to_faction", "r_lon", "reb" },
-		{ "callback", 0.1 },
+		{ "add_time_trigger", "mk1212_clear_temp_immortality", 0.5 },
 		{ "set_character_immortality", "character_cqi:55", false },
 		{ "event", "FactionTurnEnd", "x" },
 		{ "event", "FactionTurnStart", "own" },
@@ -91,33 +89,46 @@ local function reload(m, opts)
 	return m2, env2
 end
 
+test("MP: a pending immortality clear survives a save made before it runs", function()
+	local opts = { multiplayer = true }
+	local function run(with_reload)
+		local m, env = machine(opts)
+		turn_start(m, "x")
+		env.Transfer_Region_To_Faction("r_lon", "reb")
+		if with_reload then m, env = reload(m, opts) end
+		turn_end(m, "x")
+		turn_start(m, "own")
+		return m
+	end
+	eq_log(run(true).log, run(false).log)
+end)
+
+test("SP: a save made before the timer clears the immortality at the next turn start, as in the new original/", function()
+	local function run(original)
+		local opts = { multiplayer = false, original = original }
+		local m, env = machine(opts)
+		turn_start(m, "x")
+		env.Transfer_Region_To_Faction("r_lon", "reb")
+		m = reload(m, opts) -- the time trigger is lost with the session
+		turn_end(m, "x")
+		turn_start(m, "own")
+		return m
+	end
+	local m = run(false)
+	eq_log(m.log, run(true).log)
+	eq_log(m.log, {
+		{ "event", "FactionTurnStart", "x" },
+		{ "set_character_immortality", "character_cqi:55", true },
+		{ "transfer_region_to_faction", "r_lon", "reb" },
+		{ "add_time_trigger", "mk1212_clear_temp_immortality", 0.5 },
+		{ "event", "FactionTurnEnd", "x" },
+		{ "event", "FactionTurnStart", "own" },
+		{ "set_character_immortality", "character_cqi:55", false },
+	})
+end)
+
 for _, mode in ipairs({ { "MP", true }, { "SP", false } }) do
 	local opts = { multiplayer = mode[2] }
-
-	test(mode[1] .. ": a pending immortality clear survives a save made before it runs", function()
-		local function run(with_reload)
-			local m, env = machine(opts)
-			turn_start(m, "x")
-			env.Transfer_Region_To_Faction("r_lon", "reb")
-			if with_reload then m, env = reload(m, opts) end -- the callback (SP) is lost with the session
-			turn_end(m, "x")
-			turn_start(m, "own")
-			return m
-		end
-		local kept, reloaded = run(false), run(true)
-		-- In SP a machine that kept running clears through its callback instead, so only MP compares.
-		if mode[2] then eq_log(reloaded.log, kept.log) end
-		local expected = {
-			{ "event", "FactionTurnStart", "x" },
-			{ "set_character_immortality", "character_cqi:55", true },
-			{ "transfer_region_to_faction", "r_lon", "reb" },
-		}
-		if not mode[2] then table.insert(expected, { "callback", 0.1 }) end
-		table.insert(expected, { "event", "FactionTurnEnd", "x" })
-		table.insert(expected, { "set_character_immortality", "character_cqi:55", false })
-		table.insert(expected, { "event", "FactionTurnStart", "own" })
-		eq_log(reloaded.log, expected)
-	end)
 
 	test(mode[1] .. ": a transfer deferred from the owner's own turn survives a save", function()
 		local function run(with_reload)
@@ -140,7 +151,42 @@ for _, mode in ipairs({ { "MP", true }, { "SP", false } }) do
 	end)
 end
 
-test("a save from before this fix (no new keys) loads with nothing pending", function()
+-- A save loaded with governors still waiting: 55 and 77 are cleared in their saved order.
+local function loaded_save(multiplayer, saved)
+	local m = machine({ multiplayer = multiplayer })
+	saved.FACTION_TURN = "x"
+	m.saved = saved
+	m.load()
+	turn_end(m, "x")
+	turn_start(m, "own")
+	return m
+end
+
+test("Given a save from plain new 1212 with TEMP_IMMORTAL_CHARACTERS set, when it is loaded, then those characters are cleared at the next boundary", function()
+	eq_log(loaded_save(true, { TEMP_IMMORTAL_CHARACTERS = "77,55," }).log, {
+		{ "event", "FactionTurnEnd", "x" },
+		{ "set_character_immortality", "character_cqi:77", false },
+		{ "set_character_immortality", "character_cqi:55", false },
+		{ "event", "FactionTurnStart", "own" },
+	})
+	eq_log(loaded_save(false, { TEMP_IMMORTAL_CHARACTERS = "77,55," }).log, {
+		{ "event", "FactionTurnEnd", "x" },
+		{ "event", "FactionTurnStart", "own" },
+		{ "set_character_immortality", "character_cqi:77", false },
+		{ "set_character_immortality", "character_cqi:55", false },
+	})
+end)
+
+test("MP: a save from older Rebirth (PENDING_IMMORTALITY_CLEAR) clears its governors at the next boundary, each once", function()
+	eq_log(loaded_save(true, { PENDING_IMMORTALITY_CLEAR = "55,77,", TEMP_IMMORTAL_CHARACTERS = "55," }).log, {
+		{ "event", "FactionTurnEnd", "x" },
+		{ "set_character_immortality", "character_cqi:55", false },
+		{ "set_character_immortality", "character_cqi:77", false },
+		{ "event", "FactionTurnStart", "own" },
+	})
+end)
+
+test("a save without any of the new keys loads with nothing pending", function()
 	local m, env = machine({ multiplayer = true })
 	m.saved = { FACTION_TURN = "x" }
 	m.load()
@@ -150,38 +196,13 @@ test("a save from before this fix (no new keys) loads with nothing pending", fun
 	eq(env.REGION_TO_TRANSFER, nil)
 end)
 
-test("SP: a transfer at turn start whose callback has not fired by turn end is still cleared by the callback", function()
-	local m, env = machine({ multiplayer = false })
-	turn_start(m, "x")
-	env.Transfer_Region_To_Faction("r_lon", "reb")
-	turn_end(m, "x") -- a fast AI turn: within 0.1 s
-	m.run_timers()
-	eq_log(m.log, {
-		{ "event", "FactionTurnStart", "x" },
-		{ "set_character_immortality", "character_cqi:55", true },
-		{ "transfer_region_to_faction", "r_lon", "reb" },
-		{ "callback", 0.1 },
-		{ "event", "FactionTurnEnd", "x" },
-		{ "set_character_immortality", "character_cqi:55", false },
-	})
-end)
-
-test("MP: a governor who dies before the clear is skipped, and nothing stays pending", function()
+test("MP: once cleared, nothing stays pending or saved", function()
 	local m, env = machine({ multiplayer = true })
 	turn_start(m, "x")
 	env.Transfer_Region_To_Faction("r_lon", "reb")
-	m.remove_character(55)
 	turn_end(m, "x")
-	turn_start(m, "own")
 	m.save()
-	eq_log(m.log, {
-		{ "event", "FactionTurnStart", "x" },
-		{ "set_character_immortality", "character_cqi:55", true },
-		{ "transfer_region_to_faction", "r_lon", "reb" },
-		{ "event", "FactionTurnEnd", "x" },
-		{ "event", "FactionTurnStart", "own" },
-	})
-	eq(m.saved.PENDING_IMMORTALITY_CLEAR, "")
+	eq(m.saved.TEMP_IMMORTAL_CHARACTERS, "")
 end)
 
 -- DIFF-1 (C1): story rebel armies must not depend on each player's difficulty setting in MP.
