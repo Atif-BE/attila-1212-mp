@@ -269,7 +269,7 @@ test("DEC-UI-5/6 with the real Pope money decision: no pop-up, Accept pays on bo
 			{ name = HOST, human = true, religion = CATHOLIC }, { name = CLIENT, human = true, religion = CATHOLIC },
 			{ name = "mk_fact_papacy", religion = CATHOLIC, regions = { "r_rome" } } } })
 		local env = Scenario.load(m, { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "common/mk1212_mp_send.lua",
-			"mechanics/decisions/mechanics_decisions.lua", "mechanics/pope/mechanics_pope_favour.lua" })
+			"mechanics/decisions/mechanics_decisions.lua", "mechanics/pope/mechanics_pope_college.lua", "mechanics/pope/mechanics_pope_favour.lua" })
 		env.highlight_component = function() end
 		env.UI_LOCALISATION = setmetatable({}, { __index = function(_, k) return k end })
 		env.Get_DFN_Localisation = function(f) return f end

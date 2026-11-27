@@ -2,12 +2,14 @@
 -- not excommunicated and whose Papal Favour is above 7 is asked once, at its turn start, through a synced dilemma.
 -- "Not now" (or no answer) is not asked again until its favour has dropped to 7 or below and risen above 7 again.
 -- The panel shows the decision view-only, per faction. SP is unchanged.
+-- S-008: on 1212 25.11.26's favour file, with the College loaded (as mechanics_pope.lua requires it); 1212's new rule that
+-- there must be a Pope (the See not vacant) holds in MP too.
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
 
 local SCRIPTS = { "common/mk1212_common.lua", "common/mk1212_mp_choice.lua", "mechanics/decisions/mechanics_decisions.lua",
-	"mechanics/pope/mechanics_pope_favour.lua" }
+	"mechanics/pope/mechanics_pope_college.lua", "mechanics/pope/mechanics_pope_favour.lua" }
 local CATHOLIC = "att_rel_chr_catholic"
 local DILEMMA = "mpfix_ask_pope_for_money"
 
@@ -22,9 +24,14 @@ local function machine(opts)
 		} })
 	local env = Scenario.load(m, SCRIPTS)
 	env.highlight_component = function() end -- UI
-	-- 1212's own per-turn favour drift and bundle refresh are not under test (and need the AI stance API).
-	env.FactionTurnStart_Check_Catholic_Nations = function() end
-	env.Activate_Papal_Favour_System = function() end
+	if opts.real_turn_start then
+		env.CURRENT_POPE = 1 -- mechanics_pope.lua
+		env.FACTIONS_DFN_LEVEL = {} -- mechanics_dynamic_faction_names.lua
+	else
+		-- 1212's own per-turn favour drift and bundle refresh (mechanics_pope_favour_test.lua), except where a test asks for them.
+		env.FactionTurnStart_Check_Catholic_Nations = function() end
+		env.Activate_Papal_Favour_System = function() end
+	end
 	env.PAPAL_FAVOUR_SYSTEM_ACTIVE = true
 	env.FACTION_POPE_FAVOUR = { mk_fact_france = opts.favour or 8, mk_fact_england = 5, mk_fact_ai = 9 }
 	env.FACTION_EXCOMMUNICATED = {}
@@ -229,4 +236,46 @@ test("MP: a favour change mid-turn enables or disables that faction's entry at o
 	env.Add_Pope_Favour("mk_fact_england", 4, "test")
 	eq(decisions(env)[2], { "ask_pope_for_money", "mk_fact_england", true })
 	eq(decisions(env)[1], { "ask_pope_for_money", "mk_fact_france", false })
+end)
+
+-- 1212 25.11.26: no money while the See is vacant (the College is electing a Pope).
+test("MP: not asked while the See is vacant, and an answer given then pays nothing", function()
+	local m, env = machine()
+	env.CONCLAVE_VACANCY_TURN = 2
+	turn_start(m, "mk_fact_france")
+	eq(money_log(m), {})
+	eq(decisions(env), { { "ask_pope_for_money", "mk_fact_france", false } })
+	local m2, env2 = machine()
+	turn_start(m2, "mk_fact_france")
+	env2.CONCLAVE_VACANCY_TURN = 2
+	choose(m2, "mk_fact_france", 0)
+	eq(money_log(m2), { ASKED })
+	eq(env2.FACTION_POPE_FAVOUR["mk_fact_france"], 8)
+end)
+
+test("MP: once a Pope is elected, a faction kept waiting by the vacancy is asked", function()
+	local m, env = machine()
+	env.CONCLAVE_VACANCY_TURN = 2
+	turn_start(m, "mk_fact_france", 2)
+	env.CONCLAVE_VACANCY_TURN = 0
+	turn_start(m, "mk_fact_france", 3)
+	eq(money_log(m), { ASKED })
+end)
+
+-- The whole turn start: 1212's own favour listener (bundles, drift, Papal Peace) runs first, then the offer, then the answer.
+test("MP: with 1212's own turn-start listener first, the money is asked and paid identically on two machines", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction, favour = 9, real_turn_start = true })
+		turn_start(m, "mk_fact_france")
+		turn_start(m, "mk_fact_england")
+		choose(m, "mk_fact_france", 0)
+		return m, env
+	end
+	local m1, env1 = run("mk_fact_france")
+	local m2, env2 = run("mk_fact_england")
+	eq(money_log(m1), { ASKED, { "treasury_mod", "mk_fact_france", 7500 } })
+	eq(env1.FACTION_POPE_FAVOUR["mk_fact_france"], 6)
+	eq_log(m2.log, m1.log)
+	eq_log(m2.draws, m1.draws)
+	eq(decisions(env2), decisions(env1))
 end)

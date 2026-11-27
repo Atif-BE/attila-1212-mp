@@ -21,8 +21,7 @@ local SP_FACTIONS = {
 
 local BOTH = { "mk_fact_france", "mk_fact_england" }
 
--- One machine with mechanics_pope.lua and the College. upstream_favour: 1212's own favour file in place of ours, so an SP run of src/
--- differs from original/ only in the files this story rebases. real_ui: the pope UI file is loaded, not stubbed.
+-- One machine with mechanics_pope.lua and the College. real_ui: the pope UI file is loaded, not stubbed.
 local function machine(opts)
 	opts = opts or {}
 	local m = Mock.new({ multiplayer = opts.multiplayer, local_faction = opts.local_faction, turn = opts.turn or 10,
@@ -35,11 +34,6 @@ local function machine(opts)
 	}
 	if not opts.real_ui then
 		modules["mechanics/pope/mechanics_pope_ui"] = function() end
-	end
-	if opts.upstream_favour then
-		modules["mechanics/pope/mechanics_pope_favour"] = function(env)
-			Scenario.run(env, "mechanics/pope/mechanics_pope_favour.lua", true)
-		end
 	end
 	local env = Scenario.load(m, { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope.lua" },
 		{ modules = modules, original = opts.original })
@@ -169,8 +163,7 @@ local REGISTERED = { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_P
 	"Add_Pope_College_Listeners", "Add_Pope_UI_Listeners", "Add_Pope_UI_MP_Listeners" }
 
 local function registered(multiplayer, original)
-	local _, env = machine({ multiplayer = multiplayer, local_faction = "mk_fact_france", original = original,
-		upstream_favour = not original })
+	local _, env = machine({ multiplayer = multiplayer, local_faction = "mk_fact_france", original = original })
 	local called = {}
 	for _, name in ipairs(REGISTERED) do
 		env[name] = function() table.insert(called, name) end
@@ -335,7 +328,7 @@ end)
 
 local function sp_death(original)
 	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS,
-		original = original, upstream_favour = not original })
+		original = original })
 	listen(m, env)
 	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
 	return m, env
@@ -353,7 +346,7 @@ end)
 
 local function sp_seat(original)
 	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS,
-		original = original, upstream_favour = not original })
+		original = original })
 	listen(m, env)
 	env.Pope_Changeover("names_name_2147380346", 67, "mk_fact_papacy")
 	leader_event(m, "mk_fact_papacy", 737)

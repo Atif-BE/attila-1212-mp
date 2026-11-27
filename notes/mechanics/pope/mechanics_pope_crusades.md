@@ -87,6 +87,7 @@
 ### CRUS-12 LOW — A later religion change re-runs the end of a crusade
 - Where: `original/.../mechanics_pope_favour.lua:562-563`: `CURRENT_CRUSADE_TARGET_OWNER` keeps its value after a crusade, so that faction turning Catholic later calls `End_Crusade("aborted")` again: a false message, and `NEXT_CRUSADE_START_TURN` re-rolled. The same on every PC.
 - Status: FIXED in MP (`CRUSADE_ACTIVE` required). SP keeps 1212's behaviour.
+- **Since S-008 (2026-11-27): fixed upstream, ours retired.** 1212 25.11.26 no longer calls `End_Crusade` from `FactionReligionConverted_Pope` (`original/.../mechanics_pope_favour.lua:1234-1236`); the crusade's own conversion listener ends it, and only while it is active. Proof: `tests/mechanics/pope/mechanics_pope_crusades_test.lua`, "MP: after a crusade, the old target owner turning Catholic does not end it a second time", on upstream's code.
 
 ### CRUS-13 LOW — 1212 calls `allied_with` on a character, so the crusade battle trait check fails (the same on every PC)
 - **Status:** OPEN, not a desync (seen 2026-11-03 in MP, 2 instances, 1 PC: 6 identical `SERR` lines on each PC on turn 3, for battles of the Golden Horde, the Latin Empire and Trebizond).
