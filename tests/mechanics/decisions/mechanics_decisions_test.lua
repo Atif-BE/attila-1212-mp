@@ -219,13 +219,13 @@ end)
 
 -- mechanics/main.lua with every mechanic stubbed: which Add_*_Listeners run.
 local MECHANIC_FILES = {
-	"mechanics/mechanics_lists", "mechanics/mechanics_annex_vassals", "mechanics/mechanics_buffer_states",
+	"mechanics/mechanics_lists", "mechanics/mechanics_agent_skills", "mechanics/mechanics_annex_vassals", "mechanics/mechanics_buffer_states",
 	"mechanics/mechanics_dynamic_faction_names", "mechanics/mechanics_plague", "mechanics/mechanics_region_trading",
 	"mechanics/mechanics_settle_upkeep", "mechanics/mechanics_silk_road", "mechanics/mechanics_war_weariness",
 	"mechanics/islam/mechanics_islam", "mechanics/pope/mechanics_pope", "mechanics/decisions/mechanics_decisions",
 	"mechanics/hre/mechanics_hre", "mechanics/population/mechanics_population",
 }
-local LISTENERS = { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
+local LISTENERS = { "Agent_Skills", "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
 	"Pope", "Population", "Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" }
 
 local function initialized(multiplayer)
@@ -244,10 +244,10 @@ local function initialized(multiplayer)
 	return called
 end
 
-test("DEC-UI-3, ANNEX-1, BUFF, Population slice B, RT: MP turns the Decisions panel, Annex Vassals, Buffer States, Population and Region Trading on, SP is unchanged", function()
-	eq(initialized(true), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague", "Pope", "Population",
+test("DEC-UI-3, ANNEX-1, BUFF, Population slice B, RT, AGS-1: MP turns the Decisions panel, Annex Vassals, Buffer States, Population, Region Trading and agent skills on, SP is unchanged", function()
+	eq(initialized(true), { "Agent_Skills", "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague", "Pope", "Population",
 		"Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
-	eq(initialized(false), { "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
+	eq(initialized(false), { "Agent_Skills", "Annex_Vassals", "Buffer_States", "Decisions", "Dynamic_Faction_Names", "HRE", "Islamic", "Plague",
 		"Pope", "Population", "Region_Trading", "Settle_Upkeep", "Silk_Road", "War_Weariness" })
 end)
 

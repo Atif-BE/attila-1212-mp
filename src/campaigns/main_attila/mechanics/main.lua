@@ -43,6 +43,7 @@ function Mechanic_Initializer()
 		Add_Silk_Road_Listeners();
 		Add_War_Weariness_Listeners();
 	else
+		Add_Agent_Skills_Listeners();
 		Add_Annex_Vassals_Listeners();
 		Add_Buffer_States_Listeners();
 		Add_Decisions_Listeners();

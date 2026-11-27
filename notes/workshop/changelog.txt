@@ -5,6 +5,7 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 == Unreleased ==
 [b]Unreleased[/b]
 [list]
+[*]Agent starting skills from 1212 25.11.26 now work in MP: every new spy, priest and assassin starts with 2 skill points, given at the start of the next player's turn. Agents already on the map get theirs once, in a new MP campaign or when an older MP save is loaded. In SP they work as in 1212.
 [*]The Pope's succession follows 1212 25.11.26: in SP the College of Cardinals elects the next Pope as in 1212. In MP the next Pope still takes over once per round for every player alike, now with 1212's regnal numbers.
 [*]1212 25.11.26's College of Cardinals now runs in MP, the same on every PC. Each Catholic player has their own cardinals and pays their own cardinals' pensions. Once a year the Pope names new cardinals and may raise your best priests, and AI realms try to win cardinals over. When the next Pope takes over, he leaves the College. You can't use the College panel in MP yet, and there is no conclave in MP yet, so the next Pope still takes over automatically.
 [*]Population follows 1212 25.11.26: a settlement holds at most 1,000,001 people, in SP and MP alike.
