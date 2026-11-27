@@ -33,3 +33,5 @@ Tab-separated: turn, acting faction, kind, then kind-specific fields.
 - `script_error_rewrapped moment`: `script_error` came or changed after the tracer loaded
 
 **Not traced:** model RNG draws made directly through `cm:model():random_percent` (they cannot be wrapped passively). They show up indirectly when later `R`/`C`/`X` lines diverge.
+
+**v16 (S-017, AGS-1):** `add_agent_experience` is a traced `C` command and `CharacterCreated` a model `E` event (with the character's cqi and faction), so the rig can check that new agents and their starting skills match on both PCs (`notes/mechanics/mechanics_agent_skills.md`).

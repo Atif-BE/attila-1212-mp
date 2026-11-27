@@ -580,14 +580,14 @@ test("hide_character and force_make_vassal calls are logged", function()
 	ok(found.hide_character and found.force_make_vassal, "hide_character or force_make_vassal not traced")
 end)
 
-test("the header reports tracer version 15", function()
+test("the header reports tracer version 16", function()
 	local m, env, written = machine()
 	fire_turn(m, "mk_fact_vassal")
 	local version
 	for _, f in ipairs(lines_of(trace_text(written), "H")) do
 		if f[4] == "tracer_version" then version = f[5] end
 	end
-	eq(version, "15")
+	eq(version, "16")
 end)
 
 test("DillemaOrIncidentStarted is logged as a local (L) line, DilemmaChoiceMadeEvent as a model (E) line", function()
@@ -1063,4 +1063,23 @@ test("D lines (v14): populations without a manpower table log mp=?", function()
 	local d = details_of(trace_text(written))
 	eq(d["region:att_reg_thracia_constantinopolis"], "owner=mk_fact_latinempire|governor=6|order=3|pop=15|mp=?")
 	eq(#lines_of(trace_text(written), "ERR"), 0)
+end)
+
+test("AGS-1: add_agent_experience calls and CharacterCreated events are logged, so agent skills can be compared between PCs", function()
+	local m, env, written = machine()
+	local vassal = m.cm:model():world():faction_by_key("mk_fact_vassal")
+	m.fire("CharacterCreated", { character = function()
+		return { command_queue_index = function() return 1201 end, faction = function() return vassal end }
+	end })
+	m.cm:add_agent_experience("character_cqi:1201", 8)
+	fire_turn(m, "mk_fact_vassal")
+	local event, command
+	for _, f in ipairs(lines_of(trace_text(written), "E")) do
+		if f[4] == "CharacterCreated" then event = f[5] end
+	end
+	for _, f in ipairs(lines_of(trace_text(written), "C")) do
+		if f[4] == "add_agent_experience" then command = f[5] end
+	end
+	eq(event, "character=1201;character_faction=mk_fact_vassal")
+	eq(command, "character_cqi:1201,8")
 end)

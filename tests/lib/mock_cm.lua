@@ -18,7 +18,7 @@
 -- Buildings: factions[i].buildings = { region_key = { { name, health }, ... } } fills that region's
 -- slot_list (one building per slot).
 --
--- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army, traits = { key = level } } }
+-- Tracer detail: factions[i].character_details = { { cqi, x, y, rank, age, loyalty, gravitas, leader, army, type, forename, traits = { key = level } } }
 -- (trait_level is -1 for a trait the character lacks; force_add_trait is only logged and changes no level), a force's
 -- unit_details = { { key, strength } } (on top of its units count), factions[i].tax_level and public_order = { region_key = n }.
 -- A detail's type = "dignitary" etc. answers character_type, forename answers get_forename, and
@@ -72,7 +72,7 @@ local RECORDED = {
 	"attack", "override_ui", "override_mission_succeeded_status", "force_make_vassal", "hide_character",
 	"spawn_character_into_family_tree", "cancel_custom_mission", "make_region_seen_in_shroud", "force_diplomacy",
 	"disable_movement_for_character", "award_experience_level", "remove_effect_bundle_from_force",
-	"set_region_abandoned", "autosave_at_next_opportunity", "force_change_cai_faction_personality",
+	"set_region_abandoned", "autosave_at_next_opportunity", "force_change_cai_faction_personality", "add_agent_experience",
 }
 
 -- Null interface returned for missing game objects (e.g. the owner of an abandoned region).
