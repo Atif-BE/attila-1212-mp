@@ -18,6 +18,7 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 [*]Old age follows 1212 25.11.26: every character, not just faction leaders, can grow old and die of it. In MP it is checked once per round, however many players there are.
 [*]Governors handed over with their region become mortal again as in 1212 25.11.26 (half a second later in SP, at the next turn start or end in MP). Saves from plain 1212 and from older versions of this mod keep working.
 [*]Papal favour follows 1212 25.11.26, in SP and MP alike: AI realms drift back from very high or very low favour, a realm with two or more cardinals is pleaded for once before low favour excommunicates it, and the Pope can ask a Catholic player at war with another Catholic realm to make peace (+1 favour if you do, -3 if you don't, at most once every 40 turns). In MP, "Ask the Pope for money" also needs a reigning Pope now, as in SP.
+[*]Taking Rome now works in MP as in SP: a Catholic player who wins a siege at Rome is asked at the start of their next turn whether to depose the Pope or raise their own (who may name them pretender to the Imperial throne), or, with no Pope, whether to restore the Papacy. Giving Rome back, the peace with the Papal States, the lifted excommunication and the new Pope happen at the next player's turn start, the same on every PC, and survive a save in between.
 [*]Every MP player must update to this version.
 [/list]
 

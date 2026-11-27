@@ -1,5 +1,5 @@
 # mechanics/pope/mechanics_pope_favour.lua
-**MP status:** ACTIVE, on 1212 25.11.26 (S-008). `Add_Pope_Favour_Listeners()` runs in SP and MP (`original/.../mechanics/pope/mechanics_pope.lua:50`). In MP: the favour turn tick with the AI drift, excommunication and the cardinals' plea, war, sack and post-battle hooks, religious missions, Papal Peace missions (since S-008) and "Ask the Pope for money" (PFAV-7). SP-only in MP still: priest favour skills and the spy action (S-015), the College (S-012) and the SP Rome dilemmas (S-011). 1212's MP Rome dilemma runs in MP (see S-008, interim risk).
+**MP status:** ACTIVE, on 1212 25.11.26 (S-008). `Add_Pope_Favour_Listeners()` runs in SP and MP (`original/.../mechanics/pope/mechanics_pope.lua:50`). In MP: the favour turn tick with the AI drift, excommunication and the cardinals' plea, war, sack and post-battle hooks, religious missions, Papal Peace missions (since S-008) and "Ask the Pope for money" (PFAV-7). SP-only in MP still: priest favour skills and the spy action (S-015). The College runs in MP since S-012. The Rome dilemmas run in MP as in SP since S-011, with the hand-over at the next human turn start (see S-011).
 **Purpose:** Papal favour (0-10) per Catholic faction, shown as `mk_bundle_pope_favour_N` effect bundles, plus excommunication and the reaction to Rome being sacked or taken.
 
 Line references in the findings below PFAV-7 point into 1212's previous release (before 25.11.26) unless they say otherwise. The S-008 section gives the new ones.
@@ -14,7 +14,7 @@ Line references in the findings below PFAV-7 point into 1212's previous release 
 - **Dropped:** our PFAV-3 (upstream has the same fix) and CRUS-12 (upstream no longer ends a crusade from this listener; `FactionReligionConverted_Crusades` does, `src/.../mechanics_pope_crusades.lua:852-861`).
 - **New in MP:** Papal Peace missions. Upstream's `Check_Papal_Peace_Mission_Pope` returned in MP (`original/:1281`); the gate is gone. Its cooldown (`PAPAL_PEACE_LAST_ISSUED`, saved) comes in upstream from `MissionIssued` (`:1273-1278`), which is not known to be synced (PLAYBOOK, Q12 class). The cooldown decides whether the turn start draws at all, so a `MissionIssued` heard on one PC only would split the draws (R2). In MP the cooldown is therefore set where the mission is triggered, at the synced turn start, and `MissionIssued` writes nothing in MP. Deliberate MP-only difference: if the engine ever refuses the mission, MP still waits the 40 turns where SP would try again next turn. Same on every PC.
 - **Checked, no change needed in MP:** the AI drift reads only saved favour, the model stance and `cm:random_number` (model RNG, PFAV-1). Until S-012 the College was not seeded in MP, so the plea found no cardinals and `Revoke_Support_Pope_College` iterated an empty table. Since S-012 (2026-11-27) the College runs in MP: the plea and the release act on that realm's cardinals, in a fixed order, the same on every PC (`tests/mechanics/pope/mechanics_pope_college_test.lua`, "the cardinals' plea and an excommunication (S-008)"). `Is_Sede_Vacante_Pope_College()` stays false in MP, because no vacancy opens there until S-014. The priest skills (`:454,468,484`) and the spy action (`:107,511`) return in MP (S-015).
-- **Interim MP risk until S-011:** upstream's MP Rome dilemma (`original/:717-735`) now resolves "spare" through `Return_Rome_Pope` and a 0.5 s `TimeTrigger` (`:1133`) to `Rome_Returned_Pope` (transfer, peace, a possible seat and kill), with `ROME_RETURN_*` unsaved (T1/S1; overview "Known MP risks"). Our previous copy resolved it at once in the dilemma answer. It needs a human Catholic to take Rome from the Papal States in MP. S-011 moves it to a human turn start.
+- **Interim MP risk until S-011:** upstream's MP Rome dilemma (`original/:717-735`) now resolves "spare" through `Return_Rome_Pope` and a 0.5 s `TimeTrigger` (`:1133`) to `Rome_Returned_Pope` (transfer, peace, a possible seat and kill), with `ROME_RETURN_*` unsaved (T1/S1; overview "Known MP risks"). Our previous copy resolved it at once in the dilemma answer. It needs a human Catholic to take Rome from the Papal States in MP. S-011 moves it to a human turn start. **Resolved by S-011 (below).**
 - **Proof:** `tests/mechanics/pope/mechanics_pope_favour_test.lua` (21 tests), with the College loaded as in game:
   - AI drift over 24 rounds with two humans and five AI realms at different stances: logs, draws, favour and excommunications equal on machines with different local factions; drift down, drift up and an excommunication all happen. A machine that saves and reloads at turn 12 ends equal to one that kept running. SP equals the new `original/` log for log.
   - The cardinals' plea: an AI at favour 0 with two cardinals is pleaded for once (favour 1, the junior cardinal released), then excommunicated with its other cardinal released, equal on two machines.
@@ -23,6 +23,59 @@ Line references in the findings below PFAV-7 point into 1212's previous release 
   - `tests/mechanics/pope/pope_money_mp_test.lua` (18 tests): the PFAV-7 tests, plus not asked and nothing paid while the See is vacant, asked once a Pope reigns again, and the whole turn start with 1212's own listener first, equal on two machines. `tests/mechanics/decisions/mechanics_decisions_mp_send_test.lua` (the panel path) and `tests/mechanics/pope/mechanics_pope_crusades_test.lua` (Jerusalem, CRUS-12) pass unchanged. `tests/mechanics/pope/mechanics_pope_test.lua` now runs its SP comparisons with our favour file.
 - **Confidence reason:** everything new in MP runs at synced turn starts or on synced battle and mission events, on saved state and the model RNG. The one assumption is that `trigger_mission` at a human turn start reaches every PC (missions are synced, PLAYBOOK; the crusade missions are seen on the rig). The stance read is Q13 (identical on the rig).
 - **In-game:** not yet tested. For S-018: a human Catholic at war with a Catholic realm from turn 4 (Papal Peace), and AI favour bundles compared in the tracer's D lines.
+
+## S-011: the Rome dilemmas in MP (2026-11-27)
+
+### MP design note
+1212 25.11.26 has two Rome flows (line numbers in `original/.../mechanics_pope_favour.lua`):
+- **SP:** a siege won at Rome (occupy, loot, sack, `:141-171`; or subjugating Rome's owner, `:165`) notes the winner in the saved `ROME_PENDING_*` (`Rome_Taken_Pope`, `:995-1037`). At that human's next turn start (`FactionTurnStart_Rome_Pope`, `:1040`) it is asked: the conquest dilemma (`ROME_DILEMMA_INSTALL`, or `_PRETENDER` when the Pope can name it pretender, `:918-926`: depose or install), or, with no Pope and the papal system off, the restore dilemma (`ROME_DILEMMA_RESTORE`: leave or restore).
+- **MP:** 1212's MP-only shortcut (`:720-735`): the occupation itself triggers 1212's MP dilemma (`ROME_DILEMMA`: spare or depose) at once. Restore and install can't be reached in MP.
+
+Every answer but depose and leave calls `Return_Rome_Pope` (`:1103`). It makes the peace, or, when Rome's fall destroyed the Papal States, calls for 4 militia (`create_force`, empty callback, `:1118-1129`), and then waits for a 0.5 s `TimeTrigger` (`:1133`, `:1711`) to run `Rome_Returned_Pope` (`:1136-1209`). That function restarts the papal system, makes the peace, lifts the excommunication, gives Rome back to the Papal States and seats a Pope (spare: the old Pope again; install: our Pope; restore: the College's), whose seat kills the current leader (`Seat_Pope_Character`). `ROME_RETURN_*` are not saved (`:1719-1739`).
+
+Classes:
+- **T1:** the hand-over, the peace, the transfer, the RNG draws of `Install_Pope_Pope_College` and the kill all land when each PC's timer fires.
+- **S1:** a save in between loses the hand-over.
+- **K1:** the seat's kill comes from a timer, not a human turn start (the kill itself is queued in MP since S-007).
+- **L1:** SP's subjugation path reads `cm:get_local_faction()` for the realm whose army is at Rome (`:964`).
+
+Decision (SP is the baseline):
+1. **MP runs SP's flow.** The siege, subjugation and turn-start listeners are registered in MP too, and the occupation no longer triggers 1212's MP dilemma (its branch in `Check_If_Catholic_Attacked` is gone). The winner gets SP's conquest or restore dilemma at its own next turn start. The pretender variant reads only synced HRE state (`mkHRE:Can_Pope_Name_Pretender`; `Pope_Names_Pretender` is MP-safe since S-005). In MP the subjugating realm is the event's `context:faction()`, as our vassal tracking already reads it.
+2. **Spare stays answerable.** 1212's MP dilemma is no longer issued, but an older MP save may still have one waiting. Its answers (spare, depose) go through the same code.
+3. **Depose** ends the papal system at the answer (`DilemmaChoiceMadeEvent`, synced, Q6), as upstream does. It has no transfer, peace or kill.
+4. **Spare, install and restore resolve at the next human turn start**, whichever human's it is, from saved state. The answer only records `ROME_RETURN_FACTION/INSTALL/RESTORE` (now saved). For restore, the deposition is lifted (`POPE_DEPOSED = false`) at the resolution too, so the Papal States' own turn start can't restart the system early.
+   - Papal States alive: `Rome_Returned_Pope` runs there.
+   - Papal States destroyed: the militia are called (`create_force` through the command queue, as upstream), and `Rome_Returned_Pope` runs in its callback (`ScriptedForceCreated`, seen on both PCs, Q14). The callback isn't part of a save. A later human turn start that still finds the hand-over waiting runs it directly: at once if the militia have come, and as SP's timer would (0.5 s on) if they never come. So the militia are called once (`ROME_RETURN_MILITIA`, saved), and nothing waits forever.
+   - Until the hand-over is done, `Rome_Dilemma_Pending_Pope()` stays true in MP, so the Pope's succession and the College hold off, as they do while the dilemma waits.
+5. **Kills:** every kill in the hand-over comes from `Seat_Pope_Character`, which queues it in MP (S-007). It is issued at the human turn start, or in the militia's callback during that turn.
+6. **SP is unchanged:** the timer and the empty callback stay. The four `ROME_RETURN_*` values are now saved in SP too, but nothing in SP reads them back.
+
+### Status block
+- **Status:** DONE (2026-11-27) | Confidence: MEDIUM. The flow is all synced events and saved state. Two assumptions: `create_force` through the command queue gives `ScriptedForceCreated` on every PC at the same point (Q14, seen on the rig only), and a queued kill issued from that callback, during a human's turn just after its turn start, lands on both PCs like one made at the turn start (Q11 covers only the turn start itself).
+- **Fix:** `src/.../mechanics/pope/mechanics_pope_favour.lua`.
+  - The SP Rome listeners are registered in MP too.
+  - `Check_If_Catholic_Attacked` no longer issues the MP dilemma.
+  - `Get_Rome_Dilemma_Pope` has no MP branch.
+  - `Rome_Siege_Won_Pope` and `Rome_Subjugated_Pope` have no MP early return; the subjugator comes from `context:faction()` in MP.
+  - `Return_Rome_Pope` only records the hand-over in MP.
+  - New: `FactionTurnStart_Rome_Return_MP` (MP only) and `Rome_Militia_Pope` (the `create_force` call, shared with SP).
+  - `Rome_Dilemma_Pending_Pope` also covers a waiting hand-over in MP.
+  - `ROME_RETURN_FACTION`, `ROME_RETURN_INSTALL`, `ROME_RETURN_RESTORE` and `ROME_RETURN_MILITIA` are saved; older saves load them empty.
+- **Proof:** `tests/mechanics/pope/rome_dilemmas_mp_test.lua` (17 tests). Two humans; machines that differ in local faction and in when their timers fire (early or never); equal logs and draws in every MP test:
+  - the siege asks the conquest dilemma at France's next turn start (no MP dilemma);
+  - a subjugation notes it for the human with the army at Rome, not the local faction (red before);
+  - **install, spare and restore:** the militia call, peace, the lifted excommunication, Rome's transfer and the queued kill each happen once, after the resolving human's turn start and before the next turn start, with no Rome timer (all red before: the timer);
+  - **depose and leave:** nothing handed over (these pass on upstream's code too, as guards);
+  - with one human it waits for that human's next turn start;
+  - succession and College hold off while it waits;
+  - a Papal States that survived (Rome looted) gets the hand-over straight away, the Pope's kill queued, no militia;
+  - militia that never come: the hand-over runs once at the following human turn start (red before the `ROME_RETURN_MILITIA` guard: the militia were called again at every human turn start).
+  - **Save and load:** a save between the answer and the resolution, loaded on a fresh machine with the model RNG where it was, gives the same log and draws as a machine that kept running, and resolves once; a save after the militia call, loaded with the militia in Rome, resolves once at the next human turn start.
+  - `original/` in MP differs between early and late timers (the T1 this removes).
+  - **SP** install, depose and restore equal the new `original/` log for log, timer included.
+  - The mock gains `m.set_region_owner`, `opts.live_transfers` and the faction leader's `age()`.
+- **Limits:** a save from before S-011 made after a spare answer but before 1212's 0.5 s timer fired has no `ROME_RETURN_*`, so that hand-over is lost (as in upstream). With two humans, a restore siege by the second human before the first is asked overwrites the first's pending conquest, alike on every PC (SP has one human).
+- **In-game:** not yet tested. For S-018: a human Catholic takes Rome from the Papal States, answers "install" at its next turn start, and the tracer shows the militia, peace, transfer and the queued kill at the other human's turn start on both PCs.
 
 ## Findings
 

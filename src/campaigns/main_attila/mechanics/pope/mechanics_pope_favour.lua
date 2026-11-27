@@ -84,6 +84,7 @@ ROME_PENDING_FACTION = ""; -- Saved: the player who won Rome, until the dilemma 
 ROME_PENDING_KIND = ""; -- ..."conquest" or "restore"...
 ROME_PENDING_ASKED = false; -- ...and whether the dilemma has been put to it yet.
 ROME_RETURN_RESTORE = false; -- The hand-over is a restoration: the College then elects a new Pope.
+ROME_RETURN_MILITIA = false;
 
 function Add_Pope_Favour_Listeners()
 	cm:add_listener(
@@ -131,6 +132,13 @@ function Add_Pope_Favour_Listeners()
 			function(context) FactionTurnStart_Pope_Money_MP(context) end,
 			true
 		);
+		cm:add_listener(
+			"FactionTurnStart_Rome_Return_MP",
+			"FactionTurnStart",
+			true,
+			function(context) FactionTurnStart_Rome_Return_MP(context) end,
+			true
+		);
 	end
 	-- The Rome dilemma's answer and the hand-over after it are heard even while the papal system is shut down: occupying Rome destroys the
 	-- Papal States, and a turn start can shut the system down before the dilemma is answered (in game the answer then did nothing).
@@ -150,45 +158,43 @@ function Add_Pope_Favour_Listeners()
 	);
 
 	-- Single player: a siege won at Rome, and the dilemma at the player's next turn start. Heard whether or not there is a Pope.
-	if cm:is_multiplayer() == false then
-		cm:add_listener(
-			"CharacterPerformsOccupationDecisionOccupy_Rome_Pope",
-			"CharacterPerformsOccupationDecisionOccupy",
-			true,
-			function(context) Rome_Siege_Won_Pope(context, "OCCUPY") end,
-			true
-		);
-		cm:add_listener(
-			"CharacterPerformsOccupationDecisionLoot_Rome_Pope",
-			"CharacterPerformsOccupationDecisionLoot",
-			true,
-			function(context) Rome_Siege_Won_Pope(context, "LOOTED") end,
-			true
-		);
-		cm:add_listener(
-			"CharacterPerformsOccupationDecisionSack_Rome_Pope",
-			"CharacterPerformsOccupationDecisionSack",
-			true,
-			function(context) Rome_Siege_Won_Pope(context, "SACKED") end,
-			true
-		);
-		-- Subjugating Rome's owner after the siege fires no occupation event, only this one (its context has other_faction, the
-		-- subjugated realm).
-		cm:add_listener(
-			"FactionSubjugatesOtherFaction_Rome_Pope",
-			"FactionSubjugatesOtherFaction",
-			true,
-			function(context) Rome_Subjugated_Pope(context) end,
-			true
-		);
-		cm:add_listener(
-			"FactionTurnStart_Rome_Pope",
-			"FactionTurnStart",
-			true,
-			function(context) FactionTurnStart_Rome_Pope(context) end,
-			true
-		);
-	end
+	cm:add_listener(
+		"CharacterPerformsOccupationDecisionOccupy_Rome_Pope",
+		"CharacterPerformsOccupationDecisionOccupy",
+		true,
+		function(context) Rome_Siege_Won_Pope(context, "OCCUPY") end,
+		true
+	);
+	cm:add_listener(
+		"CharacterPerformsOccupationDecisionLoot_Rome_Pope",
+		"CharacterPerformsOccupationDecisionLoot",
+		true,
+		function(context) Rome_Siege_Won_Pope(context, "LOOTED") end,
+		true
+	);
+	cm:add_listener(
+		"CharacterPerformsOccupationDecisionSack_Rome_Pope",
+		"CharacterPerformsOccupationDecisionSack",
+		true,
+		function(context) Rome_Siege_Won_Pope(context, "SACKED") end,
+		true
+	);
+	-- Subjugating Rome's owner after the siege fires no occupation event, only this one (its context has other_faction, the
+	-- subjugated realm).
+	cm:add_listener(
+		"FactionSubjugatesOtherFaction_Rome_Pope",
+		"FactionSubjugatesOtherFaction",
+		true,
+		function(context) Rome_Subjugated_Pope(context) end,
+		true
+	);
+	cm:add_listener(
+		"FactionTurnStart_Rome_Pope",
+		"FactionTurnStart",
+		true,
+		function(context) FactionTurnStart_Rome_Pope(context) end,
+		true
+	);
 
 	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true and PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED == false then
 		Activate_Papal_Favour_System();
@@ -743,22 +749,7 @@ function Check_If_Catholic_Attacked(context, type)
 			if region:owning_faction():name() == PAPAL_STATES_KEY then
 				if context:character():faction():is_human() then
 					if context:character():faction():state_religion() == "att_rel_chr_catholic" then
-						if cm:is_multiplayer() == false then
-							return; -- Single player: Rome_Siege_Won_Pope, and the dilemma next turn.
-						end
-
-						local papacy = region:owning_faction();
-
-						if papacy:has_faction_leader() then
-							ROME_POPE_NAME = papacy:faction_leader():get_forename();
-							ROME_POPE_AGE = papacy:faction_leader():age();
-						end
-
-						local rome_dilemma = Get_Rome_Dilemma_Pope(faction_name);
-
-						Log_Conclave("Rome: "..faction_name.." took Rome ("..type.."), dilemma "..rome_dilemma..".");
-						cm:trigger_dilemma(faction_name, rome_dilemma);
-						Force_Excommunication(faction_name);
+						return; -- Single player: Rome_Siege_Won_Pope, and the dilemma next turn.
 					else
 						cm:show_message_event(
 							faction_name,
@@ -944,9 +935,7 @@ end
 -- The Rome dilemma for a Catholic player who took Rome: in single player with the choice of raising its own Pope, who names it pretender to the
 -- Imperial throne if it can be.
 function Get_Rome_Dilemma_Pope(faction_name)
-	if cm:is_multiplayer() then
-		return ROME_DILEMMA;
-	elseif mkHRE and mkHRE.Can_Pope_Name_Pretender and mkHRE:Can_Pope_Name_Pretender(faction_name) then
+	if mkHRE and mkHRE.Can_Pope_Name_Pretender and mkHRE:Can_Pope_Name_Pretender(faction_name) then
 		return ROME_DILEMMA_INSTALL_PRETENDER;
 	end
 
@@ -955,16 +944,12 @@ end
 
 -- A Rome dilemma is waiting to be put to the player or answered: the College holds no ballot and no Pope succeeds meanwhile.
 function Rome_Dilemma_Pending_Pope()
-	return ROME_PENDING_FACTION ~= "";
+	return ROME_PENDING_FACTION ~= "" or (cm:is_multiplayer() and ROME_RETURN_FACTION ~= "");
 end
 
 -- Single player: a human Catholic realm has won a siege at Rome. Notes the dilemma it gets at its next turn start (FactionTurnStart_Rome_Pope).
 -- At this point Rome is still its old owner's.
 function Rome_Siege_Won_Pope(context, type)
-	if cm:is_multiplayer() then
-		return;
-	end
-
 	local character = context:character();
 	local region = FindClosestRegion(character:logical_position_x(), character:logical_position_y(), "none"); -- As Check_If_Catholic_Attacked.
 
@@ -978,10 +963,6 @@ end
 -- Single player: a realm subjugated another after a siege. If the subjugated realm holds Rome and the player has an army at Rome, the player
 -- has won Rome by siege and chosen to subjugate its owner (who keeps the city): the same dilemma as an occupation, at its next turn start.
 function Rome_Subjugated_Pope(context)
-	if cm:is_multiplayer() then
-		return;
-	end
-
 	local subjugated_name = context:other_faction():name();
 	local owner = cm:model():world():region_manager():region_by_key(ROME_REGION_KEY):owning_faction();
 
@@ -989,7 +970,13 @@ function Rome_Subjugated_Pope(context)
 		return;
 	end
 
-	local faction = cm:model():world():faction_by_key(cm:get_local_faction());
+	local faction;
+
+	if cm:is_multiplayer() then
+		faction = context:faction();
+	else
+		faction = cm:model():world():faction_by_key(cm:get_local_faction());
+	end
 
 	if not faction or faction:is_null_interface() or not Army_At_Rome_Pope(faction) then
 		Log_Conclave("Rome: "..subjugated_name.." (Rome's owner) was subjugated, but not by the player's army at Rome.");
@@ -1133,6 +1120,12 @@ function Return_Rome_Pope(faction_name, install, restore)
 	ROME_RETURN_INSTALL = install;
 	ROME_RETURN_RESTORE = (restore == true);
 
+	if cm:is_multiplayer() then
+		ROME_RETURN_MILITIA = false;
+		Log_Conclave("Rome: the hand-over for "..faction_name.." waits for the next human turn start.");
+		return;
+	end
+
 	if ROME_RETURN_RESTORE then
 		POPE_DEPOSED = false;
 	end
@@ -1140,25 +1133,42 @@ function Return_Rome_Pope(faction_name, install, restore)
 	if Papal_States_Alive_Pope() then
 		Rome_Step_Pope("peace with the Papal States", function() Make_Peace_With_Pope(faction_name); end);
 	else
-		Rome_Step_Pope("the Papal States come back with militia at Rome", function()
-			local settlement = cm:model():world():region_manager():region_by_key(ROME_REGION_KEY):settlement();
-
-			cm:create_force(
-				PAPAL_STATES_KEY,
-				ROME_RETURN_UNIT..","..ROME_RETURN_UNIT..","..ROME_RETURN_UNIT..","..ROME_RETURN_UNIT,
-				ROME_REGION_KEY,
-				settlement:logical_position_x(),
-				settlement:logical_position_y(),
-				"PapalArmy_"..ROME_REGION_KEY..cm:model():turn_number(),
-				true,
-				function(cqi)
-
-				end
-			);
-		end);
+		Rome_Step_Pope("the Papal States come back with militia at Rome", function() Rome_Militia_Pope(function(cqi) end); end);
 	end
 
 	cm:add_time_trigger(ROME_RETURN_TRIGGER, 0.5);
+end
+
+function Rome_Militia_Pope(callback)
+	local settlement = cm:model():world():region_manager():region_by_key(ROME_REGION_KEY):settlement();
+
+	cm:create_force(
+		PAPAL_STATES_KEY,
+		ROME_RETURN_UNIT..","..ROME_RETURN_UNIT..","..ROME_RETURN_UNIT..","..ROME_RETURN_UNIT,
+		ROME_REGION_KEY,
+		settlement:logical_position_x(),
+		settlement:logical_position_y(),
+		"PapalArmy_"..ROME_REGION_KEY..cm:model():turn_number(),
+		true,
+		callback
+	);
+end
+
+function FactionTurnStart_Rome_Return_MP(context)
+	if ROME_RETURN_FACTION == "" or context:faction():is_human() == false then
+		return;
+	end
+
+	if ROME_RETURN_RESTORE then
+		POPE_DEPOSED = false;
+	end
+
+	if Papal_States_Alive_Pope() or ROME_RETURN_MILITIA then
+		Rome_Returned_Pope();
+	else
+		ROME_RETURN_MILITIA = true;
+		Rome_Step_Pope("the Papal States come back with militia at Rome", function() Rome_Militia_Pope(function(cqi) Rome_Returned_Pope(); end); end);
+	end
 end
 
 function Rome_Returned_Pope()
@@ -1818,6 +1828,10 @@ cm:register_saving_game_callback(
 		cm:save_value("ROME_PENDING_FACTION", ROME_PENDING_FACTION, context);
 		cm:save_value("ROME_PENDING_KIND", ROME_PENDING_KIND, context);
 		cm:save_value("ROME_PENDING_ASKED", ROME_PENDING_ASKED, context);
+		cm:save_value("ROME_RETURN_FACTION", ROME_RETURN_FACTION, context);
+		cm:save_value("ROME_RETURN_INSTALL", ROME_RETURN_INSTALL, context);
+		cm:save_value("ROME_RETURN_RESTORE", ROME_RETURN_RESTORE, context);
+		cm:save_value("ROME_RETURN_MILITIA", ROME_RETURN_MILITIA, context);
 	end
 );
 
@@ -1844,5 +1858,9 @@ cm:register_loading_game_callback(
 		ROME_PENDING_FACTION = cm:load_value("ROME_PENDING_FACTION", "", context);
 		ROME_PENDING_KIND = cm:load_value("ROME_PENDING_KIND", "", context);
 		ROME_PENDING_ASKED = cm:load_value("ROME_PENDING_ASKED", false, context);
+		ROME_RETURN_FACTION = cm:load_value("ROME_RETURN_FACTION", "", context);
+		ROME_RETURN_INSTALL = cm:load_value("ROME_RETURN_INSTALL", false, context);
+		ROME_RETURN_RESTORE = cm:load_value("ROME_RETURN_RESTORE", false, context);
+		ROME_RETURN_MILITIA = cm:load_value("ROME_RETURN_MILITIA", false, context);
 	end
 );

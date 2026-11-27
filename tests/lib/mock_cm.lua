@@ -33,6 +33,9 @@
 -- opts.stable_interfaces = true: a force and its general are the same object on every lookup (by default each lookup
 -- builds new ones, so == between them is false).
 --
+-- Regions: m.set_region_owner(region, faction) moves one (a siege won, a gift); opts.live_transfers makes cm:transfer_region_to_faction
+-- move it too. Otherwise a region stays with the faction that lists it.
+--
 -- Characters and governors: factions[i].governors = { region_key = cqi } gives a region a governor;
 -- cm:model():character_for_command_queue_index finds governors and force generals (by forces[i].cqi; null interface
 -- otherwise);
@@ -134,6 +137,8 @@ function Mock.new(opts)
 		})
 	end
 	local factions, by_key, regions, region_by_key = {}, {}, {}, {}
+	-- m.set_region_owner moves a region: region_owner[key] is its new owner, regions_of[faction] each faction's current list.
+	local region_owner, regions_of = {}, {}
 	local faction_by_cqi = {}
 	local characters_by_cqi = {}
 	local force_general_finders, force_finders, removed_characters, detail_finders = {}, {}, {}, {}
@@ -159,6 +164,7 @@ function Mock.new(opts)
 		local faction
 		local faction_cqi = f.cqi or (100 + #factions + 1)
 		local own_regions, characters = {}, {}
+		regions_of[f.name] = own_regions
 		for _ = 1, (f.characters or 0) do table.insert(characters, strict("character", {})) end
 		for _, cqi in ipairs(f.character_cqis or {}) do
 			table.insert(characters, strict("character", { command_queue_index = function() return cqi end }))
@@ -313,6 +319,7 @@ function Mock.new(opts)
 					cqi = function() return f.leader_cqi end,
 					command_queue_index = function() return f.leader_cqi end,
 					get_forename = function() return f.leader_forename or "names_name_mock" end,
+					age = function() return f.leader_age or 50 end,
 					-- The leader leads an army if one of factions[i].forces has his cqi.
 					has_military_force = function()
 						for _, fc in ipairs(f.forces or {}) do
@@ -348,7 +355,7 @@ function Mock.new(opts)
 			local region = strict("region", {
 				is_null_interface = function() return false end,
 				name = function() return key end,
-				owning_faction = function() return faction end,
+				owning_faction = function() return region_owner[key] or faction end,
 				-- factions[i].sieges = { [region] = true }; buildings as factions[i].buildings
 				garrison_residence = function()
 					return strict("garrison_residence", {
@@ -567,6 +574,24 @@ function Mock.new(opts)
 
 	for _, name in ipairs(RECORDED) do
 		engine[name] = function(self, ...) table.insert(m.log, record_args(name, ...)) end
+	end
+	-- Moves a region to another faction (its owning_faction, both factions' region_list and home region). Not logged.
+	function m.set_region_owner(region_key, faction_key)
+		local region = region_by_key[region_key] or error("mock world: unknown region " .. tostring(region_key), 2)
+		local new_owner = by_key[faction_key] or error("mock world: unknown faction " .. tostring(faction_key), 2)
+		local old_list = regions_of[region:owning_faction():name()]
+		for i = #old_list, 1, -1 do
+			if old_list[i] == region then table.remove(old_list, i) end
+		end
+		table.insert(regions_of[faction_key], region)
+		region_owner[region_key] = new_owner
+	end
+	-- opts.live_transfers: cm:transfer_region_to_faction is logged and also moves the region.
+	if opts.live_transfers then
+		function engine:transfer_region_to_faction(region_key, faction_key)
+			table.insert(m.log, { "transfer_region_to_faction", region_key, faction_key })
+			m.set_region_owner(region_key, faction_key)
+		end
 	end
 	-- Native (empire.retail.dll). Its last argument is the event context: recorded without it (no object references).
 	function engine:grant_faction_handover(receiver, giver, first_turn, last_turn)

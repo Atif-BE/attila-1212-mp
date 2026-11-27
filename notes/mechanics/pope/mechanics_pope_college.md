@@ -90,6 +90,7 @@ PCOL-1 (`pairs` in the old election) and PCOL-2 (the UI-driven election) were fo
 - `mechanics_pope.lua`: `PAPAL_STATES_KEY`, `CURRENT_POPE`, `Set_Papal_Controller`, `Pope_Changeover`, `Pope_Succession`, `Pope_Turns_Per_Year`, `Get_Roman_Candidate_Pope` and `Pope_Button_Check` (UI only).
 - `mechanics_pope_favour.lua`: `FACTION_POPE_FAVOUR`, `FACTION_EXCOMMUNICATED`, `PAPAL_FAVOUR_SYSTEM_ACTIVE`, `Subtract_Pope_Favour`, `Add_Pope_Favour`, `Update_Pope_Favour`, `Force_Excommunication` and `Rome_Dilemma_Pending_Pope`. Our `src/` copy has them all (since S-008 it is upstream's file with our MP layer). The favour file calls back into the College:
   - In SP and MP: `Intercede_Pope_College` (the cardinals' plea, `src/.../mechanics_pope_favour.lua:1448`), `Revoke_Support_Pope_College` (`:1457`, `:1514`), and the sede-vacante calls (`Is_Sede_Vacante`, `End_Sede_Vacante`, `Suspend_Ballot`).
-  - SP-only until their stories: the priests' cardinal reward (`:522-525`, S-015) and `Install_Pope_Pope_College` (`:1221`, S-011).
+  - SP-only until its story: the priests' cardinal reward (`:522-525`, S-015).
+  - In SP and MP since S-011: `Install_Pope_Pope_College` (the Rome hand-over's "install", in MP at a human turn start or in the militia's `create_force` callback; `notes/mechanics/pope/mechanics_pope_favour.md`, S-011).
 - `mechanics_pope_ui.lua`: `Open_Conclave_Panel_Pope_UI` and `Remove_Conclave_Panel_Pope_UI` (conclave, SP; bridged in our copy until S-010).
 - `common/mk1212_common.lua`: `SaveKeyPairTable(s)`, `LoadKeyPairTable*`, `FactionIsAlive`, `GetTurnFromYear` and `HasValue`.
