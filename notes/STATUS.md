@@ -2,6 +2,8 @@
 
 The baseline audit was done on 2026-10-29. All 157 Lua files in `original/` were reviewed. Findings are in the per-script notes under `notes/`, at the same relative path as the script. IDs (e.g. `MONG-1`) refer to those notes.
 
+**Baseline moved to 1212 25.11.26 on 2026-11-27** (`notes/1212_releases.md`): `original/` now has 158 Lua files (31 changed, `mechanics/mechanics_agent_skills.lua` new). The findings above were made against the earlier release. Until the rebase stories land, 12 Lua tests fail on purpose; they are listed in that note with the story that fixes each one.
+
 Severity:
 - **CRITICAL**: runs in MP today and can desync.
 - **HIGH**: would desync or break if the disabled script were enabled.

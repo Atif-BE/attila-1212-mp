@@ -60,7 +60,7 @@ function Check_Spice_Ports(faction)
 		cm:apply_effect_bundle("mk_bundle_spice_trade_"..spice_owned, faction_name, 0);
 
 		if spice_owned == num_spice_regions then
-			Unlock_Achievement("achievement_the_spice_must_flow");
+			Unlock_Achievement("achievement_the_spice_must_flow", faction_name); -- Only when the player holds the ports (Ironman only).
 		end
 	end
 end

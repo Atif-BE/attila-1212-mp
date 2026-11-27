@@ -267,7 +267,7 @@ function Roman_Empire_Restored(faction_name)
 		Remove_Decision("restore_roman_empire");
 
 		if IRONMAN_ENABLED then
-			Unlock_Achievement("achievement_basileia_rhomaion");
+			Unlock_Achievement("achievement_basileia_rhomaion", faction_name); -- Only when the player restores it, not an AI realm.
 		end
 	end
 

@@ -105,7 +105,7 @@ function Persian_Empire_Formed(faction_name)
 		Remove_Decision("form_empire_persia");
 
 		if IRONMAN_ENABLED then
-			Unlock_Achievement("achievement_king_of_kings");
+			Unlock_Achievement("achievement_king_of_kings", faction_name); -- Only when the player forms it, not an AI realm.
 		end
 	end
 

@@ -12,6 +12,7 @@ local achievement = {};
 achievement.name = "All the World's a Stage";
 achievement.description = "As the Kingdom of England, construct a Grand Theater in Alexandria, Constantinople, London, Paris, Rome, Venice, and Vienna.";
 achievement.manual = false; -- Is unlocked during achievement turn start check.
+achievement.requiredfactions = {"mk_fact_england"}; -- The player must be one of these factions (the description says England; any realm used to qualify).
 achievement.requiredbuildings = {"mk_bld_weskingdoms_civic_major_theater_3"};
 achievement.requiredregionsforbuildings = {
 	"att_reg_aegyptus_alexandria",

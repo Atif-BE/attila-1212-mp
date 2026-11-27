@@ -96,7 +96,9 @@ function FactionTurnStart_Plague(context)
 				end
 			end
 		end
-					
+
+		Cutscene_Play("mk1212_black_death");
+
 		local faction_name = (cm:model():faction_for_command_queue_index(HUMAN_FACTIONS[1])):name();
 		cm:show_message_event(
 			faction_name,

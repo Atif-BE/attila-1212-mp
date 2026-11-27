@@ -21,15 +21,23 @@ REGION_TO_TRANSFER = nil;
 REGIONS_RAZED = {};
 LAST_CHARACTER_SELECTED = nil;
 LAST_SACKED_SETTLEMENT = "";
+TEMP_IMMORTAL_CHARACTERS = {}; -- CQIs of governors made immortal for a region transfer, still waiting to have it removed. Saved with the game.
+LAST_AGE_CHECK_TURN = -1;
 
-local __PENDING_IMMORTALITY_CLEAR = {}
+-- Test logging for immortality and old age. Writes MK1212_immortality_log.txt in the Attila folder. Set to false before release.
+IMMORTALITY_LOG_ENABLED = false;
 
-local function __clear_temp_immortality(cqi)
-  local char = cm:get_character_by_cqi(cqi)
-  if char and not char:is_null_interface() then
-    cm:set_character_immortality("character_cqi:"..cqi, false)
-  end
-  __PENDING_IMMORTALITY_CLEAR[cqi] = nil
+function Log_Immortality(text)
+	if not IMMORTALITY_LOG_ENABLED then
+		return;
+	end
+
+	local logfile = io.open("MK1212_immortality_log.txt", "a");
+
+	if logfile then
+		logfile:write("[turn "..tostring(cm:model():turn_number()).."] "..text.."\n");
+		logfile:close();
+	end
 end
 
 function Add_MK1212_Common_Listeners()
@@ -45,6 +53,13 @@ function Add_MK1212_Common_Listeners()
 		"FactionTurnEnd",
 		true,
 		function(context) FactionTurnEnd_Global(context) end,
+		true
+	);
+	cm:add_listener(
+		"TimeTrigger_Global",
+		"TimeTrigger",
+		true,
+		function(context) TimeTrigger_Global(context) end,
 		true
 	);
 	cm:add_listener(
@@ -130,6 +145,11 @@ function FactionTurnStart_Global(context)
 	FACTION_TURN = context:faction():name();
 	SACKED_SETTLEMENTS = {}; -- Array is reset every faction turn.
 
+	-- Safety net: if the timer after a region transfer never fired (or the game was saved and loaded first), remove the immortality now.
+	if #TEMP_IMMORTAL_CHARACTERS > 0 then
+		Clear_Temp_Immortality("turn start safety net");
+	end
+
 	-- Crash fix by postponing AI region transfers by 1 turn.
 	if REGION_TO_TRANSFER then
 		local faction_name = REGION_TO_TRANSFER[1];
@@ -142,16 +162,14 @@ function FactionTurnStart_Global(context)
 		end
 	end
 
-	if context:faction():is_human() then
-		local faction_list = cm:model():world():faction_list();
+	-- Old age check for every character, once per turn (on the first human faction's turn, so multiplayer doesn't check twice).
+	if context:faction():is_human() and LAST_AGE_CHECK_TURN ~= cm:model():turn_number() then
+		LAST_AGE_CHECK_TURN = cm:model():turn_number();
 
-		for i = 0, faction_list:num_items() - 1 do
-			local faction = faction_list:item_at(i);
-			local faction_leader = faction:faction_leader();
+		local ok, err = pcall(Check_All_Character_Ages);
 
-			if not faction_leader:is_null_interface() then
-				Check_Character_Age(faction_leader, true);
-			end
+		if not ok then
+			Log_Immortality("ERROR in old age check: "..tostring(err));
 		end
 	end
 
@@ -181,6 +199,12 @@ function FactionTurnEnd_Global(context)
 				end
 			end
 		end
+	end
+end
+
+function TimeTrigger_Global(context)
+	if context.string == "mk1212_clear_temp_immortality" then
+		Clear_Temp_Immortality("timer after transfer");
 	end
 end
 
@@ -226,47 +250,50 @@ function OnSettlementSelected_Global(context)
 	REGION_SELECTED = region_name;
 end
 
+function Check_All_Character_Ages()
+	local faction_list = cm:model():world():faction_list();
+	local checked = 0;
+
+	for i = 0, faction_list:num_items() - 1 do
+		local faction_characters = faction_list:item_at(i):character_list();
+
+		for j = 0, faction_characters:num_items() - 1 do
+			Check_Character_Age(faction_characters:item_at(j), true);
+			checked = checked + 1;
+		end
+	end
+
+	Log_Immortality("Old age check ran on "..checked.." characters");
+end
+
 function Check_Character_Age(character, random)
-    -- old-age trait logic now. No heir spawning.
+	-- Old age trait (adds chance of death by natural causes): level 1 at 45, level 2 at 60, level 3 at 75.
+	-- If random is true, a character who is due a higher level only gets it on a 1 in 6 roll, so it doesn't land on the exact birthday.
+	local character_age = character:age();
+	local target_level = 0;
 
-    local character_age = character:age()
-    local old_trait_level = character:trait_level("mk_trait_old")
+	if character_age >= 75 then
+		target_level = 3;
+	elseif character_age >= 60 then
+		target_level = 2;
+	elseif character_age >= 45 then
+		target_level = 1;
+	end
 
-    if old_trait_level == -1 then
-        old_trait_level = 0
-    end
+	local old_trait_level = character:trait_level("mk_trait_old");
 
-    -- Age 45–59 → Trait Level 1
-    if character_age >= 45 and character_age < 60 then
-        if (not character:has_trait("mk_trait_old")) or character:trait_level("mk_trait_old") < 1 then
-            local chance = cm:random_number(6)
-            if (not random) or chance == 1 then
-                cm:force_add_trait("character_cqi:" .. character:command_queue_index(), "mk_trait_old", false)
-            end
-        end
+	if old_trait_level < 0 then
+		old_trait_level = 0; -- -1 means no trait yet.
+	end
 
-    -- Age 60–74 → Trait Level 2
-    elseif character_age >= 60 and character_age < 75 then
-        if (not character:has_trait("mk_trait_old")) or character:trait_level("mk_trait_old") < 2 then
-            local chance = cm:random_number(6)
-            if (not random) or chance == 1 then
-                for i = 1, 2 - old_trait_level do
-                    cm:force_add_trait("character_cqi:" .. character:command_queue_index(), "mk_trait_old", false)
-                end
-            end
-        end
+	if old_trait_level < target_level and ((not random) or cm:random_number(6) == 1) then
+		-- Each trait point is one level (thresholds 1/2/3 in character_trait_levels), so add one point per missing level.
+		for i = 1, target_level - old_trait_level do
+			cm:force_add_trait("character_cqi:"..character:command_queue_index(), "mk_trait_old", false);
+		end
 
-    -- Age 75+ → Trait Level 3
-    elseif character_age >= 75 then
-        if (not character:has_trait("mk_trait_old")) or character:trait_level("mk_trait_old") < 3 then
-            local chance = cm:random_number(6)
-            if (not random) or chance == 1 then
-                for i = 1, 3 - old_trait_level do
-                    cm:force_add_trait("character_cqi:" .. character:command_queue_index(), "mk_trait_old", false)
-                end
-            end
-        end
-    end
+		Log_Immortality("Old age: character "..character:command_queue_index().." ("..character:faction():name()..", age "..character_age..") mk_trait_old "..old_trait_level.." -> "..target_level);
+	end
 end
 
 function Check_Last_Character_Force()
@@ -537,28 +564,42 @@ function Religion_Check(faction)
 end
 
 function Transfer_Region_To_Faction(region_name, faction_name)
-  local region = cm:model():world():region_manager():region_by_key(region_name)
-  local owning_faction = region:owning_faction()
+	local region = cm:model():world():region_manager():region_by_key(region_name);
+	local owning_faction = region:owning_faction();
 
-  -- Transferring on AI's own turn can crash → defer if needed
-  if not owning_faction:is_human() and owning_faction:name() == FACTION_TURN then
-    REGION_TO_TRANSFER = {faction_name, region_name}
-    return
-  end
+	-- Transferring on AI's own turn can crash → defer if needed
+	if not owning_faction:is_human() and owning_faction:name() == FACTION_TURN then
+		REGION_TO_TRANSFER = {faction_name, region_name};
+		return;
+	end
 
-  if region:has_governor() then
-    local gov_cqi = region:governor():command_queue_index()
-    cm:set_character_immortality("character_cqi:"..gov_cqi, true)
-    __PENDING_IMMORTALITY_CLEAR[gov_cqi] = true
+	if region:has_governor() then
+		-- The governor would die when the region is transferred, so make him immortal until the transfer has gone through.
+		local governor_cqi = region:governor():command_queue_index();
 
-    cm:transfer_region_to_faction(region_name, faction_name)
+		cm:set_character_immortality("character_cqi:"..governor_cqi, true);
+		table.insert(TEMP_IMMORTAL_CHARACTERS, governor_cqi);
+		Log_Immortality("Immortality ON for governor "..governor_cqi.." of "..region_name.." ("..owning_faction:name().." -> "..faction_name..")");
 
-    cm:callback(function()
-      __clear_temp_immortality(gov_cqi)
-    end, 0.1)
-  else
-    cm:transfer_region_to_faction(region_name, faction_name)
-  end
+		cm:transfer_region_to_faction(region_name, faction_name);
+
+		-- Removed half a second later. Attila has no cm:callback, so this uses a time trigger (see TimeTrigger_Global).
+		-- FactionTurnStart_Global also clears the list in case the timer never fires.
+		cm:add_time_trigger("mk1212_clear_temp_immortality", 0.5);
+	else
+		cm:transfer_region_to_faction(region_name, faction_name);
+	end
+end
+
+function Clear_Temp_Immortality(reason)
+	for i = 1, #TEMP_IMMORTAL_CHARACTERS do
+		local governor_cqi = TEMP_IMMORTAL_CHARACTERS[i];
+
+		cm:set_character_immortality("character_cqi:"..governor_cqi, false);
+		Log_Immortality("Immortality OFF for governor "..governor_cqi.." ("..reason..")");
+	end
+
+	TEMP_IMMORTAL_CHARACTERS = {};
 end
 
 -- From AoC Kingdoms.
@@ -704,6 +745,8 @@ cm:register_loading_game_callback(
 		SACKED_SETTLEMENTS = LoadTable(context, "SACKED_SETTLEMENTS");
 		SACKED_SETTLEMENTS2 = LoadTable(context, "SACKED_SETTLEMENTS2");
 		SACKED_SETTLEMENTS_TOTAL = LoadKeyPairTables(context, "SACKED_SETTLEMENTS_TOTAL");
+		TEMP_IMMORTAL_CHARACTERS = LoadTableNumbers(context, "TEMP_IMMORTAL_CHARACTERS");
+		LAST_AGE_CHECK_TURN = cm:load_value("LAST_AGE_CHECK_TURN", -1, context);
 	end
 );
 
@@ -715,6 +758,8 @@ cm:register_saving_game_callback(
 		SaveTable(context, SACKED_SETTLEMENTS, "SACKED_SETTLEMENTS");
 		SaveTable(context, SACKED_SETTLEMENTS2, "SACKED_SETTLEMENTS2");
 		SaveKeyPairTables(context, SACKED_SETTLEMENTS_TOTAL, "SACKED_SETTLEMENTS_TOTAL");
+		SaveTable(context, TEMP_IMMORTAL_CHARACTERS, "TEMP_IMMORTAL_CHARACTERS");
+		cm:save_value("LAST_AGE_CHECK_TURN", LAST_AGE_CHECK_TURN, context);
 	end
 );
 

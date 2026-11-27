@@ -425,7 +425,7 @@ function RefreshDecisionsPanel()
 end
 
 function Highlight_Decisions_Button()
-	highlight_component("button_decisions", true, false);
+	-- The decisions button no longer flashes when a decision becomes available. 2026-11-20.
 end
 
 function Unhighlight_Decisions_Button()

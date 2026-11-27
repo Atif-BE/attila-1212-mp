@@ -72,6 +72,8 @@ function FactionTurnStart_Timurid_Preservation(context)
 		cm:force_change_cai_faction_personality(TIMURIDS_KEY, "att_expansionist_dominator_aggressive_variant_cultural_dislikes_sassanids");
 		--cm:add_time_trigger("timurid_war", 0.1);
 
+		Cutscene_Play("mk1212_timurid_invasion");
+
 		local faction_name = (cm:model():faction_for_command_queue_index(HUMAN_FACTIONS[1])):name();
 		cm:show_message_event(
 			faction_name,

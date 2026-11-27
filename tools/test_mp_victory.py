@@ -1,7 +1,7 @@
 """VICT-1: the start position patcher (tools/attila_esf.py, tools/gen_mp_victory.py).
 
 Most tests use a tiny hand-built ESF. RealStartPos runs on 1212's file when source-packs/ is present, or when
-MPFIX_1212_PACK names 1212compbuild_v2.pack (git worktrees have no source-packs/).
+MPFIX_1212_PACK names 1212startpos-25.11.26.pack (git worktrees have no source-packs/).
 """
 import lzma
 import os
@@ -28,7 +28,7 @@ ENGLISH_PROVINCES = ["mk_prov_%d" % i for i in range(8)]  # a list naming every 
 
 
 def source_pack():
-    path = os.environ.get("MPFIX_1212_PACK") or os.path.join(ROOT, "source-packs", "1212compbuild_v2.pack")
+    path = os.environ.get("MPFIX_1212_PACK") or os.path.join(ROOT, "source-packs", "1212startpos-25.11.26.pack")
     return path if os.path.exists(path) else None
 
 
@@ -264,7 +264,7 @@ class Build(unittest.TestCase):
             self.assertEqual(self.run_build(src).returncode, 0)
 
 
-@unittest.skipUnless(source_pack(), "needs 1212compbuild_v2.pack")
+@unittest.skipUnless(source_pack(), "needs 1212startpos-25.11.26.pack")
 class RealStartPos(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

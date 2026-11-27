@@ -142,10 +142,14 @@ function FactionTurnStart_England(context)
 
 			if ENGLISH_MISSION_ACTIVE == true then
 				local region = cm:model():world():region_manager():region_by_key("att_reg_lugdunensis_rotomagus");
-			
+
 				if region:owning_faction():name() == ENGLAND_KEY then
 					cm:override_mission_succeeded_status(ENGLAND_KEY, "mk_mission_story_england_take_normandy", true);
 					cm:remove_listener("CharacterEntersGarrison_Normandy");
+					-- The same clean-up as MissionSucceeded_England, which never ran before 2026-11-13: a save where Normandy was
+					-- already won gets it here, once, on England's next turn.
+					SetFactionsNeutral(ENGLAND_KEY, FRANCE_KEY);
+					ENGLISH_MISSION_ACTIVE = false;
 				end
 			end
 		elseif england:is_human() == false and france:is_human() == false then
@@ -310,6 +314,10 @@ end
 
 function MissionSucceeded_England(context)
 	if context:faction():name() == ENGLAND_KEY then
+		-- mission_name was never set here (2026-11-13 fix), so this clean-up never ran: France and England stayed locked as bitter enemies
+		-- and the turn-start check kept marking the finished mission as won every turn.
+		local mission_name = context:mission():mission_record_key();
+
 		if mission_name == "mk_mission_story_england_take_normandy" then
 			SetFactionsNeutral(ENGLAND_KEY, FRANCE_KEY);
 			ENGLISH_MISSION_ACTIVE = false;

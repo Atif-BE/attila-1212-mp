@@ -30,7 +30,8 @@ PRESENTMON = r"C:\Tools\PresentMon\PresentMon-2.6.0-x64.exe"
 PROFILES = os.path.join(ROOT, "tools", "bench_profiles")  # <name>.script.txt: max = every graphics setting at maximum, 3440x1440 (default, user 2026-11-08); player = main install; rig_low = the rig's 1280x720
 BENCH_PACK = "!!1212ad_bench.pack"
 PACKS_1212 = ["!1212ad_mp_fixes.pack", "!1212ad_performance_lods_1.pack", "!1212ad_performance_lods_2.pack",
-              "1-1212scripts.pack", "Custom cities beta.pack", "1212compbuild_v2.pack", "1212models1_v2.pack",
+              "1212scripts-24.11.26-0.0.1.pack", "Custom cities beta.pack", "1212compbuild-25.11.26.pack",
+              "1212startpos-25.11.26.pack", "1212compbuild_v2.pack", "1212models1_v2.pack",
               "1212models2.pack", "1212models3.pack", "1212models4.pack", "1212models5.pack", "1212models6.pack",
               "1212models7.pack", "1212models8.pack", "1212models9.pack"]
 CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host data folder or a workshop folder

@@ -60,7 +60,17 @@ local SECONDARY_UNITS = {
 }
 local HULEGU_NAME_KEY = "names_name_2147363467" -- Hülegü
 
-local HULEGU_TRIGGER_TURN = 2
+-- Hülegü reaches Baghdad in 1258 (early 1258). GetTurnFromYear (common/mk1212_common.lua) gives the turn for a year;
+-- the 4TPY submod replaces it with its 4-turns-per-year version, so this works for 2 TPY (turn 93) and 4TPY (turn 185).
+-- Worked out when needed, after every script (and 4TPY) has loaded. Falls back to 2 TPY if the function is missing.
+local HULEGU_YEAR = 1258
+
+local function hulegu_trigger_turn()
+  if type(GetTurnFromYear) == "function" then
+    return GetTurnFromYear(HULEGU_YEAR)
+  end
+  return (HULEGU_YEAR - 1212) * 2 + 1
+end
 
 -----------------------------------------------------------------------------------
 -- Saved state
@@ -551,10 +561,10 @@ local function on_fts(ctx)
     end
   end
 
-  -- Turn 2 test 
+  -- Year 1258 bootstrap (AI Abbasids auto choose invasion; human gets dilemma)
   if name == ABBASID_KEY then
     local turn = cm:model():turn_number()
-    if turn == HULEGU_TRIGGER_TURN and (not gv(SV_DONE)) and (gv(SV_FIRE_NEXT_ILK) ~= true) then
+    if turn == hulegu_trigger_turn() and (not gv(SV_DONE)) and (gv(SV_FIRE_NEXT_ILK) ~= true) then
       local ab = fac(ABBASID_KEY)
       if ab and not ab:is_null_interface() and ab:is_human() then
         log("1258 gate reached on Abbasid human turn — triggering dilemma")

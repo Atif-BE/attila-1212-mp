@@ -45,6 +45,12 @@ function World_Story_Events(context)
 				726
 			);
 		elseif turn_number == GetTurnFromYear(1315) then
+			-- This branch runs once for each human faction, so in multiplayer the movie needs guarding to play only once.
+			if not GREAT_FAMINE_CUTSCENE_PLAYED then
+				GREAT_FAMINE_CUTSCENE_PLAYED = true;
+				Cutscene_Play("mk1212_great_famine");
+			end
+
 			cm:show_message_event(
 				context:faction():name(),
 				"message_event_text_text_mk_event_great_famine_title", 

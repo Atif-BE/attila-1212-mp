@@ -257,11 +257,16 @@ function ChangeCampaignMenu()
 	local button_start_campaign_uic = UIComponent(sp_grand_campaign_uic:Find("button_start_campaign"));
 	local start_year_uic = UIComponent(sp_grand_campaign_uic:Find("dy_start_year"));
 	local curX, curY = leader_window_uic:Position();
-	local max_columns = 20;
+	local max_columns = 22; -- 3 rows of 22 = 66 factions (was 20 per row).
 	local spacing = 67;
 	local factions = {};
 
 	curX = curX + 34; -- I made some changes to the leader window's bounds and I'm too lazy to go fix all the offsets now.
+
+	-- Left edge of the faction button grid. The original 20-column grid started at curX - 562; each column past 20
+	-- adds half a column on each side, so the grid stays centred. faction_panel in ui\frontend ui\sp_grand_campaign
+	-- is widened by the same amount (1367 -> 1501 for 22 columns).
+	local grid_left = curX - 562 - (spacing * (max_columns - 20) / 2);
 
 	tx_header_uic:SetStateText(FRONTEND_STRINGS["campaign_title_"..tostring(CAMPAIGN_START_DATE_SELECTED)]);
 
@@ -299,7 +304,7 @@ function ChangeCampaignMenu()
 				row = row + 1;
 			end
 
-			faction_uic:MoveTo(curX - 562 + (spacing * col) + row_offset, curY - (249 - spacing * (row - 1)));
+			faction_uic:MoveTo(grid_left + (spacing * col) + row_offset, curY - (249 - spacing * (row - 1)));
 			faction_uic:SetMoveable(false);
  		end
 
@@ -341,7 +346,7 @@ function ChangeCampaignMenu()
 				row = row + 1;
 			end
 
-			faction_uic:MoveTo(curX - 562 + (spacing * col), curY - (249 - spacing * (row - 1)));
+			faction_uic:MoveTo(grid_left + (spacing * col), curY - (249 - spacing * (row - 1)));
 			faction_uic:SetMoveable(false);
 		end
 		 

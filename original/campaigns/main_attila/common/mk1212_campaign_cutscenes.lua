@@ -13,6 +13,10 @@ local cutscenes_list = {
 	-- wwise audio file name (as found in event_data.dat).
 	["mk1212_crusades_intro"] = {"faction_win_pun_carthage", "Play_Movie_INTRO"},
 	["mk1212_faction_intro_byz"] = {"faction_win_pun_rome", "Play_Movie_att_seal_2d"},
+	["mk1212_black_death"] = {"slave_uprising_end_barb", "Play_Movie_RomeII_slave_uprising_end_barb"}, -- Unused Rome II sound; audio\145143818.wem and audio\378618214.wem replace its audio.
+	["mk1212_timurid_invasion"] = {"slave_uprising_end_hellen_egypt", "Play_Movie_RomeII_slave_uprising_end_east_egypt"}, -- Unused Rome II sound; audio\347560757.wem and audio\366579554.wem replace its audio.
+	["mk1212_great_famine"] = {"slave_uprising_end_east", "Play_Movie_RomeII_slave_uprising_begin_barb"}, -- Unused Rome II sound; audio\91908215.wem and audio\593736916.wem replace its audio.
+	["mk1212_mongol_invasion"] = {"slave_uprising_end_rome", "Play_Movie_RomeII_slave_uprising_end_rome_hellen"}, -- Unused Rome II sound; audio\624219610.wem and audio\731490593.wem replace its audio.
 };
 
 local current_cutscene = nil;

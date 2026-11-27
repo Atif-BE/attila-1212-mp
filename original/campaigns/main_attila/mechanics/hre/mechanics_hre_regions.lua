@@ -46,6 +46,9 @@ function FactionTurnStart_HRE_Regions(context)
 		if context:faction():is_human() then
 			mkHRE:Check_Regions_In_Empire();
 		end
+	elseif mkHRE.current_reform >= 9 and (context:faction():is_human() or context:faction():name() == mkHRE.emperor_key) then
+		-- The Empire is united, so nobody keeps the expansionism penalty. This also mends saves where it was left behind.
+		mkHRE:Remove_Imperial_Expansion_Effect_Bundles(context:faction():name());
 	end
 end
 
@@ -168,6 +171,15 @@ end
 function mkHRE:Remove_Imperial_Expansion_Effect_Bundles(faction_name)
 	for i = 4, #self.regions - 1 do
 		cm:remove_effect_bundle("mk_effect_bundle_hre_imperial_expansionism_"..tostring(i), faction_name);
+	end
+end
+
+-- The final reform unites the Empire: clears the expansionism penalty from the Emperor and every member state.
+function mkHRE:Clear_All_Imperial_Expansion_Effect_Bundles()
+	self:Remove_Imperial_Expansion_Effect_Bundles(self.emperor_key);
+
+	for i = 1, #self.factions do
+		self:Remove_Imperial_Expansion_Effect_Bundles(self.factions[i]);
 	end
 end
 

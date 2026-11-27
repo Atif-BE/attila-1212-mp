@@ -30,8 +30,10 @@ function Add_HRE_Listeners()
 			mkHRE:Add_Election_Listeners();
 			mkHRE:Add_Event_Listeners();
 			mkHRE:Add_Reform_Listeners();
-			mkHRE:Add_Region_Listeners();
 		end
+
+		-- Also after the final reform: its turn-start check clears any expansionism penalty left on a save.
+		mkHRE:Add_Region_Listeners();
 	end
 
 	mkHRE:Add_UI_Listeners();
@@ -62,9 +64,15 @@ function mkHRE:Button_Check()
 	end
 end
 
+-- The HRE scripts' debug log: MK1212_hre_debug_log.txt in the Attila folder, written only when HRE_DEBUG_LOG_ENABLED (build.py turns it
+-- on in the LOG and TEST packs; the release pack writes nothing). 2026-11-13: it used to write to a fixed path in the developer's user folder.
+HRE_DEBUG_LOG_ENABLED = false;
+
 function DebugLog(message)
-    local logFilePath = "C:\\Users\\mitch\\AppData\\Roaming\\The Creative Assembly\\Attila\\logs\\mitch_debug_log.txt"
-    local file = io.open(logFilePath, "a")
+    if not HRE_DEBUG_LOG_ENABLED then
+        return
+    end
+    local file = io.open("MK1212_hre_debug_log.txt", "a")
     if file then
         file:write(message .. "\n")
         file:close()

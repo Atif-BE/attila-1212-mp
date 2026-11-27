@@ -82,13 +82,8 @@ function FactionTurnStart_Sicily(context)
 					end
 				end
 
-				if SICILY_BECAME_EMPEROR == true and SICILY_DILEMMA_ISSUED == false then
-					if CRUSADE_ACTIVE == true then
-						Force_Excommunication(SICILY_KEY);
-						SICILY_DILEMMA_CHOICE = 2;
-						SICILY_DILEMMA_ISSUED = true;
-					end
-				end
+				-- (An AI Sicily that had become Emperor was excommunicated when a crusade was under way: removed with the story's crusade
+				-- dilemma below, 2026-11-04.)
 			end
 
 			if SICILY_BECAME_EMPEROR == false and SICILY_KEY == mkHRE.emperor_key then
@@ -99,15 +94,9 @@ function FactionTurnStart_Sicily(context)
 				SICILY_BECAME_EMPEROR = true;
 			end
 
-			if SICILY_DILEMMA_ISSUED == false and SICILY_BECAME_EMPEROR == true then
-				if CRUSADE_ACTIVE == true then
-					if not HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, SICILY_KEY) then
-						cm:trigger_dilemma(SICILY_KEY, "mk_dilemma_story_sicily_join_crusade");
-					end
-
-					SICILY_DILEMMA_ISSUED = true;
-				end
-			end
+			-- A Sicily that had become Emperor got its own crusade dilemma (mk_dilemma_story_sicily_join_crusade). Removed (2026-11-04):
+			-- every Catholic player is now asked to join each crusade by the same dilemma (Offer_Crusade_To_Players_Crusades), Sicily too. Its
+			-- choice handler below still answers one issued by an older build.
 		elseif context:faction():name() == mkHRE.emperor_key and context:faction():is_human() then
 			if cm:model():turn_number() == 2 and sicily:at_war_with(hre) == false and sicily:is_human() == false then
 				cm:force_diplomacy(SICILY_KEY, mkHRE.emperor_key, "war", true, true);
