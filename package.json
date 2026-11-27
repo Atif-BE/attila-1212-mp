@@ -1,0 +1,10 @@
+{
+  "name": "attila-1212-mp",
+  "private": true,
+  "description": "Test scripts only: the Lua suite (portable Lua 5.1 in tools/lua51) and the Python tool tests.",
+  "scripts": {
+    "test": "tools\\lua51\\lua5.1.exe tests/run.lua",
+    "test:tools": "python -m unittest discover -s tools -p \"test_*.py\"",
+    "test:all": "npm run test && npm run test:tools"
+  }
+}
