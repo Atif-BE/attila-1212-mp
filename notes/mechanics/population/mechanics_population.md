@@ -86,6 +86,15 @@
 - **Confidence reason:** the error is gone and model state only; what the engine does with a queue at sea is not checked, but the clear follows 1212's own "not in own region" rule.
 - **In-game:** not yet tested. A rig log should show no POP-10 `SERR`.
 
+### POP-11 — 1212 25.11.26's settlement limit, taken into our copy (S-006)
+- Where: `original/.../mechanics_population.lua:40` (`POPULATION_REGION_LIMIT = 1000001`), `:630` (no growth at the limit), `:788` and `:866` (`Enforce_Population_Limit_Region` after each region's growth and after `Change_Population_Region`), `:796-822` (the function), `:841` (`Unlock_Achievement(..., faction:name())`).
+- MP: model state only. The scale is a float division and `math.floor`, the same on every PC; the largest class is found in index order (ties go to the lowest index), so there is no `pairs` order. It runs from `FactionTurnStart` growth and from the population changes, which MP already reaches through synced paths (POP-2/3, `MP_Send`).
+- **Status:** FIXED (rebase, 2026-11-27) | Confidence: HIGH
+- **Fix:** upstream's five changes taken verbatim into `src/`, over POP-1/5/6/9/10 and the `has_region()` guards, which stay. `src/` now differs from the new `original/` only by our MP layer and the recorded bug fixes.
+- **Proof:** `tests/mechanics/population/population_limit_test.lua`: a region above the limit is scaled to the same numbers on host and client at growth (log and draws equal), the exact split (rounding to the largest class, manpower within population), a change past the limit is held to it, a region under it is untouched, and SP growth above the limit matches the new `original/`.
+- **Confidence reason:** upstream's code unchanged, pure arithmetic in index order, tested on two machines and against SP.
+- **In-game:** not yet tested. Only a settlement past 1,000,001 shows it.
+
 ### POP-7 LOW — `is_human()` checks are model state (deterministic), but run once per human
 - Where: `:233` (raider cleanup on human `FactionTurnStart`), `:535` (UnitTrained only tracks human recruitment).
 - What/why: `is_human()` is the same on all machines, so it is fine. With 2+ humans the raider cleanup just runs more often (harmless). AI recruitment never spends manpower (only the UI path does), so the cap is a human-only UI rule, not a model rule.

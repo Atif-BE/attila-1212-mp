@@ -14,7 +14,7 @@ require("mechanics/population/mechanics_population_unit_lists");
 require("mechanics/population/mechanics_population_mp");
 
 -- Map your class indexes (1..5) to the population keys used elsewhere in the mod.
--- Adjust names to exactly match your project’s class keys.
+-- Adjust names to exactly match your project's class keys.
 local CLASS_KEY_BY_INDEX = {
   [1] = "nobles",
   [2] = "burghers",
@@ -62,6 +62,7 @@ POPULATION_MANPOWER_REGENERATION_RATE = 0.75; -- If manpower is lower than the a
 POPULATION_MANPOWER_DEGENERATION_RATE = 0.2; -- If manpower is growing too fast, how much should growth be reduced by?
 POPULATION_SOFT_CAP_PERCENTAGE = 0.5; -- How much to scale growth by when a region's population soft cap is exceeded?
 POPULATION_HARD_CAP_PERCENTAGE = 0.1; -- How much to scale growth by when a region's population soft cap is exceeded?
+POPULATION_REGION_LIMIT = 1000001; -- The most people one settlement can hold, all classes together. One over 1,000,000, so the Megalopolis achievement ("over 1,000,000") stays reachable.
 POPULATION_CAPITAL_BONUS = 0.02; -- How much should a capital region's population be boosted?
 POPULATION_IMPERIAL_DECREE_BONUS = 0.005; -- How much should be added to a region that has a growth-boosting imperial decree (HRE)?
 POPULATION_SIEGE_POPULATION_LOSS = 0.05; -- How much percentage of population should be lost every turn that a settlement is under siege?
@@ -674,7 +675,10 @@ function Compute_Region_Growth(region)
 	--dev.log("Soft Cap: "..tostring(soft_cap));
 	--dev.log("Hard Cap: "..tostring(hard_cap));
 
-	if region_population > hard_cap then
+	if region_population >= POPULATION_REGION_LIMIT then
+		growth_modifier = 0; -- On the settlement limit: no more growth. Sieges, food shortages and the like still take people away below.
+		POPULATION_REGIONS_GROWTH_FACTORS[region_name] = POPULATION_REGIONS_GROWTH_FACTORS[region_name].."hard_cap_exceeded#"..tostring(100 - (100 * growth_modifier)).."#@";
+	elseif region_population > hard_cap then
 		growth_modifier = POPULATION_HARD_CAP_PERCENTAGE;
 		--dev.log("Growth modifier from exceeding hard cap: "..tostring(growth_modifier));
 		POPULATION_REGIONS_GROWTH_FACTORS[region_name] = POPULATION_REGIONS_GROWTH_FACTORS[region_name].."hard_cap_exceeded#"..tostring(100 - (100 * growth_modifier)).."#@";
@@ -829,10 +833,40 @@ function Apply_Region_Growth_Factionwide(faction)
 			end
 		end
 
+		Enforce_Population_Limit_Region(region_name)
+
 		POPULATION_REGIONS_GROWTH_RATES[region_name] = region_growth_rates
 	end
 
 	Update_Faction_Total_Population(faction)
+end
+
+-- Holds a settlement to POPULATION_REGION_LIMIT people across all five classes. If it's over, every class and its manpower shrink by the same
+-- share, and whatever rounding leaves goes to the largest class, so the total lands exactly on the limit. Also brings old saves back under it.
+function Enforce_Population_Limit_Region(region_name)
+	local total = Get_Total_Population_Region(region_name);
+
+	if total <= POPULATION_REGION_LIMIT then
+		return;
+	end
+
+	local populations = POPULATION_REGIONS_POPULATIONS[region_name];
+	local manpower = POPULATION_REGIONS_MANPOWER[region_name];
+	local scale = POPULATION_REGION_LIMIT / total;
+	local new_total = 0;
+	local largest = 1;
+
+	for i = 1, 5 do
+		populations[i] = math.floor(populations[i] * scale);
+		manpower[i] = math.min(math.floor(manpower[i] * scale), populations[i]);
+		new_total = new_total + populations[i];
+
+		if populations[i] > populations[largest] then
+			largest = i;
+		end
+	end
+
+	populations[largest] = populations[largest] + (POPULATION_REGION_LIMIT - new_total);
 end
 
 function Update_Faction_Total_Population(faction)
@@ -852,7 +886,7 @@ function Update_Faction_Total_Population(faction)
 
 				if IRONMAN_ENABLED then
 					if region_population > 1000000 then
-						Unlock_Achievement("achievement_megalopolis");
+						Unlock_Achievement("achievement_megalopolis", faction:name()); -- The player's own city only.
 					end
 				end
 
@@ -876,6 +910,8 @@ function Change_Population_Region(region_name, class, amount)
 	if POPULATION_REGIONS_POPULATIONS[region_name][class] < 0 then
 		POPULATION_REGIONS_POPULATIONS[region_name][class] = 0;
 	end
+
+	Enforce_Population_Limit_Region(region_name);
 end
 
 function Change_Manpower_Region(region_name, class, amount)
