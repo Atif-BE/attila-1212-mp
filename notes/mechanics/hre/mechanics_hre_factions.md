@@ -51,6 +51,7 @@
 - What: each machine posts the message to its own local faction.
 - Why it matters: the same UNVERIFIED question as HRE-1 (whether event-feed entries are model state).
 - Fix direction: post to each relevant human faction explicitly.
+- **Rebase on 1212 25.11.26 (S-005, 2026-11-27):** upstream moved the acceptance into `mkHRE:Accept_Pretender`, with its message to `cm:get_local_faction()` again (L1, `original/.../mechanics_hre_factions.lua:289`). It is reached from the nomination dilemma and from `Pope_Names_Pretender` (the Pope a realm raised in Rome names it; `mechanics_pope_favour.lua`, S-011). `src/` sends that message through `Message_Factions`, so both paths tell every human, the same on every machine. Proof: `tests/mechanics/hre/mechanics_hre_mp_test.lua`, "S-005: a pretender dilemma accepted in MP tells every human, and two machines' state logs are equal" (log, draws and saved `mkHRE` state) and "S-005: the Pope naming a pretender in MP tells every human ..." (failed before: no such function). Confidence HIGH.
 
 ### HREF-7 LOW — Bugs that fail the same way on every machine
 - `:309-312`: `member_faction` is a string, so `emperor_faction:at_war_with(member_faction)` and `member_faction:started_war_this_turn()` throw.
@@ -74,6 +75,13 @@
 - **Status:** FIXED (2026-10-31) | Confidence: HIGH (same pattern as the crusade and annex offers; `MP_Choice` cannot hold 1212's own key)
 - **Fix:** In MP one offer (`mp_pretender_offer`, saved) waits for that human's turn start and blocks others until answered or lost (`MP_CHOICE_LOST_TURNS`). A late answer changes nothing. A dead candidate releases it. `Pretender_Offer_Valid` re-checks at the trigger and at the answer: not the emperor's ally, no pretender or cooldown, not a member, not excommunicated, empire not ended. SP unchanged.
 - **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`. In-game: not yet.
+- **Rebase (S-005, 2026-11-27):** the MP offer guard stays in `DilemmaChoiceMadeEvent_HRE_Pretender`, in front of upstream's `Accept_Pretender` call, so a stale or invalid answer never reaches it. `Pope_Names_Pretender` bypasses the guard on purpose, as upstream: it is a model call from the Pope's own dilemma, with its own check (`Can_Pope_Name_Pretender`).
+
+### Rebase on 1212 25.11.26 (S-005, 2026-11-27): upstream mechanics taken
+- The pretender's mission is 20 turns (`hre_pretender_mission_turns`, the DB's `VAR_MISSION_LENGTH`), for both the pretender and an AI emperor's win turn.
+- A pretender also rises when the Pope backs another realm against the Emperor (`Pope_Opposes_Emperor_Pope_College`, guarded by `~= nil`). In `Assign_New_Pretender`, the realm the Pope controls gets +100000 weight. That weight reads only `POPE_CONTROLLING_FACTION`, which is saved and set from model code (`src/.../mechanics_pope.lua:339`, `:364`), so it is the same on every machine. The trigger reads `POPE_CONTROLLING_FACTION` and College state (`mechanics_pope_college.lua:2154`: favour system on, the controlling realm, sede vacante, the emperor's College favour). Our `src/.../mechanics_pope.lua:16` doesn't load the College yet, so in game the function is nil and only excommunication counts, alike on every machine. Once S-007 loads the College in MP, this emperor turn start reads College state, which must then be the same on every machine (S-012 to S-014).
+- Ironman achievements in `Replace_Emperor`: they return early in MP (`Unlock_Achievement`, overview "Out of scope").
+- Our layer is unchanged: HREF-2's pending liberations and Frankfurt transfer, HREF-4's once-per-round checks, HREF-6's messages, HREF-8, HREF-9's offer, `Region_Owner_Name` (HREG-5).
 
 ### HREF-10 LOW — On an old MP save, `Pretender_End_Mission` overrides a mission that was never issued
 - Where: `src/.../mechanics_hre_factions.lua`, the `override_mission_succeeded_status` calls. A human Sicily on a save past turn 2 never got its story mission.

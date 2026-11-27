@@ -65,6 +65,9 @@ function FactionTurnStart_HRE_Elections(context)
     mkHRE.elector_votes = mkHRE.elector_votes or {}
     
     local current_faction = context:faction():name()
+    -- A player casts their own vote in the HRE panel; their turn start mustn't overwrite it (Refresh_HRE_Elections skips players too). A player
+    -- without a vote still gets one cast for them, as before.
+    local ai_voter = not context:faction():is_human() or mkHRE.elector_votes[current_faction] == nil
     
     -- Add state validation
     if current_faction then
@@ -74,10 +77,11 @@ function FactionTurnStart_HRE_Elections(context)
         end
     end
     
-    -- Check if the current faction is the emperor and clean up dead electors
+    -- Check if the current faction is the emperor and clean up dead electors, and electors no longer in the HRE (an emperor from outside it,
+    -- like Sicily, leaves it when it loses the throne: Replace_Emperor)
     if current_faction == mkHRE.emperor_key and #mkHRE.elector_factions > 0 then
         for i = #mkHRE.elector_factions, 1, -1 do
-            if not FactionIsAlive(mkHRE.elector_factions[i]) then
+            if not FactionIsAlive(mkHRE.elector_factions[i]) or not HasValue(mkHRE.factions, mkHRE.elector_factions[i]) then
                 table.remove(mkHRE.elector_factions, i)
             end
         end
@@ -86,12 +90,12 @@ function FactionTurnStart_HRE_Elections(context)
     -- Handle voting based on reforms
     if mkHRE.current_reform < 1 then
         -- All factions in the HRE can currently vote
-        if mkHRE.factions and HasValue(mkHRE.factions, current_faction) then
+        if ai_voter and mkHRE.factions and HasValue(mkHRE.factions, current_faction) then
             mkHRE:Check_Faction_Votes_HRE_Elections(current_faction)
         end
     elseif mkHRE.current_reform < 8 then
-        -- Only prince-electors (and emperor) can vote
-        if #mkHRE.elector_factions < 7 then
+        -- Only prince-electors (and emperor) can vote. A player realm in the HRE always has a seat (Add_New_Electors_HRE_Elections).
+        if #mkHRE.elector_factions < 7 or mkHRE:Human_Member_Without_Seat_HRE_Elections() then
             local success, error = pcall(function()
                 mkHRE:Add_New_Electors_HRE_Elections()
             end)
@@ -100,7 +104,7 @@ function FactionTurnStart_HRE_Elections(context)
             end
         end
         
-        if HasValue(mkHRE.elector_factions, current_faction) or current_faction == mkHRE.emperor_key then
+        if ai_voter and (HasValue(mkHRE.elector_factions, current_faction) or current_faction == mkHRE.emperor_key) then
             mkHRE:Check_Faction_Votes_HRE_Elections(current_faction)
         end
     end
@@ -400,33 +404,47 @@ function mkHRE:Refresh_HRE_Elections()
 	end
 end
    
-function mkHRE:Add_New_Electors_HRE_Elections()
-    -- First ensure player is included if they're in HRE
-    local player_factions = {cm:get_local_faction()}
-    if cm:is_multiplayer() then
-        player_factions = {}
-        for i = 1, #self.factions do
-            if cm:model():world():faction_by_key(self.factions[i]):is_human() then
-                table.insert(player_factions, self.factions[i])
-            end
+-- Player realms in the HRE (an emperor too), in the order of mkHRE.factions. Every player's PC gets the same list, unlike cm:get_local_faction().
+function mkHRE:Get_Human_Members_HRE_Elections()
+    local humans = {}
+
+    for _, faction_name in ipairs(self.factions or {}) do
+        if FactionIsAlive(faction_name) and cm:model():world():faction_by_key(faction_name):is_human() then
+            table.insert(humans, faction_name)
         end
     end
-    for i = 1, #player_factions do
-        local player_faction = player_factions[i]
-        if HasValue(self.factions, player_faction) and not HasValue(self.elector_factions, player_faction) then
-            table.insert(self.elector_factions, player_faction)
+
+    return humans
+end
+
+function mkHRE:Human_Member_Without_Seat_HRE_Elections()
+    for _, faction_name in ipairs(self:Get_Human_Members_HRE_Elections()) do
+        if not HasValue(self.elector_factions, faction_name) then
+            return true
+        end
+    end
+
+    return false
+end
+
+function mkHRE:Add_New_Electors_HRE_Elections()
+    -- First ensure every player realm in the HRE has a seat
+    local humans = self:Get_Human_Members_HRE_Elections()
+    for _, faction_name in ipairs(humans) do
+        if not HasValue(self.elector_factions, faction_name) then
+            table.insert(self.elector_factions, faction_name)
         end
     end
     
-    -- Remove excess electors if we somehow have more than 7
+    -- Remove excess electors if we somehow have more than 7 (a player's seat included)
     while #self.elector_factions > 7 do
-        -- Remove the weakest elector (excluding player)
+        -- Remove the weakest elector (excluding players)
         local weakest_elector = nil
         local weakest_strength = math.huge
         
         for i = 1, #self.elector_factions do
             local faction_name = self.elector_factions[i]
-            if not HasValue(player_factions, faction_name) then
+            if not HasValue(humans, faction_name) then
                 local faction = cm:model():world():faction_by_key(faction_name)
                 local faction_strength = 0
                 
@@ -457,6 +475,9 @@ function mkHRE:Add_New_Electors_HRE_Elections()
         
         if weakest_elector then
             self:HRE_Remove_Elector(weakest_elector)
+        else
+            -- Only players are left: more than 7 of them keep their seats.
+            break
         end
     end
     
@@ -542,14 +563,14 @@ function mkHRE:Check_Faction_Votes_HRE_Elections(faction_name)
         end
     end
 
-    -- Skip vassals unless they’re official puppets
+    -- Skip vassals unless they're official puppets
     local overlord = Get_Vassal_Overlord(faction_name)
     if overlord and faction_state ~= "puppet" then
         DebugLog("Vote Check Skipped: Vassal under " .. overlord)
         return
     end
 
-    -- 1) Loyal / Puppet / Emperor always back the sitting emperor (or strongest loyalist if he’s dead)
+    -- 1) Loyal / Puppet / Emperor always back the sitting emperor (or strongest loyalist if he's dead)
     if faction_state == "loyal" or faction_state == "puppet" or faction_state == "emperor" then
         if FactionIsAlive(self.emperor_key) then
             if self.elector_votes[self.emperor_key] then

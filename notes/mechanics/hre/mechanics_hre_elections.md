@@ -8,6 +8,7 @@
 - **Status:** FIXED (2026-10-31) | Confidence: HIGH (the list no longer reads anything per machine)
 - **Fix:** In MP every human member is added, in `mkHRE.factions` order, and is never trimmed. SP still adds the local faction.
 - **Proof:** `tests/mechanics/hre/mechanics_hre_mp_test.lua`, determinism and the SP baseline against `original/`. In-game: not yet (HRE is still off in MP).
+- **Rebase on 1212 25.11.26 (S-005, 2026-11-27): upstream's code now.** 1212 took this fix in its own form: `Get_Human_Members_HRE_Elections` (every living human member, in `mkHRE.factions` order, SP and MP alike) seeds `Add_New_Electors_HRE_Elections`, and a turn start also re-seats a human member without a seat (`Human_Member_Without_Seat_HRE_Elections`). Reform 1's `BuildPrinceElectors` puts the humans first too, so a human who isn't a historical elector keeps a seat (before, only the later fill-up could give one, and only when fewer than 7 were left). Our own MP loop is dropped. Proof: "S-005: a human member who isn't a historical elector keeps a seat ..." (failed before the rebase), plus the three HREL-1 tests, unchanged. Confidence HIGH: the list reads only `is_human()` and saved state.
 - Where: `original/campaigns/main_attila/mechanics/hre/mechanics_hre_elections.lua:405-408`, and the weakest-elector trim that skips "the player" at `:418`.
 - What: `Add_New_Electors_HRE_Elections` adds the local faction to `elector_factions` if it is an HRE member, and never removes it when trimming.
 - Why it desyncs: host is `mk_fact_bavaria`, client is `mk_fact_saxony`, and both are HRE members. The host's elector list contains Bavaria and the client's contains Saxony, so the 7th elector slot differs. Vote counts, `Process_Election_Result` and `Replace_Emperor` then diverge, including effect bundles, wars and a region transfer.
@@ -26,6 +27,7 @@
 - Where: `Refresh_HRE_Elections` skips human factions (`:388, :396`). Human votes are written only by `Cast_Vote_For_Faction` and `Cast_Vote_For_Factions_Candidate_HRE` (`:617-664`), which are called from `ComponentLClickUp` (`mechanics_hre_ui.lua:221, :228`).
 - Why it desyncs: the clicking machine stores the vote in `elector_votes` and other machines do not. The next `Process_Election_Result_HRE_Elections` (`:135-267`) counts different totals, so a different emperor is chosen. See HREU-1.
 - Fix direction: send votes through a synced UI event (`UITriggerScriptEvent`-style) and change `elector_votes` only inside its handler.
+- **Rebase on 1212 25.11.26 (S-005, 2026-11-27):** before, a human's vote cast through `MP_Send` (HREU-4) was overwritten at that human's next turn start, because `FactionTurnStart_HRE_Elections` ran `Check_Faction_Votes_HRE_Elections` for every voter. It did so on every machine, so it didn't desync, but the player's choice was lost. Upstream's `ai_voter` (`original/.../mechanics_hre_elections.lua:70`) now skips a human who already has a vote, in SP and MP. Proof: `tests/mechanics/hre/mechanics_hre_mp_send_test.lua`, "S-005: a human's vote cast through MP_Send isn't overwritten ...", before and after reform 1 (failed before the rebase). Confidence HIGH.
 
 ### HREL-4 MEDIUM — `election_in_progress` guard is not saved
 - Where: `:137-143, :254, :260`.
@@ -37,6 +39,7 @@
 - **Fix:** the call uses the plural `Find_Strongest_Factions_HRE_Elections({"loyal","puppet"})` and takes its first entry, falling back to the voter as before (`src/.../mechanics_hre_elections.lua`, `Check_Faction_Votes_HRE_Elections`).
 - **SP change, deliberate (bug fix):** a loyal or puppet AI elector now votes for the strongest loyalist while the emperor is dead. Before, the error ended `Refresh_HRE_Elections` there, which is also why HREF-8's election never ran.
 - **Proof:** `tests/mechanics/hre/mechanics_hre_enable_test.lua`, "HREL-5: a loyal elector votes ...", and the HREF-8 tests.
+- **Rebase (S-005, 2026-11-27):** 1212 25.11.26 still calls the singular name, now at `original/.../mechanics_hre_elections.lua:582`. Re-applied there.
 - **Confidence reason:** a plain missing function; the helper is model state only (regions, allies, treasury, armies) and draws no random numbers.
 - **In-game:** not yet tested.
 - Where: `:550` calls `self:Find_Strongest_Faction_HRE_Elections` (singular). Only `Find_Strongest_Factions_HRE_Elections` (plural) exists (`:297`).

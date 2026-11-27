@@ -179,6 +179,33 @@ test("HREU-4: backing a member's candidate takes that candidate on every machine
 	same_everywhere(hm, henv, cm_, cenv)
 end)
 
+local function turn_start(m, env, key)
+	local f = m.cm:model():world():faction_by_key(key)
+	env.FACTION_TURN = key
+	m.fire("FactionTurnStart", { faction = function() return f end })
+end
+
+test("S-005: a human's vote cast through MP_Send isn't overwritten when that human's turn starts, on both machines", function()
+	for _, reform in ipairs({ 0, 1 }) do
+		local net, hm, henv, cm_, cenv = session({ setup = function(env)
+			env.mkHRE.current_reform = reform
+			env.mkHRE.elector_factions = { HOST, CLIENT, "mk_fact_bohemia", "mk_fact_trier", "mk_fact_austria", "mk_fact_milan", "mk_fact_genoa" }
+			env.mkHRE.elector_votes[HOST] = "mk_fact_hre"
+		end })
+		click(hm, "mk_fact_trier_logo")
+		click(hm, "button_vote")
+		net.deliver()
+		eq(henv.mkHRE.elector_votes[HOST], "mk_fact_trier", "reform " .. reform)
+		for _, pair in ipairs({ { hm, henv }, { cm_, cenv } }) do
+			pair[1].set_turn(2)
+			turn_start(pair[1], pair[2], HOST)
+		end
+		eq(henv.mkHRE.elector_votes[HOST], "mk_fact_trier", "reform " .. reform)
+		eq(cenv.mkHRE.elector_votes[HOST], "mk_fact_trier", "reform " .. reform)
+		same_everywhere(hm, henv, cm_, cenv)
+	end
+end)
+
 -- Decrees (HRED-1).
 
 test("HREU-4: a human emperor's decree is issued on every machine", function()
@@ -427,6 +454,40 @@ test("HRER-6: in MP reform 9 lifts reform 5's war ban between the human ex-membe
 		if e[1] == "force_diplomacy" and e[4] == "war" and e[5] == true then table.insert(allowed, { e[2], e[3] }) end
 	end
 	eq(allowed, { { HOST, CLIENT }, { CLIENT, HOST } })
+	same_everywhere(hm, henv, cm_, cenv)
+end)
+
+local EXPANSIONISM = "mk_effect_bundle_hre_imperial_expansionism_"
+
+local function cleared(log)
+	local out = {}
+	for _, e in ipairs(log) do
+		if e[1] == "remove_effect_bundle" and e[2]:sub(1, #EXPANSIONISM) == EXPANSIONISM then out[e[3]] = true end
+	end
+	return out
+end
+
+test("S-005: reform 9 in MP clears the expansionism bundles and annexes no human member (HRER-6)", function()
+	local net, hm, henv, cm_, cenv = session({ setup = function(env) env.mkHRE.current_reform = 8 end })
+	for _, env in ipairs({ henv, cenv }) do env.mkHRE:Pass_Reform(9) end
+	local gone = cleared(hm.log)
+	for _, f in ipairs(MEMBERS) do ok(gone[f], f .. " keeps its expansionism bundles") end
+	for _, e in ipairs(hm.log) do
+		if e[1] == "grant_faction_handover" then ok(e[3] ~= HOST and e[3] ~= CLIENT, e[3] .. " annexed") end
+	end
+	eq(henv.mkHRE.current_reform, 9)
+	same_everywhere(hm, henv, cm_, cenv)
+end)
+
+test("S-005: after reform 9 a human's turn start clears its expansionism bundles, the same on both machines", function()
+	local net, hm, henv, cm_, cenv = session({ setup = function(env) env.mkHRE.current_reform = 8 end })
+	for _, env in ipairs({ henv, cenv }) do env.mkHRE:Pass_Reform(9) end
+	hm.log, cm_.log = {}, {}
+	for _, pair in ipairs({ { hm, henv }, { cm_, cenv } }) do
+		pair[1].set_turn(2)
+		turn_start(pair[1], pair[2], CLIENT)
+	end
+	ok(cleared(hm.log)[CLIENT], "the client's bundles not cleared")
 	same_everywhere(hm, henv, cm_, cenv)
 end)
 

@@ -12,6 +12,7 @@
 - What: every time it runs, it removes and re-applies the expansionism bundles on all members (`:54-56`, `:102-110`).
 - Why it breaks MP: deterministic as long as the timer is fixed. With N humans it runs N times per round. When it is called from the timer (HREF-2), the bundle changes happen at different points in the model sequence on different machines.
 - Fix direction: run once per round from a model event.
+- **Rebase on 1212 25.11.26 (S-005, 2026-11-27):** upstream added a branch for after reform 9 (`original/.../mechanics_hre_regions.lua:49-52`). At each human's and the emperor's turn start it removes that faction's own expansionism bundles, which also mends old saves. The listener is registered after reform 9 now too (`mechanics_hre.md`). This branch is left per faction, not once per round: each run touches only the faction whose turn it is, from saved state, on every machine. Proof: "S-005: after reform 9 a human's turn start clears its expansionism bundles, the same on both machines". HREG-1, HREG-2 and HREG-5 are re-applied unchanged. `Clear_All_Imperial_Expansion_Effect_Bundles` is new upstream (HRER-6 note).
 
 ### HREG-2 MEDIUM — Reconquered/lost messages sent to the local faction
 - **Status:** FIXED (2026-10-31) | Confidence: HIGH (as HRE-1)

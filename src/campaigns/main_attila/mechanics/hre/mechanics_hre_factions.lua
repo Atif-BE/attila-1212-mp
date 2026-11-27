@@ -9,6 +9,7 @@
 -- Keeps track of which factions are in the HRE, and which faction is the emperor. Also handles imperial authority and liberation.
 
 local hre_emperor_mission_authority_reward = 50; -- The amount of Imperial Authority rewarded for beating a pretender.
+local hre_pretender_mission_turns = 20; -- How long a pretender has to take Frankfurt (the missions' VAR_MISSION_LENGTH in the scripts pack's DB).
 local hre_imperial_authority_start = 40; -- Starting Imperial Authority. New emperors should also start with this amount.
 local hre_imperial_authority_gain_rate = 1; -- Base Imperial Authority gain per turn.
 local hre_imperial_authority_gain_per_region = 0.3; -- Imperial Authority gain per region in the HRE.
@@ -158,7 +159,11 @@ function FactionTurnStart_HRE_Factions(context)
 
         mkHRE.imperial_authority = mkHRE:Calculate_Imperial_Authority();
 
-        if mkHRE.emperor_pretender_key == "nil" and FACTION_EXCOMMUNICATED[faction_name] == true and mkHRE.emperor_pretender_cooldown <= 0 then
+        -- A pretender rises when the Emperor is excommunicated, or when the Pope backs another realm and the Emperor is out of his favour
+        -- (Pope_Opposes_Emperor_Pope_College, College of Cardinals).
+        local pope_against_emperor = FACTION_EXCOMMUNICATED[faction_name] == true or (Pope_Opposes_Emperor_Pope_College ~= nil and Pope_Opposes_Emperor_Pope_College(faction_name));
+
+        if mkHRE.emperor_pretender_key == "nil" and pope_against_emperor and mkHRE.emperor_pretender_cooldown <= 0 then
             if context:faction():is_human() then
                 mkHRE:Assign_New_Pretender(true);
             else
@@ -185,7 +190,7 @@ function FactionTurnStart_HRE_Factions(context)
 				if context:faction():is_human() then
 					cm:trigger_mission(mkHRE.emperor_key, "mk_mission_story_hre_survive_pretender");
 				else
-					mkHRE.emperor_mission_win_turn = cm:model():turn_number() + 9;
+					mkHRE.emperor_mission_win_turn = cm:model():turn_number() + hre_pretender_mission_turns - 1;
 				end
 
 				mkHRE.emperor_mission_active = true;
@@ -293,33 +298,7 @@ function DilemmaChoiceMadeEvent_HRE_Pretender(context)
 
 		if context:choice() == 0 then
 			-- Choice made to become a pretender!
-			local pretender = context:faction():name();
-
-			mkHRE.emperor_pretender_key = pretender;
-			local faction_string = "factions_screen_name_"..pretender;
-
-			if FACTIONS_DFN_LEVEL[pretender]  then
-				if FACTIONS_DFN_LEVEL[pretender] > 1 then
-					faction_string = "campaign_localised_strings_string_"..pretender.."_lvl"..tostring(FACTIONS_DFN_LEVEL[pretender]);
-				end
-			end
-
-			local message_factions = mkHRE:Message_Factions();
-
-			for i = 1, #message_factions do
-				cm:show_message_event(
-					message_factions[i],
-					"message_event_text_text_mk_event_hre_pretender_nominated_title",
-					faction_string,
-					"message_event_text_text_mk_event_hre_pretender_nominated_secondary",
-					true,
-					712
-				);
-			end
-
-			cm:force_declare_war(mkHRE.emperor_key, pretender);
-			SetFactionsHostile(pretender, mkHRE.emperor_key);
-			mkHRE:Refresh_HRE_Elections();
+			mkHRE:Accept_Pretender(context:faction():name());
 		elseif context:choice() == 1 then
 			-- Choice made to reject the Pope's offer!
 			Subtract_Pope_Favour(context:faction():name(), 2, "refused_pretender");
@@ -328,6 +307,54 @@ function DilemmaChoiceMadeEvent_HRE_Pretender(context)
 
 		mkHRE:Button_Check();
 	end
+end
+
+-- A player takes up the claim to the Imperial throne (the Pope's nomination, or the Pope it raised in Rome named it): war with the Emperor.
+function mkHRE:Accept_Pretender(pretender)
+	self.emperor_pretender_key = pretender;
+	local faction_string = "factions_screen_name_"..pretender;
+
+	if FACTIONS_DFN_LEVEL[pretender]  then
+		if FACTIONS_DFN_LEVEL[pretender] > 1 then
+			faction_string = "campaign_localised_strings_string_"..pretender.."_lvl"..tostring(FACTIONS_DFN_LEVEL[pretender]);
+		end
+	end
+
+	local message_factions = self:Message_Factions();
+
+	for i = 1, #message_factions do
+		cm:show_message_event(
+			message_factions[i],
+			"message_event_text_text_mk_event_hre_pretender_nominated_title",
+			faction_string,
+			"message_event_text_text_mk_event_hre_pretender_nominated_secondary",
+			true,
+			712
+		);
+	end
+
+	cm:force_declare_war(self.emperor_key, pretender);
+	SetFactionsHostile(pretender, self.emperor_key);
+	self:Refresh_HRE_Elections();
+end
+
+-- Whether the Pope a realm raised in Rome (mechanics_pope_favour.lua) names it pretender: it has no HRE button (it is neither a member, nor the
+-- Emperor, nor the pretender), nobody holds the claim, and there is still an Empire with an Emperor before Renovatio Imperii (reform 9). The
+-- cooldown after a pretender's defeat only holds back the Pope's own choice (Assign_New_Pretender).
+function mkHRE:Can_Pope_Name_Pretender(faction_name)
+	return self.destroyed ~= true and self.current_reform < 9 and self.emperor_pretender_key == "nil" and FactionIsAlive(self.emperor_key) == true
+		and faction_name ~= self.emperor_key and not HasValue(self.factions, faction_name);
+end
+
+-- Returns true if the realm is now the pretender.
+function mkHRE:Pope_Names_Pretender(faction_name)
+	if not self:Can_Pope_Name_Pretender(faction_name) then
+		return false;
+	end
+
+	self:Accept_Pretender(faction_name);
+	self:Button_Check();
+	return true;
 end
 
 function FactionBecomesLiberationVassal_HRE_Factions(context)
@@ -438,11 +465,11 @@ function MissionIssued_HRE_Factions(context)
 				cm:make_region_seen_in_shroud(context:faction():name(), mkHRE.frankfurt_region_key);
 			end
 
-			mkHRE.emperor_mission_win_turn = cm:model():turn_number() + 9;
+			mkHRE.emperor_mission_win_turn = cm:model():turn_number() + hre_pretender_mission_turns - 1;
 		end
 	elseif context:faction():name() == mkHRE.emperor_key then
 		if mission_name == "mk_mission_story_hre_survive_pretender" then
-			mkHRE.emperor_mission_win_turn = cm:model():turn_number() + 9;
+			mkHRE.emperor_mission_win_turn = cm:model():turn_number() + hre_pretender_mission_turns - 1;
 		end
 	end
 end
@@ -835,6 +862,20 @@ function mkHRE:Replace_Emperor(faction_name)
             pcall(function()
                 self:Handle_Pretender_Victory(old_emperor, faction_name)
             end)
+
+            -- "Don't Mind If I Do": the player, as pretender, overthrew the Emperor. Nothing unlocked it before (2026-11-20).
+            if IRONMAN_ENABLED then
+                pcall(function()
+                    Unlock_Achievement("achievement_dont_mind_if_i_do", faction_name)
+                end)
+            end
+        end
+
+        -- "The Lion of the North" is also earned by Sweden becoming Emperor; its turn-start check only covers the regions (2026-11-20).
+        if IRONMAN_ENABLED and faction_name == "mk_fact_sweden" then
+            pcall(function()
+                Unlock_Achievement("achievement_the_lion_of_the_north", faction_name)
+            end)
         end
 
         -- Update DFN states
@@ -958,6 +999,12 @@ function mkHRE:Assign_New_Pretender(exclude_player)
 				end
 
 				local weight = num_units + (num_regions * 10);
+
+				-- The realm the Pope supports (College of Cardinals) is his choice, as Innocent IV chose the anti-kings against Frederick II.
+				-- Like every pretender it must be outside the Empire.
+				if POPE_CONTROLLING_FACTION ~= nil and current_faction_name == POPE_CONTROLLING_FACTION and POPE_CONTROLLING_FACTION ~= PAPAL_STATES_KEY then
+					weight = weight + 100000;
+				end
 
 				if weight > pretender_weight then
 					if current_faction:is_human() then

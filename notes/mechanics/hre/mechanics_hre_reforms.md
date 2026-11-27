@@ -52,6 +52,12 @@
 - Where: `:193-198`. `Pass_Reform(9)` runs `grant_faction_handover` on every member that isn't the emperor, humans included. In MP that hands a player's whole faction to the emperor, AI or human.
 - **Decision (user, 2026-10-31, `MP_PLAN.md`):** in MP human members stay independent, and only AI members are annexed. A deliberate MP difference from SP; SP is unchanged.
 - Fix direction: skip human factions in that loop when `cm:is_multiplayer()`. `self.factions` is emptied right after (`:220`), so the humans simply leave the empire.
+- **Rebase on 1212 25.11.26 (S-005, 2026-11-27):** upstream's `Pass_Reform(9)` now starts with `Clear_All_Imperial_Expansion_Effect_Bundles` (the emperor and every member), before the handover. So in MP the human ex-members, who keep their factions, lose the expansionism penalty too. Before, only the emperor's was removed. HRER-6's handover skip and war re-allow are re-applied unchanged. Proof: `tests/mechanics/hre/mechanics_hre_mp_send_test.lua`, "S-005: reform 9 in MP clears the expansionism bundles and annexes no human member (HRER-6)" (failed before: the humans kept theirs), and "S-005: after reform 9 a human's turn start clears its expansionism bundles ..." (`mechanics_hre_regions.md`). Confidence HIGH.
+
+### Rebase on 1212 25.11.26 (S-005, 2026-11-27): the rest
+- Reform 1's `BuildPrinceElectors` seats every human member first, and only trims AI electors (`mechanics_hre_elections.md`, HREL-1).
+- `Unlock_Achievement("achievement_renovatio_imperii", self.emperor_key)`: returns early in MP.
+- Re-applied unchanged: HRE-3's `Is_First_Run` (twice), HRER-3's `MP_Once_Per_Round("hre_reform_votes")`, HRER-4's `Message_Factions`, the `Protected_UI` panel close.
 
 ## Safe local-only uses
 - `CloseHREPanel(false)` and `Button_Check()` at `:217, :227`: UI only.

@@ -60,7 +60,7 @@ mkHRE.reforms = {
 		["key"] = "hre_reform_erbkaisertum", 
 		["name"] = "Adopt Hereditary Succession", 
 		["description"] = "Abolish the electoral law and establish a hereditary monarchy, which poses a fatal threat to the various forces within the Holy Roman Empire. The peace bill will be seen as scrap paper, and each other will fight tirelessly for the supreme throne, while external forces will also be eyeing it", 
-		["effects"] = {"Abolishes elections and institutes a hereditary monarchy", "loyalty: -2 ", "Corruption: +50% ", "Public Order: 0", "Diplomatic Relations With All Factions: -25 ", "Imperial Authority Growth：+0%", "War will reignite within the territory, and the lords may once again attack each other"}
+		["effects"] = {"Abolishes elections and institutes a hereditary monarchy", "loyalty: -2 ", "Corruption: +50% ", "Public Order: 0", "Diplomatic Relations With All Factions: -25 ", "Imperial Authority Growth: +0%", "War will reignite within the territory, and the lords may once again attack each other"}
 	},
 	{
 		["key"] = "hre_reform_renovatio_imperii", 
@@ -120,15 +120,24 @@ function mkHRE:Calculate_Reform_Votes()
 	self.reforms_votes = DeepCopy(tab);
 end
 
--- Build exactly 7 prince-electors (never includes the emperor)
+-- Build exactly 7 prince-electors (never includes an AI emperor). Player realms in the HRE come first, so the reform never takes a player's
+-- vote away; only if more than 7 players are in the HRE are there more than 7 electors.
 function mkHRE:BuildPrinceElectors()
+  local humans = self:Get_Human_Members_HRE_Elections()
+
   self.elector_factions = {}
+
+  -- 0) Every player realm in the HRE
+  for _, fname in ipairs(humans) do
+    table.insert(self.elector_factions, fname)
+  end
 
   -- 1) Add all historical electors except the emperor
   for _, fname in ipairs(self.historical_electors) do
     if fname ~= self.emperor_key
        and FactionIsAlive(fname)
        and HasValue(self.factions, fname)
+       and not HasValue(self.elector_factions, fname)
     then
       table.insert(self.elector_factions, fname)
     end
@@ -144,8 +153,8 @@ function mkHRE:BuildPrinceElectors()
     end
   end
 
-  -- 3) Trim any extras (just in case)
-  while #self.elector_factions > 7 do
+  -- 3) Trim any extras (just in case): the AI ones at the end go, never a player
+  while #self.elector_factions > math.max(7, #humans) do
     table.remove(self.elector_factions)
   end
 end
@@ -184,9 +193,12 @@ function mkHRE:Pass_Reform(reform_number)
     end
 
   elseif reform_number == 8 then
-    -- (Nothing special here—placeholder for your later logic.)
+    -- (Nothing special here - placeholder for your later logic.)
 
   elseif reform_number == 9 then
+    -- The Empire is one realm now, so nobody keeps the expansionism penalty. Done first so nothing below can stop it.
+    self:Clear_All_Imperial_Expansion_Effect_Bundles()
+
     local faction = cm:model():world():faction_by_key(self.emperor_key)
     local turn_number = cm:model():turn_number()
 
@@ -234,7 +246,7 @@ function mkHRE:Pass_Reform(reform_number)
     self:Protected_UI("CloseHREPanel", false)
 
     if IRONMAN_ENABLED then
-      Unlock_Achievement("achievement_renovatio_imperii")
+      Unlock_Achievement("achievement_renovatio_imperii", self.emperor_key) -- Only when the player is the Emperor.
     end
 
     -- Reset HRE tracking tables
@@ -244,7 +256,7 @@ function mkHRE:Pass_Reform(reform_number)
     self:Button_Check()
   end
 
-  -- Notify the player if they’re in the HRE
+  -- Notify the player if they're in the HRE
   local message_factions = self:Message_Factions()
 
   for i = 1, #message_factions do

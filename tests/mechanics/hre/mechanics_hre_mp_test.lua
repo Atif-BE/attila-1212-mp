@@ -115,6 +115,32 @@ test("HREL-1: SP still adds only the local faction", function()
 	eq(env.mkHRE.elector_factions[1], "mk_fact_bavaria")
 end)
 
+test("S-005: a human member who isn't a historical elector keeps a seat when reform 1 builds the prince-electors, on every machine", function()
+	-- The last two members, so filling the seats in member order alone leaves them out.
+	local humans = { "mk_fact_verona", "mk_fact_savoy" }
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction, humans = { mk_fact_verona = true, mk_fact_savoy = true } })
+		env.mkHRE:Add_Election_Listeners()
+		env.mkHRE:Pass_Reform(1)
+		turn_start(m, env, "mk_fact_hre") -- the emperor's turn start prunes the electors
+		turn_start(m, env, humans[1])
+		turn_start(m, env, humans[2])
+		return m, env
+	end
+	local a, env_a = run(humans[1])
+	local b, env_b = run(humans[2])
+	for _, human in ipairs(humans) do
+		ok(not env_a.HasValue(env_a.mkHRE.historical_electors, human), human .. " is a historical elector")
+		ok(env_a.HasValue(env_a.mkHRE.elector_factions, human), human .. " lost the seat")
+	end
+	eq(#env_a.mkHRE.elector_factions, 7)
+	eq(env_a.mkHRE.elector_factions, env_b.mkHRE.elector_factions)
+	eq(env_a.mkHRE.elector_votes, env_b.mkHRE.elector_votes)
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+	eq(env_a.errors, {})
+end)
+
 -- HREF-2: the two 0.5 s timers.
 
 test("HREF-2: in MP a liberation waits for the next turn boundary, with no timer, whatever each clock does", function()
@@ -479,6 +505,52 @@ test("HREF-6: a human pretender's acceptance is announced to every human, the sa
 	eq(count(a.log, "show_message_event"), 2)
 end)
 
+local function saved_hre(m)
+	local out = {}
+	for key, value in pairs(m.saved) do
+		if key:find("^mkHRE") then out[key] = value end
+	end
+	return out
+end
+
+test("S-005: a pretender dilemma accepted in MP tells every human, and two machines' state logs are equal", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction })
+		env.mkHRE:Add_Faction_Listeners()
+		env.mkHRE.factions = { "mk_fact_hre", "mk_fact_saxony" } -- Bavaria is outside the empire, so it can be offered
+		env.mkHRE.mp_pretender_offer = "mk_fact_bavaria"
+		env.mkHRE.mp_pretender_offer_turn = 1
+		answer(m, "mk_fact_bavaria", "mk_dilemma_hre_pretender_nomination", 0)
+		m.save()
+		return m, env
+	end
+	local a, env_a = run("mk_fact_bavaria")
+	local b, env_b = run("mk_fact_saxony")
+	eq(env_a.mkHRE.emperor_pretender_key, "mk_fact_bavaria")
+	eq(env_a.mkHRE.mp_pretender_offer, "nil")
+	local told = {}
+	for _, e in ipairs(entries(a.log, "show_message_event")) do table.insert(told, e[2]) end
+	eq(told, { "mk_fact_bavaria", "mk_fact_saxony" })
+	eq(entries(a.log, "force_declare_war"), { { "force_declare_war", "mk_fact_hre", "mk_fact_bavaria" } })
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+	eq(saved_hre(a), saved_hre(b))
+	eq(env_a.errors, {})
+end)
+
+test("S-005: the Pope naming a pretender in MP tells every human, the same on every machine", function()
+	local function run(local_faction)
+		local m, env = machine({ local_faction = local_faction })
+		ok(env.mkHRE:Pope_Names_Pretender("mk_fact_sicily"), "Sicily not named")
+		return m, env
+	end
+	local a, env_a = run("mk_fact_bavaria")
+	local b = run("mk_fact_saxony")
+	eq(env_a.mkHRE.emperor_pretender_key, "mk_fact_sicily")
+	eq(count(a.log, "show_message_event"), 2)
+	eq_log(a.log, b.log)
+end)
+
 test("HRED-3: each human member is told of a decree, the same on every machine; a non-member is not", function()
 	local function run(local_faction)
 		local m, env = machine({ local_faction = local_faction })
@@ -558,8 +630,7 @@ end)
 
 -- SP regression: the same scenario on 1212's own scripts and on src/ gives the same calls, draws and state.
 
--- 1212 25.11 reworked the HRE mechanics (electors, pretender, reform 9); src/ follows them in S-005.
-pending("S-005", "SP: src matches 1212's original through a full run of the changed paths", function()
+test("SP: src matches 1212's original through a full run of the changed paths", function()
 	local function run(original)
 		local m, env = machine({ multiplayer = false, new_game = true, original = original,
 			humans = { mk_fact_bavaria = true }, stances = { ["mk_fact_saxony|mk_fact_bavaria"] = 3 } })

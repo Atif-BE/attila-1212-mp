@@ -90,7 +90,7 @@ Before the switch the suite was 996 passed, 0 failed. After it: 984 passed, 12 f
 
 | Test | Why it fails | Fixed by |
 |---|---|---|
-| `tests/mechanics/hre/mechanics_hre_mp_test.lua` "SP: src matches 1212's original through a full run of the changed paths" | Upstream's new elector code (humans first, `ai_voter`, non-member cleanup) makes 28 more log entries, starting with an extra `random_percent 50` draw at [1321]. Our `src/` HRE files are the old rebase | S-005 |
+| `tests/mechanics/hre/mechanics_hre_mp_test.lua` "SP: src matches 1212's original through a full run of the changed paths" | Upstream's new elector code (humans first, `ai_voter`, non-member cleanup) makes 28 more log entries, starting with an extra `random_percent 50` draw at [1321]. Our `src/` HRE files are the old rebase | S-005 (passes since 2026-11-27) |
 | `tests/mechanics/pope/mechanics_pope_crusades_test.lua` "SP unchanged: the preliminary message" | `original/.../mechanics_pope_crusades.lua:138` (`Scale_Crusade_Timing`, from `Add_Crusade_Event_Listeners`) calls `Pope_Turns_Per_Year`, now defined in `mechanics_pope.lua:266`, which the test's sandbox doesn't load | S-009 |
 | same file, "SP unchanged: a crusade against an AI, won" | same | S-009 |
 | same file, "SP unchanged: a crusade against the human player" | same | S-009 |
@@ -104,5 +104,7 @@ Before the switch the suite was 996 passed, 0 failed. After it: 984 passed, 12 f
 | same file, "SP unchanged: a defence army spawn" | same | S-009 |
 
 Since S-003 the suite is green again: the crusade test stubs `Pope_Turns_Per_Year` at 2 turns per year (which fixes "difficulty sets the defence army's experience" and "the random target walks 1212's own order"), and the other 10 run as `pending(story, ...)` (`tests/lib/t.lua`). They are printed as PEND, and each fails the run once it passes, so S-005 and S-009 turn them back into `test()`.
+
+Since S-005 the HRE SP test passes and is a `test()` again. Suite: 1022 passed, 0 failed, 9 pending (the S-009 crusade rows).
 
 S-009 reworks `mechanics_pope_crusades_test.lua` on upstream's crusade flow (its SP tests are then checked against the new `original/`). The SP-equivalence tests for the other changed overrides (common, pope, favour, UI, population, DFN, story, invasions) still pass: they only cover paths that upstream left alone. Each rebase story re-checks them against the new upstream mechanics.

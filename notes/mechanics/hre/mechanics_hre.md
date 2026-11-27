@@ -18,6 +18,11 @@
 - What: appends to `C:\Users\mitch\...\mitch_debug_log.txt`. On other machines `io.open` returns nil and the write is skipped.
 - Why it matters in MP: nothing reads the file back, so it does not feed logic. But if `io` is nil in the game sandbox (UNVERIFIED), every `DebugLog` call throws. Calls inside `pcall` would abort part-way, and `State_Check` (`factions.lua:446`) is not inside a `pcall`. It would fail the same way on every machine, so it is deterministic but breaks behaviour.
 - Fix direction: route through the mod's normal logger or make it a no-op.
+- **Status:** FIXED UPSTREAM (1212 25.11.26, taken in S-005, 2026-11-27) | Confidence: HIGH. `DebugLog` returns at once unless `HRE_DEBUG_LOG_ENABLED` (false in the release pack), and otherwise writes `MK1212_hre_debug_log.txt` in the game folder. `src/` now carries upstream's version. It never feeds logic.
+
+### Rebase on 1212 25.11.26 (S-005, 2026-11-27)
+- `Add_Region_Listeners` now runs after reform 9 too (upstream, `original/.../mechanics_hre.lua:35-36`), so its turn-start check can clear expansionism left on a save (`mechanics_hre_regions.md`). Our MP_Send handlers stay inside the `current_reform < 9` branch: after reform 9 no handler acts anyway (`MP_Can_Act`).
+- Our layer is unchanged: `mp_started`/`Is_First_Run` (HRE-3), `Message_Factions` (HRE-1), `Protected_UI`, `Region_Owner_Name` (HREG-5), the five MP_Send handlers (HREU-4).
 
 ### HRE-3 HIGH — Set-up and reform votes read `cm:is_new_game()`, and old MP saves have no HRE state
 - Where: `original/.../mechanics_hre_reforms.lua:109`, read each round. The `if cm:is_new_game()` set-up in each `Add_*_Listeners`.
