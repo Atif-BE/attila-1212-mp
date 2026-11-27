@@ -25,6 +25,7 @@ FAVOUR_LAST_ATTACKED_GARRISON = "";
 POSTBATTLE_DECISION_ENEMY_CATHOLIC = false;
 POSTBATTLE_DECISION_MADE_RECENTLY = false;
 POPE_DEPOSED = false;
+ROME_PENDING_FACTION = "";
 
 function Add_Pope_Favour_Listeners()
 	cm:add_listener(
@@ -314,6 +315,11 @@ end
 function Force_Stop_Papal_Favour_System()
 	Deactivate_Papal_Favour_System();
 	PAPAL_FAVOUR_SYSTEM_FORCE_STOPPED = true;
+end
+
+-- A Rome dilemma is waiting to be put to the player or answered: the College holds no ballot and no Pope succeeds meanwhile.
+function Rome_Dilemma_Pending_Pope()
+	return ROME_PENDING_FACTION ~= "";
 end
 
 function FactionTurnStart_Check_Catholic_Nations(context)

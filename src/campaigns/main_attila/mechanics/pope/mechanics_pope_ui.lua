@@ -12,6 +12,14 @@ COLLEGE_OF_CARDINALS_PANEL_OPEN = false;
 CRUSADER_RECRUITMENT_PANEL_CREATED = false;
 CRUSADER_RECRUITMENT_PANEL_OPEN = false;
 POPE_ELECTION_PANEL_OPEN = false;
+POPE_BUTTON_HIDDEN_POPE_UI = true;
+
+function Open_Conclave_Panel_Pope_UI(result)
+	return false;
+end
+
+function Remove_Conclave_Panel_Pope_UI()
+end
 
 function Add_Pope_UI_Listeners()
 	cm:add_listener(

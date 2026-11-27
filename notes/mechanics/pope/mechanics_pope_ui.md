@@ -2,6 +2,8 @@
 **MP status:** PARTLY ON. With TWASE on every PC, the "Join crusade" army button acts in MP (PUI-5, `Add_Pope_UI_MP_Listeners`: only the join button's listeners). Without it joining is a dilemma (PUI-1). Recruitment stays SP-only for now (PUI-2). The rest of the Pope UI (`Add_Pope_UI_Listeners()`) runs in SP only, as in 1212 (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:53-56`). The file is `require`d unconditionally (`mechanics_pope.lua:19`), so its save/load callbacks (`:875-887`) run in MP too, and they carry `CHARACTERS_ON_CRUSADE`.
 **Purpose:** The "Join crusade" army button, the crusader-unit recruitment panel, mission and tooltip text tweaks, and an unfinished Pope-election and College-of-Cardinals panel.
 
+**Bridge from S-007 (2026-11-27):** until S-010 rebases this file, our copy has `Open_Conclave_Panel_Pope_UI` (returns `false`), an empty `Remove_Conclave_Panel_Pope_UI` and `POPE_BUTTON_HIDDEN_POPE_UI = true`, because the College, now required, calls the first two in SP, and `button_pope` has no click handler here. S-010 replaces them with upstream's file and drops the `POPE_BUTTON_HIDDEN_POPE_UI` condition in `mechanics_pope.lua`'s `Pope_Button_Check`. See `notes/mechanics/pope/mechanics_pope.md`, S-007.
+
 ## Findings
 
 ### PUI-1 HIGH — Joining a crusade changes model state from a UI click

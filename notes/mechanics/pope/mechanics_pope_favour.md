@@ -2,6 +2,8 @@
 **MP status:** PARTIAL. `Add_Pope_Favour_Listeners()` is called unconditionally from `Add_Pope_Listeners` (`original/campaigns/main_attila/mechanics/pope/mechanics_pope.lua:50`), which runs in MP (`mechanics/main.lua:47`). The "ask pope for money" decision is SP-only (`mechanics_pope_favour.lua:41-75`, plus the `is_multiplayer()==false` guards at `:91,233,280,360,577,683,699,704,762,768,821,865`). Everything else is ACTIVE in MP: the favour turn tick, excommunication, war, sack and post-battle hooks, and missions.
 **Purpose:** Papal favour (0-10) per Catholic faction, shown as `mk_bundle_pope_favour_N` effect bundles, plus excommunication and the reaction to Rome being sacked or taken.
 
+**Bridge from S-007 (2026-11-27):** `src/` is still the old rebase, but the rebased `mechanics_pope.lua` and the College call upstream's `Rome_Dilemma_Pending_Pope()`. Our copy carries upstream's `ROME_PENDING_FACTION = ""` and that function verbatim, always false until the Rome dilemmas come (S-011). S-008 replaces both with upstream's file. See `notes/mechanics/pope/mechanics_pope.md`, S-007.
+
 ## Findings
 
 ### PFAV-1 LOW (was CRITICAL; RNG question resolved) — Per-turn favour drift uses `cm:random_number`

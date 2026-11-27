@@ -71,7 +71,7 @@ local function pope_rolls(multiplayer, humans)
 	env.NextPope = function() return nil end
 	env.LAST_POPE = 0
 	env.MAX_YEARS_YEARS_IN_OFFICE = 1000 -- tiny replacement chance, so a success never hides the next roll
-	env.Pope_Changeover_Automatic = function() end
+	env.Pope_Succession = function() end
 	for _, key in ipairs(humans) do
 		local f = m.cm:model():world():faction_by_key(key)
 		env.FactionTurnStart_Pope({ faction = function() return f end })

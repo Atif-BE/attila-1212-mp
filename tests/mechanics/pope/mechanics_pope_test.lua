@@ -1,7 +1,6 @@
--- POPE-6 (engine, L1-like): 1212's Pope succession kills the Papal States' leader at a human turn start.
--- An unqueued kill reached one PC only in MP (session 2026-10-30). A queued kill reached both, with the leader change
--- later in that turn (Q11), so in MP the kill is queued, once per round, and the trait comes from the leader event.
--- SP is unchanged.
+-- S-007: mechanics_pope.lua on 1212 25.11.26's succession (Pope_Succession, Pope_Changeover_Automatic, Seat_Pope_Character), with the
+-- College required in SP and MP. POPE-2: the succession runs once per round in MP. POPE-6: in MP the old Pope's kill is queued, at a human
+-- turn start, and the trait comes from the leader event, never from a re-read of faction_leader(). SP follows the new original/.
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
@@ -10,87 +9,69 @@ local FACTIONS = {
 	{ name = "mk_fact_france", human = true, religion = "att_rel_chr_catholic", leader_cqi = 1 },
 	{ name = "mk_fact_england", human = true, religion = "att_rel_chr_catholic", leader_cqi = 2 },
 	{ name = "mk_fact_papacy", religion = "att_rel_chr_catholic", leader_cqi = 3, regions = { "r_rome" } },
+	{ name = "mk_fact_sicily", religion = "att_rel_chr_catholic", leader_cqi = 4 },
 }
 
--- Runs the human turn starts of one round and returns the changeovers, CURRENT_POPE and the RNG draws.
-local function round(opts)
-	local m = Mock.new({ multiplayer = opts.multiplayer, turn = opts.turn, factions = FACTIONS })
-	m.cm.make_region_visible_in_shroud = function() end
-	local env = Scenario.load(m, { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope.lua" }, { modules = {
-		["mechanics/pope/mechanics_pope_crusades"] = function() end,
-		["mechanics/pope/mechanics_pope_ui"] = function() end,
-	} })
-	env.FactionIsAlive = function() return true end
-	if opts.no_next_pope then
-		env.NextPope = function() return nil end
-		env.MAX_YEARS_YEARS_IN_OFFICE = 1000
-	end
-	local changeovers = {}
-	env.Pope_Changeover_Automatic = function() table.insert(changeovers, env.CURRENT_POPE) end
-	for _, key in ipairs(opts.humans) do
-		local f = m.cm:model():world():faction_by_key(key)
-		env.FactionTurnStart_Pope({ faction = function() return f end })
-	end
-	return changeovers, env.CURRENT_POPE, #m.draws
-end
+local SP_FACTIONS = {
+	FACTIONS[1],
+	{ name = "mk_fact_england", religion = "att_rel_chr_catholic", leader_cqi = 2 },
+	FACTIONS[3],
+	FACTIONS[4],
+}
 
 local BOTH = { "mk_fact_france", "mk_fact_england" }
 
-test("POPE-6 MP: Honorius III takes over at turn 10, once per round with two humans", function()
-	local changeovers, current = round({ multiplayer = true, turn = 10, humans = BOTH })
-	eq(changeovers, { 2 })
-	eq(current, 2)
-end)
-
-test("POPE-6 MP: a missed Pope is caught up once, e.g. in a save from when the succession was off", function()
-	local changeovers, current = round({ multiplayer = true, turn = 40, humans = BOTH })
-	eq(#changeovers, 1)
-	eq(changeovers[1], current)
-end)
-
-test("POPE-6 MP: one replacement roll per round once the fixed Popes run out", function()
-	local _, _, draws = round({ multiplayer = true, turn = 30, humans = BOTH, no_next_pope = true })
-	eq(draws, 1)
-end)
-
-test("POPE-6 SP: Honorius III still takes over at turn 10", function()
-	local changeovers, current = round({ multiplayer = false, turn = 10, humans = { "mk_fact_france" } })
-	eq(changeovers, { 2 })
-	eq(current, 2)
-end)
-
-test("POPE-6 SP: a missed Pope is still caught up", function()
-	local changeovers, current = round({ multiplayer = false, turn = 40, humans = { "mk_fact_france" } })
-	eq(#changeovers, 1)
-	eq(changeovers[1], current)
-end)
-
-test("POPE-6 SP: the random replacement roll still happens", function()
-	local _, _, draws = round({ multiplayer = false, turn = 30, humans = { "mk_fact_france" }, no_next_pope = true })
-	eq(draws, 1)
-end)
-
--- The real Pope_Changeover.
-local function real_changeover(multiplayer, local_faction, saved, factions)
-	local m = Mock.new({ multiplayer = multiplayer, local_faction = local_faction, turn = 10, factions = factions or FACTIONS })
+-- One machine with mechanics_pope.lua and the College. upstream_favour: 1212's own favour file in place of ours, so an SP run of src/
+-- differs from original/ only in the files this story rebases. real_ui: the pope UI file is loaded, not stubbed.
+local function machine(opts)
+	opts = opts or {}
+	local m = Mock.new({ multiplayer = opts.multiplayer, local_faction = opts.local_faction, turn = opts.turn or 10,
+		factions = opts.factions or FACTIONS })
 	m.cm.make_region_visible_in_shroud = function() end
-	local env = Scenario.load(m, { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope.lua" }, { modules = {
+	-- No bottom bar: the pope button layout reads real UI positions.
+	m.cm.ui_root = function() return { Find = function() return nil end } end
+	local modules = {
 		["mechanics/pope/mechanics_pope_crusades"] = function() end,
-		["mechanics/pope/mechanics_pope_ui"] = function() end,
-	} })
+	}
+	if not opts.real_ui then
+		modules["mechanics/pope/mechanics_pope_ui"] = function() end
+	end
+	if opts.upstream_favour then
+		modules["mechanics/pope/mechanics_pope_favour"] = function(env)
+			Scenario.run(env, "mechanics/pope/mechanics_pope_favour.lua", true)
+		end
+	end
+	local env = Scenario.load(m, { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope.lua" },
+		{ modules = modules, original = opts.original })
 	env.FactionIsAlive = function() return true end
-	if saved then m.saved = saved m.load() end
+	if opts.saved then m.saved = opts.saved m.load() end
 	return m, env
 end
 
--- The real registration; the log then holds only what the test itself causes.
-local function listen_for_leaders(m, env)
+local function turn_starts(m, env, keys)
+	for _, key in ipairs(keys) do
+		local f = m.cm:model():world():faction_by_key(key)
+		env.FactionTurnStart_Pope({ faction = function() return f end })
+	end
+end
+
+-- The real registration, without the favour, crusade and UI files' own listeners; the log then holds only what the test causes.
+local function listen(m, env)
 	env.Add_Pope_Favour_Listeners = function() end
 	env.Add_Crusade_Event_Listeners = function() end
 	env.Add_Pope_UI_Listeners = function() end
 	env.Add_Pope_UI_MP_Listeners = function() end
 	env.Add_Pope_Listeners()
 	for i = #m.log, 1, -1 do m.log[i] = nil end
+end
+
+-- Fires each faction's FactionTurnStart through the listeners, with a marker in the log before each.
+local function round(m, keys)
+	for _, key in ipairs(keys) do
+		local f = m.cm:model():world():faction_by_key(key)
+		table.insert(m.log, { "turn_start", key })
+		m.fire("FactionTurnStart", { faction = function() return f end })
+	end
 end
 
 local function leader_event(m, faction_key, cqi)
@@ -101,36 +82,168 @@ local function leader_event(m, faction_key, cqi)
 	m.fire("CharacterBecomesFactionLeader", { character = function() return character end })
 end
 
-local function run_succession(m, env, humans)
-	listen_for_leaders(m, env)
-	for _, key in ipairs(humans) do
-		local f = m.cm:model():world():faction_by_key(key)
-		env.FactionTurnStart_Pope({ faction = function() return f end })
-	end
-end
-
-local function kill_and_trait(m)
+local function only(m, names)
+	local wanted = {}
+	for _, n in ipairs(names) do wanted[n] = true end
 	local out = {}
 	for _, e in ipairs(m.log) do
-		if e[1] == "kill_character" or e[1] == "force_add_trait" or e[1] == "hide_character" or e[1] == "set_character_immortality" then
-			table.insert(out, e)
-		end
+		if wanted[e[1]] then table.insert(out, e) end
 	end
 	return out
 end
 
+local KILL_AND_TRAIT = { "kill_character", "force_add_trait", "hide_character", "set_character_immortality" }
+
+local function kill_and_trait(m)
+	return only(m, KILL_AND_TRAIT)
+end
+
+local function spawned_name(m)
+	local spawns = only(m, { "spawn_character_into_family_tree" })
+	return spawns[1] and spawns[1][3]
+end
+
+------------------------------------------------ Schedule (POPE-2)
+
+local function schedule(opts)
+	local m, env = machine(opts)
+	if opts.no_next_pope then
+		env.NextPope = function() return nil end
+		env.MAX_YEARS_YEARS_IN_OFFICE = 1000
+	end
+	local successions = {}
+	env.Pope_Succession = function() table.insert(successions, env.CURRENT_POPE) end
+	turn_starts(m, env, opts.humans)
+	return successions, env.CURRENT_POPE, #m.draws
+end
+
+test("POPE-2 MP: Honorius III's succession at turn 10 runs once per round with two humans", function()
+	local successions, current = schedule({ multiplayer = true, turn = 10, humans = BOTH })
+	eq(successions, { 2 })
+	eq(current, 2)
+end)
+
+test("POPE-2 MP: a missed Pope is caught up once, e.g. in a save from when the succession was off", function()
+	local successions, current = schedule({ multiplayer = true, turn = 40, humans = BOTH })
+	eq(#successions, 1)
+	eq(successions[1], current)
+end)
+
+test("POPE-2 MP: one replacement roll per round once the fixed Popes run out", function()
+	local _, _, draws = schedule({ multiplayer = true, turn = 30, humans = BOTH, no_next_pope = true })
+	eq(draws, 1)
+end)
+
+test("POPE-2 MP: no succession while a Rome dilemma is pending, and the round's turn is not used up by it", function()
+	local m, env = machine({ multiplayer = true, turn = 10 })
+	local successions = {}
+	env.Pope_Succession = function() table.insert(successions, env.CURRENT_POPE) end
+	env.ROME_PENDING_FACTION = "mk_fact_france"
+	turn_starts(m, env, { "mk_fact_france" })
+	eq(successions, {})
+	env.ROME_PENDING_FACTION = ""
+	turn_starts(m, env, { "mk_fact_england" })
+	eq(successions, { 2 })
+end)
+
+test("POPE-2 SP: Honorius III's succession still comes at turn 10", function()
+	local successions, current = schedule({ multiplayer = false, turn = 10, humans = { "mk_fact_france" } })
+	eq(successions, { 2 })
+	eq(current, 2)
+end)
+
+test("POPE-2 SP: a missed Pope is still caught up", function()
+	local successions, current = schedule({ multiplayer = false, turn = 40, humans = { "mk_fact_france" } })
+	eq(#successions, 1)
+	eq(successions[1], current)
+end)
+
+test("POPE-2 SP: the random replacement roll still happens", function()
+	local _, _, draws = schedule({ multiplayer = false, turn = 30, humans = { "mk_fact_france" }, no_next_pope = true })
+	eq(draws, 1)
+end)
+
+------------------------------------------------ Registration
+
+local REGISTERED = { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_Pope_College", "Add_Crusade_Event_Listeners",
+	"Add_Pope_College_Listeners", "Add_Pope_UI_Listeners", "Add_Pope_UI_MP_Listeners" }
+
+local function registered(multiplayer, original)
+	local _, env = machine({ multiplayer = multiplayer, local_faction = "mk_fact_france", original = original,
+		upstream_favour = not original })
+	local called = {}
+	for _, name in ipairs(REGISTERED) do
+		env[name] = function() table.insert(called, name) end
+	end
+	env.Add_Pope_Listeners()
+	return called, env
+end
+
+test("S-007: the College is required in SP and MP", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local _, env = machine({ multiplayer = multiplayer })
+		eq(type(env.Open_Sede_Vacante_Pope_College), "function")
+		eq(type(env.Seat_Pope_Character), "function")
+	end
+end)
+
+test("S-007 SP: the listeners are the new original's, the College's included", function()
+	local ours = registered(false, false)
+	eq(ours, registered(false, true))
+	eq(ours, { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_Pope_College", "Add_Crusade_Event_Listeners",
+		"Add_Pope_College_Listeners", "Add_Pope_UI_Listeners" })
+end)
+
+test("S-007 MP: favour, priest bundles, crusades and the MP pope UI are registered; the SP College and pope UI are not", function()
+	local called, env = registered(true, false)
+	eq(called, { "Add_Pope_Favour_Listeners", "Add_Player_Priest_Listeners_Pope_College", "Add_Crusade_Event_Listeners",
+		"Add_Pope_UI_MP_Listeners" })
+	eq(env.AUTOMATIC_POPE_SELECTION, true)
+end)
+
+------------------------------------------------ Succession in MP (POPE-6)
+
+local function mp_round(local_faction)
+	local m, env = machine({ multiplayer = true, local_faction = local_faction })
+	listen(m, env)
+	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
+	leader_event(m, "mk_fact_papacy", 737)
+	return m, env
+end
+
+test("S-007 MP: a Pope's death with two humans gives one succession in the round, one queued kill at a human turn start, and equal logs on two machines", function()
+	local a, env = mp_round("mk_fact_france")
+	local b = mp_round("mk_fact_england")
+	eq_log(only(a, { "turn_start", "spawn_character_into_family_tree", "kill_character" }), {
+		{ "turn_start", "mk_fact_france" },
+		{ "spawn_character_into_family_tree", "mk_fact_papacy", "names_name_2147380346", "", "", "", 67, true, "", "", true,
+			"mk_pap_t1_pope", true, false },
+		{ "kill_character", "character_cqi:3", false, true },
+		{ "turn_start", "mk_fact_papacy" },
+		{ "turn_start", "mk_fact_england" },
+	})
+	eq(env.CURRENT_POPE, 2)
+	eq(env.CONCLAVE_VACANCY_TURN, 0)
+	eq(#only(a, { "show_message_event" }), 2)
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+end)
+
 test("POPE-6 MP: the old Pope's kill is queued, and the trait waits for the leader event", function()
-	local m, env = real_changeover(true)
-	run_succession(m, env, BOTH)
+	local m, env = machine({ multiplayer = true })
+	listen(m, env)
+	round(m, BOTH)
 	eq_log(kill_and_trait(m), {
 		{ "set_character_immortality", "character_cqi:3", false },
 		{ "kill_character", "character_cqi:3", false, true },
 	})
+	eq(env.POPE_TRAIT_PENDING, true)
 end)
 
 test("POPE-6 MP: the trait and hide go to the Papal States' leader event's character, once", function()
-	local m, env = real_changeover(true)
-	run_succession(m, env, BOTH)
+	local m, env = machine({ multiplayer = true })
+	listen(m, env)
+	round(m, BOTH)
 	local before = #kill_and_trait(m)
 	leader_event(m, "mk_fact_portugal", 500)
 	leader_event(m, "mk_fact_papacy", 737)
@@ -144,18 +257,31 @@ test("POPE-6 MP: the trait and hide go to the Papal States' leader event's chara
 end)
 
 test("POPE-6 MP: a leader change of the Papal States with no succession pending gives no trait", function()
-	local m, env = real_changeover(true)
-	listen_for_leaders(m, env)
+	local m, env = machine({ multiplayer = true })
+	listen(m, env)
 	leader_event(m, "mk_fact_papacy", 737)
 	eq_log(kill_and_trait(m), {})
 end)
 
+test("S-007: a save with POPE_TRAIT_PENDING, once loaded, gives the trait on the Papal States' leader event", function()
+	local m, env = machine({ multiplayer = true, saved = { CURRENT_POPE = 2, LAST_POPE = 10, POPE_TRAIT_PENDING = true } })
+	eq(env.POPE_TRAIT_PENDING, true)
+	listen(m, env)
+	leader_event(m, "mk_fact_papacy", 737)
+	eq_log(kill_and_trait(m), {
+		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
+		{ "hide_character", "character_cqi:737", true },
+	})
+	eq(env.POPE_TRAIT_PENDING, false)
+end)
+
 test("POPE-6 MP: the pending trait survives a save and load", function()
-	local m, env = real_changeover(true)
-	run_succession(m, env, BOTH)
+	local m, env = machine({ multiplayer = true })
+	listen(m, env)
+	round(m, BOTH)
 	m.save()
-	local m2, env2 = real_changeover(true, nil, m.saved)
-	listen_for_leaders(m2, env2)
+	local m2, env2 = machine({ multiplayer = true, saved = m.saved })
+	listen(m2, env2)
 	leader_event(m2, "mk_fact_papacy", 737)
 	eq_log(kill_and_trait(m2), {
 		{ "force_add_trait", "character_cqi:737", "cha_trait_pope", false },
@@ -164,8 +290,9 @@ test("POPE-6 MP: the pending trait survives a save and load", function()
 end)
 
 test("POPE-6 MP: the trait listener survives the favour system removing the listeners named _Pope (POPE-4)", function()
-	local m, env = real_changeover(true)
-	run_succession(m, env, BOTH)
+	local m, env = machine({ multiplayer = true })
+	listen(m, env)
+	round(m, BOTH)
 	m.cm:remove_listener("CharacterBecomesFactionLeader_Pope")
 	local before = #kill_and_trait(m)
 	leader_event(m, "mk_fact_papacy", 737)
@@ -176,41 +303,108 @@ test("POPE-6 MP: with no Pope to kill nothing is pending, so a revived Papacy's 
 	local world = {
 		FACTIONS[1], FACTIONS[2],
 		{ name = "mk_fact_papacy", religion = "att_rel_chr_catholic", regions = { "r_rome" } },
+		FACTIONS[4],
 	}
-	local m, env = real_changeover(true, nil, nil, world)
-	run_succession(m, env, BOTH)
+	local m, env = machine({ multiplayer = true, factions = world })
+	listen(m, env)
+	round(m, BOTH)
 	eq(env.POPE_TRAIT_PENDING, false)
 	leader_event(m, "mk_fact_papacy", 737)
 	eq_log(kill_and_trait(m), {})
 end)
 
 test("POPE-6 MP: a save from before this fix loads with nothing pending", function()
-	local _, env = real_changeover(true, nil, { CURRENT_POPE = 1, LAST_POPE = 0 })
+	local _, env = machine({ multiplayer = true, saved = { CURRENT_POPE = 1, LAST_POPE = 0 } })
 	eq(env.POPE_TRAIT_PENDING, false)
 end)
 
-test("POPE-6 MP: the succession gives the same log and draws on both machines", function()
-	local function run(local_faction)
-		local m, env = real_changeover(true, local_faction)
-		run_succession(m, env, BOTH)
-		leader_event(m, "mk_fact_papacy", 737)
-		return m
+test("S-007 MP: the Curia's candidate takes his regnal number as in SP, also in a save from before regnal numbers", function()
+	local function name(multiplayer)
+		local m, env = machine({ multiplayer = multiplayer, local_faction = "mk_fact_france",
+			factions = multiplayer and FACTIONS or SP_FACTIONS, saved = { CURRENT_POPE = 8, LAST_POPE = 0 } })
+		listen(m, env)
+		env.CURRENT_POPE = 9
+		env.Pope_Changeover_Automatic()
+		return spawned_name(m)
 	end
-	local a, b = run("mk_fact_france"), run("mk_fact_england")
-	eq_log(a.log, b.log)
-	eq_log(a.draws, b.draws)
+	eq(name(true), "names_name_2147380386")
+	eq(name(true), name(false))
 end)
 
-test("POPE-6 SP: the kill stays unqueued and the trait goes straight to the leader read back", function()
-	local m, env = real_changeover(false)
-	run_succession(m, env, { "mk_fact_france" })
+------------------------------------------------ SP against the new original/
+
+local function sp_death(original)
+	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS,
+		original = original, upstream_favour = not original })
+	listen(m, env)
+	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
+	return m, env
+end
+
+test("S-007 SP: a Pope's death opens the conclave as in the new original", function()
+	local base = sp_death(true)
+	local ours, env = sp_death(false)
+	eq(env.CONCLAVE_VACANCY_TURN, 10)
+	eq(env.CURRENT_POPE, 2)
+	eq_log(only(ours, { "spawn_character_into_family_tree", "kill_character" }), {})
+	eq_log(ours.log, base.log)
+	eq_log(ours.draws, base.draws)
+end)
+
+local function sp_seat(original)
+	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS,
+		original = original, upstream_favour = not original })
+	listen(m, env)
+	env.Pope_Changeover("names_name_2147380346", 67, "mk_fact_papacy")
+	leader_event(m, "mk_fact_papacy", 737)
+	return m, env
+end
+
+test("S-007 SP: the elected Pope is seated as in the new original: the kill is unqueued and the trait goes to the leader read back", function()
+	local base = sp_seat(true)
+	local ours, env = sp_seat(false)
+	eq_log(kill_and_trait(ours), {
+		{ "set_character_immortality", "character_cqi:3", false },
+		{ "kill_character", "character_cqi:3", false, false },
+		{ "force_add_trait", "character_cqi:3", "cha_trait_pope", false },
+		{ "hide_character", "character_cqi:3", true },
+	})
+	eq(env.POPE_TRAIT_PENDING, false)
+	eq_log(ours.log, base.log)
+	eq_log(ours.draws, base.draws)
+end)
+
+-- With our pope UI file (not yet rebased, S-010) the College's conclave panel calls must not fail.
+local function sp_conclave()
+	local m, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS, real_ui = true })
+	listen(m, env)
+	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
+	local vacancy = env.CONCLAVE_VACANCY_TURN
+	m.set_turn(11)
+	round(m, { "mk_fact_france", "mk_fact_papacy", "mk_fact_england" })
+	return m, env, vacancy
+end
+
+test("S-007 SP: with our pope UI file, the round after a Pope's death elects and seats his successor, and the See is filled", function()
+	local m, env, vacancy = sp_conclave()
+	eq(vacancy, 10)
+	eq(env.CONCLAVE_VACANCY_TURN, 0)
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	eq(#only(m, { "spawn_character_into_family_tree" }), 1)
 	eq_log(kill_and_trait(m), {
 		{ "set_character_immortality", "character_cqi:3", false },
 		{ "kill_character", "character_cqi:3", false, false },
 		{ "force_add_trait", "character_cqi:3", "cha_trait_pope", false },
 		{ "hide_character", "character_cqi:3", true },
 	})
-	local before = #kill_and_trait(m)
-	leader_event(m, "mk_fact_papacy", 737)
-	eq(#kill_and_trait(m), before)
+end)
+
+test("S-007 SP: the Pope button stays hidden while our pope UI file has no handler for it", function()
+	local _, env = machine({ multiplayer = false, local_faction = "mk_fact_france", factions = SP_FACTIONS, real_ui = true })
+	local shown = {}
+	local button = { SetVisible = function(_, v) table.insert(shown, v) end, Visible = function() return false end }
+	env.UIComponent = function() return button end
+	env.cm.ui_root = function() return { Find = function(_, name) if name == "button_pope" then return {} end end } end
+	env.Pope_Button_Check()
+	eq(shown, { false })
 end)
