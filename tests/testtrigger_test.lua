@@ -195,6 +195,11 @@ local function last_note(m, name)
 	return list[#list]
 end
 
+local function no_natural_succession(env)
+	env.CURRENT_POPE = #env.POPE_LIST + 1
+	env.LAST_POPE = 1000
+end
+
 local function supporters(env, key)
 	return env.Count_Faction_Supporters_Pope_College(key)
 end
@@ -530,7 +535,7 @@ test("turn 6: the human the Pope already backs keeps his backing unless he is ne
 	eq(notes(m2, "crusade_ready")[2], { "crusade_ready", "skipped", "crusade_active" })
 end)
 
-test("turn 6: with the See still vacant it waits; once a Pope reigns the crusade is made ready, and after turn 9 it gives up", function()
+test("turn 6: with the See still vacant it waits, however long; once a Pope reigns the crusade is made ready, and only turn 40 gives up", function()
 	local m, env = machine()
 	without_conclave(m, env)
 	rounds(m, 1, 5)
@@ -550,11 +555,87 @@ test("turn 6: with the See still vacant it waits; once a Pope reigns the crusade
 	rounds(late, 1, 5)
 	late_env.CONCLAVE_VACANCY_TURN = 5
 	late_env.CONCLAVE_LAST_BALLOT_TURN = 100
-	rounds(late, 6, 9)
-	eq(last_note(late, "crusade_ready"), { "crusade_ready", "gave_up", "see_vacant_or_rome_pending" })
+	rounds(late, 6, 14)
+	eq(last_note(late, "crusade_ready"), { "crusade_ready", "waiting", "see_vacant_or_rome_pending" })
 	eq(late_env.CURRENT_CRUSADE, 4)
-	round(late, 10)
-	eq(#notes(late, "crusade_ready"), 8)
+	late_env.End_Sede_Vacante_Pope_College()
+	no_natural_succession(late_env)
+	round(late, 15)
+	eq(last_note(late, "crusade_ready"), { "crusade_ready", "done" })
+	eq(late_env.CURRENT_CRUSADE, 5)
+	eq(late_env.POPE_CONTROLLING_FACTION, FRANCE)
+
+	local stop, stop_env = machine()
+	without_conclave(stop, stop_env)
+	rounds(stop, 1, 5)
+	stop_env.CONCLAVE_VACANCY_TURN = 5
+	stop_env.CONCLAVE_LAST_BALLOT_TURN = 1000
+	rounds(stop, 6, 39)
+	eq(last_note(stop, "crusade_ready"), { "crusade_ready", "waiting", "see_vacant_or_rome_pending" })
+	round(stop, 40)
+	eq(last_note(stop, "crusade_ready"), { "crusade_ready", "gave_up", "see_vacant_or_rome_pending" })
+	round(stop, 41)
+	eq(last_note(stop, "crusade_ready"), { "crusade_ready", "gave_up", "see_vacant_or_rome_pending" })
+end)
+
+local function start_crusade_stubs(env)
+	env.PopulateCrusaderRecruitmentPanel = function() end
+	env.Cutscene_Play = function() end
+end
+
+test("turn 11: crusade_ready that only becomes ready on the scripted Fifth's turn runs before 1212's start and stops it; without the pack the Fifth starts", function()
+	local control, control_env = machine({ pack = false })
+	start_crusade_stubs(control_env)
+	control_env.Schedule_Next_Crusade_Crusades()
+	rounds(control, 1, 10)
+	eq(control_env.NEXT_CRUSADE_START_TURN, 11)
+	eq(control_env.CRUSADE_ACTIVE, false)
+	round(control, 11)
+	eq(control_env.CRUSADE_ACTIVE, true)
+	eq(control_env.CURRENT_CRUSADE, 5)
+
+	local m, env = machine()
+	without_conclave(m, env)
+	start_crusade_stubs(env)
+	env.Schedule_Next_Crusade_Crusades()
+	rounds(m, 1, 5)
+	env.CONCLAVE_VACANCY_TURN = 5
+	env.CONCLAVE_LAST_BALLOT_TURN = 1000
+	rounds(m, 6, 10)
+	eq(env.NEXT_CRUSADE_START_TURN, 11)
+	env.End_Sede_Vacante_Pope_College()
+	no_natural_succession(env)
+	round(m, 11)
+	eq(notes(m, "crusade_ready")[#notes(m, "crusade_ready") - 1][2], "backer=" .. FRANCE)
+	eq(env.CRUSADE_ACTIVE, false)
+	eq(env.CURRENT_CRUSADE, 5)
+	eq(env.NEXT_CRUSADE_START_TURN > 11, true)
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+	rounds(m, 12, 14)
+	eq(env.CRUSADE_ACTIVE, false)
+	eq(script_errors(m), {})
+end)
+
+test("turn 12: a scripted crusade already under way when crusade_ready becomes ready is left alone: it skips and touches neither the crusade nor the Pope's backing", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
+	start_crusade_stubs(env)
+	env.Schedule_Next_Crusade_Crusades()
+	rounds(m, 1, 5)
+	env.CONCLAVE_VACANCY_TURN = 5
+	env.CONCLAVE_LAST_BALLOT_TURN = 1000
+	rounds(m, 6, 11)
+	eq(env.CRUSADE_ACTIVE, true)
+	eq(env.CURRENT_CRUSADE, 5)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "waiting", "see_vacant_or_rome_pending" })
+	local next_start, controller = env.NEXT_CRUSADE_START_TURN, env.POPE_CONTROLLING_FACTION
+	env.End_Sede_Vacante_Pope_College()
+	no_natural_succession(env)
+	round(m, 12)
+	eq(notes(m, "crusade_ready")[#notes(m, "crusade_ready") - 1], { "crusade_ready", "skipped", "crusade_active" })
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "done" })
+	eq({ env.CRUSADE_ACTIVE, env.CURRENT_CRUSADE, env.NEXT_CRUSADE_START_TURN, env.POPE_CONTROLLING_FACTION }, { true, 5, next_start, controller })
 end)
 
 test("turns 4-9: with the real College a Pope is seated and the crusade is made ready, and the backer is never the human next to Rome", function()
@@ -604,6 +685,7 @@ test("turn 7: a human next to Rome gets a war with the Papal States at its own t
 	local m, env = machine()
 	without_conclave(m, env)
 	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(m, 1, 6)
 	m.set_turn(7)
 	turn_start(m, FRANCE)
@@ -621,10 +703,11 @@ test("turn 7: a human next to Rome gets a war with the Papal States at its own t
 	eq(#entries(m2.log, "force_declare_war"), 1)
 end)
 
-test("turn 7: rome_ready comes a round after crusade_ready, so the crusade can be called and joined before Pisa is excommunicated", function()
+test("turn 7: rome_ready comes after crusade_ready and hre_pretender, so the crusade can be called and joined before Pisa is excommunicated", function()
 	local m, env = machine()
 	without_conclave(m, env)
 	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(m, 1, 6)
 	eq(#entries(m.log, "force_declare_war"), 0)
 	eq(notes(m, "rome_ready"), {})
@@ -634,10 +717,11 @@ test("turn 7: rome_ready comes a round after crusade_ready, so the crusade can b
 	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
 end)
 
-test("turn 7: with the See vacant or a Rome dilemma waiting rome_ready waits, goes on once a Pope reigns, and gives up after turn 9", function()
+test("turn 7: with the See vacant or a Rome dilemma waiting rome_ready waits, however long, goes on once a Pope reigns, and only turn 40 gives up", function()
 	local m, env = machine()
 	without_conclave(m, env)
 	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(m, 1, 6)
 	env.CONCLAVE_VACANCY_TURN = 6
 	env.CONCLAVE_LAST_BALLOT_TURN = 100
@@ -653,18 +737,33 @@ test("turn 7: with the See vacant or a Rome dilemma waiting rome_ready waits, go
 	local late, late_env = machine()
 	without_conclave(late, late_env)
 	late_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	late_env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(late, 1, 6)
 	late_env.CONCLAVE_VACANCY_TURN = 6
 	late_env.CONCLAVE_LAST_BALLOT_TURN = 100
-	rounds(late, 7, 9)
-	eq(last_note(late, "rome_ready"), { "rome_ready", "gave_up", "see_vacant_or_rome_pending" })
+	rounds(late, 7, 14)
+	eq(last_note(late, "rome_ready"), { "rome_ready", "waiting", "see_vacant_or_rome_pending" })
 	eq(entries(late.log, "force_declare_war"), {})
-	round(late, 10)
-	eq(#notes(late, "rome_ready"), 6)
+	late_env.End_Sede_Vacante_Pope_College()
+	no_natural_succession(late_env)
+	round(late, 15)
+	eq(entries(late.log, "force_declare_war")[1], { "force_declare_war", PISA, PAPACY })
+
+	local stop, stop_env = machine()
+	without_conclave(stop, stop_env)
+	stop_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	stop_env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
+	rounds(stop, 1, 6)
+	stop_env.CONCLAVE_VACANCY_TURN = 6
+	stop_env.CONCLAVE_LAST_BALLOT_TURN = 1000
+	rounds(stop, 7, 40)
+	eq(last_note(stop, "rome_ready"), { "rome_ready", "gave_up", "see_vacant_or_rome_pending" })
+	eq(entries(stop.log, "force_declare_war"), {})
 
 	local pending, pending_env = machine()
 	without_conclave(pending, pending_env)
 	pending_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	pending_env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(pending, 1, 6)
 	pending_env.Rome_Dilemma_Pending_Pope = function() return true end
 	round(pending, 7)
@@ -677,6 +776,7 @@ test("turn 7: no human next to Rome, Rome not the Pope's, or already at war: not
 		f[2].regions = { "att_reg_mediterraneus_occidentalis_caralis" }
 		return f
 	end)() })
+	m.env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(m, 1, 7)
 	eq(notes(m, "rome_ready")[2], { "rome_ready", "skipped", "no_human_next_to_rome" })
 	eq(entries(m.log, "force_declare_war"), {})
@@ -684,6 +784,7 @@ test("turn 7: no human next to Rome, Rome not the Pope's, or already at war: not
 	local owned = machine()
 	owned.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
 	owned.env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	owned.env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(owned, 1, 6)
 	owned.set_turn(7)
 	owned.set_region_owner(ROME, SICILY)
@@ -694,6 +795,7 @@ test("turn 7: no human next to Rome, Rome not the Pope's, or already at war: not
 	local war = machine()
 	war.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
 	war.env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	war.env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 	rounds(war, 1, 6)
 	war.set_war(PISA, PAPACY, true)
 	round(war, 7)
@@ -706,6 +808,7 @@ test("turn 7: a target that became an ally or an enemy by the human's turn start
 		local m, env = machine()
 		env.MK1212_TESTTRIGGER_DONE.pope_succession = true
 		env.MK1212_TESTTRIGGER_DONE.hre_election = true
+		env.MK1212_TESTTRIGGER_DONE.hre_pretender = true
 		rounds(m, 1, 6)
 		m.set_turn(7)
 		turn_start(m, FRANCE)
@@ -743,7 +846,8 @@ test("turn 7: the human member who is not the emperor wins the election, through
 		if e[2] == FRANKFURT then table.insert(moved, e) end
 	end
 	eq(moved, { { "transfer_region_to_faction", FRANKFURT, PISA } })
-	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY } })
+	eq(entries(m.log, "force_declare_war"), {})
+	eq(last_note(m, "rome_ready"), { "rome_ready", "waiting", "after_hre_pretender" })
 	eq(script_errors(m), {})
 	eq(env.errors, {})
 end)
@@ -783,18 +887,35 @@ test("turn 8: the Pope who backs France against Pisa the new emperor: France is 
 	eq(script_errors(m), {})
 end)
 
-test("turn 8: nothing to name when the emperor is not human, a pretender stands, or the Pope backs nobody who could claim", function()
+test("turn 8: with the Pope backing nobody the pack makes him back the eligible human itself, the way crusade_ready does, then France is offered the claim", function()
 	local m, env = hre_machine()
+	m.set_turn(7)
 	rounds(m, 1, 7)
+	m.set_turn(8)
 	env.Set_Papal_Controller(PAPACY)
+	env.MK1212_TESTTRIGGER_DONE.crusade_ready = true
 	round(m, 8)
-	eq(notes(m, "hre_pretender")[2], { "hre_pretender", "skipped", "pope_backs=" .. PAPACY })
-	eq(env.mkHRE.mp_pretender_offer, "nil")
+	eq(notes(m, "hre_pretender")[2], { "hre_pretender", "emperor=" .. PISA, "claimant=" .. FRANCE, "favour=3" })
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.mkHRE.mp_pretender_offer, FRANCE)
+	round(m, 9)
+	eq(entries(m.log, "trigger_dilemma"), { { "trigger_dilemma", FRANCE, NOMINATION } })
+
+	local pisa, pisa_env = hre_machine()
+	rounds(pisa, 1, 7)
+	pisa_env.MK1212_TESTTRIGGER_DONE.crusade_ready = true
+	pisa_env.Set_Papal_Controller(PISA)
+	round(pisa, 8)
+	eq(pisa_env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(notes(pisa, "hre_pretender")[2], { "hre_pretender", "emperor=" .. PISA, "claimant=" .. FRANCE, "favour=3" })
 
 	local ai, ai_env = hre_machine()
 	ai_env.MK1212_TESTTRIGGER_DONE.hre_election = true
-	rounds(ai, 1, 10)
-	eq(last_note(ai, "hre_pretender"), { "hre_pretender", "gave_up", "emperor_not_human" })
+	rounds(ai, 1, 11)
+	eq(last_note(ai, "hre_pretender"), { "hre_pretender", "waiting", "emperor_not_human" })
+	round(ai, 12)
+	eq(notes(ai, "hre_pretender")[#notes(ai, "hre_pretender") - 1], { "hre_pretender", "skipped", "emperor_not_human" })
+	eq(last_note(ai, "hre_pretender"), { "hre_pretender", "done" })
 	eq(ai_env.mkHRE.emperor_key, EMPEROR)
 
 	local held, held_env = hre_machine()
@@ -817,6 +938,55 @@ test("turn 8: the claimant must be outside the HRE, no ally of the emperor and n
 		round(m, 8)
 		eq(notes(m, "hre_pretender")[2], { "hre_pretender", "skipped", "pope_backs=" .. tostring(env.POPE_CONTROLLING_FACTION) }, "case " .. i)
 	end
+end)
+
+-- A long vacancy: the three events become ready together
+
+test("a vacancy that outlasts every old window: crusade_ready, hre_pretender and rome_ready wait, then run on successive turns in that order, one a turn", function()
+	local m, env = hre_machine()
+	rounds(m, 1, 4)
+	env.CONCLAVE_VACANCY_TURN = 5
+	env.CONCLAVE_LAST_BALLOT_TURN = 1000
+	rounds(m, 5, 14)
+	eq(env.CURRENT_CRUSADE, 4)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "waiting", "see_vacant_or_rome_pending" })
+	eq(last_note(m, "hre_pretender"), { "hre_pretender", "waiting", "see_vacant_or_rome_pending" })
+	eq(last_note(m, "rome_ready"), { "rome_ready", "waiting", "after_crusade_ready" })
+	eq(env.mkHRE.emperor_key, PISA)
+	env.End_Sede_Vacante_Pope_College()
+	no_natural_succession(env)
+	local first = {}
+	for turn = 15, 17 do
+		round(m, turn)
+		for _, name in ipairs({ "crusade_ready", "hre_pretender", "rome_ready" }) do
+			if env.MK1212_TESTTRIGGER_DONE[name] and not first[name] then first[name] = turn end
+		end
+	end
+	eq(first, { crusade_ready = 15, hre_pretender = 16, rome_ready = 17 })
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.mkHRE.mp_pretender_offer, FRANCE)
+	eq(entries(m.log, "force_declare_war")[1], { "force_declare_war", PISA, PAPACY })
+	eq(script_errors(m), {})
+end)
+
+test("two of the three ready on the same turn: the first in the fixed order acts, the other says it waits a turn, and a save keeps the turn that was used", function()
+	local m, env = hre_machine()
+	rounds(m, 1, 7)
+	env.MK1212_TESTTRIGGER_DONE.crusade_ready = false
+	env.MK1212_TESTTRIGGER_TRIED.crusade_ready = nil
+	env.Set_Papal_Controller(PAPACY)
+	m.set_turn(8)
+	turn_start(m, FRANCE)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "done" })
+	eq(notes(m, "hre_pretender")[1], { "hre_pretender", "waiting", "one_event_a_turn" })
+	eq(env.MK1212_TESTTRIGGER_ACTED, 8)
+	m.save()
+	local m2, env2 = machine({ saved = m.saved, local_faction = PISA })
+	eq(env2.MK1212_TESTTRIGGER_ACTED, 8)
+	turn_start(m2, PISA)
+	eq(entries(m2.log, "force_declare_war"), {})
+	round(m2, 9)
+	eq(notes(m2, "hre_pretender")[#notes(m2, "hre_pretender")], { "hre_pretender", "done" })
 end)
 
 -- Save and load, windows, determinism
@@ -861,7 +1031,8 @@ test("a scenario whose whole window went by without a human turn start is closed
 	turn_start(m, FRANCE)
 	eq(last_note(m, "college_ready"), { "college_ready", "expired" })
 	eq(last_note(m, "hre_election"), { "hre_election", "expired" })
-	eq(notes(m, "hre_pretender")[1], { "hre_pretender", "begin" })
+	eq(notes(m, "crusade_ready")[1], { "crusade_ready", "begin" })
+	eq(notes(m, "hre_pretender")[1], { "hre_pretender", "waiting", "one_event_a_turn" })
 	eq(env.MK1212_TESTTRIGGER_DONE.region_transfer, true)
 	eq(#notes(m, "region_transfer"), 1)
 	eq(env.CURRENT_POPE, 1)
@@ -887,7 +1058,7 @@ local function run_all(local_faction, order, pairs_order)
 end
 
 local function pack_state(env)
-	return env.DeepCopy({ done = env.MK1212_TESTTRIGGER_DONE, tried = env.MK1212_TESTTRIGGER_TRIED, wars = env.MK1212_TESTTRIGGER_WARS,
+	return env.DeepCopy({ done = env.MK1212_TESTTRIGGER_DONE, tried = env.MK1212_TESTTRIGGER_TRIED, wars = env.MK1212_TESTTRIGGER_WARS, acted = env.MK1212_TESTTRIGGER_ACTED,
 		college = env.COLLEGE_OF_CARDINALS, favour = env.FACTION_POPE_FAVOUR, controller = env.POPE_CONTROLLING_FACTION, pope = env.CURRENT_POPE,
 		crusade = env.CURRENT_CRUSADE, next_crusade = env.NEXT_CRUSADE_START_TURN, hre = { env.mkHRE.emperor_key, env.mkHRE.emperor_pretender_key,
 		env.mkHRE.mp_pretender_offer, env.mkHRE.factions, env.mkHRE.elector_votes } })

@@ -10,6 +10,7 @@ MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_TRIED = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
 MK1212_TESTTRIGGER_WARS = {};
+MK1212_TESTTRIGGER_ACTED = -1;
 MK1212_TESTTRIGGER_REGION_TRANSFER = false;
 
 local CATHOLIC = "att_rel_chr_catholic";
@@ -21,6 +22,8 @@ local MONEY_FAVOUR = 9;
 local PRETENDER_FAVOUR = 3;
 local CRUSADES_DONE = 5;
 local CARDINAL_LIFE_TURNS = 8;
+local HARD_STOP_TURN = 40;
+local EMPEROR_WAIT_TURN = 12;
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -329,6 +332,30 @@ local function Rome_Neighbour_Humans(humans)
 	return found;
 end
 
+local function Rome_Free_Humans(humans)
+	local rome_humans = Rome_Neighbour_Humans(humans);
+	local free = {};
+
+	for i = 1, #humans do
+		if not in_list(rome_humans, humans[i]) then
+			table.insert(free, humans[i]);
+		end
+	end
+
+	return free;
+end
+
+local function Pope_Backer(candidates)
+	local backer = POPE_CONTROLLING_FACTION;
+
+	if not in_list(candidates, backer) then
+		backer = candidates[1];
+		Pope_Backs_Realm_Pope_College(backer, "gifts");
+	end
+
+	return backer;
+end
+
 local function Scenario_Pope_Succession()
 	if not Pope_Ready() or type(CURRENT_POPE) ~= "number" or type(LAST_POPE) ~= "number" then
 		note("pope_succession", "skipped", "no_pope");
@@ -368,26 +395,14 @@ local function Scenario_Crusade_Ready()
 		return false, "see_vacant_or_rome_pending";
 	end
 
-	local war_humans = Rome_Neighbour_Humans(humans);
-	local candidates = {};
-
-	for i = 1, #humans do
-		if not in_list(war_humans, humans[i]) then
-			table.insert(candidates, humans[i]);
-		end
-	end
+	local candidates = Rome_Free_Humans(humans);
 
 	if #candidates == 0 then
 		note("crusade_ready", "skipped", "no_human_apart_from_rome_neighbour");
 		return;
 	end
 
-	local backer = POPE_CONTROLLING_FACTION;
-
-	if not in_list(candidates, backer) then
-		backer = candidates[1];
-		Pope_Backs_Realm_Pope_College(backer, "gifts");
-	end
+	local backer = Pope_Backer(candidates);
 
 	if CURRENT_CRUSADE < CRUSADES_DONE then
 		CURRENT_CRUSADE = CRUSADES_DONE;
@@ -399,6 +414,8 @@ local function Scenario_Crusade_Ready()
 
 	note("crusade_ready", "backer=" .. backer, "crusade=" .. tostring(CURRENT_CRUSADE), "allowed=" .. tostring(status.allowed), "reason=" .. tostring(status.reason),
 		"targets=" .. tostring(#status.targets), "first_target=" .. (target and target.faction or "none"));
+
+	return true;
 end
 
 local function Scenario_Rome_Ready()
@@ -431,7 +448,10 @@ local function Scenario_Rome_Ready()
 
 	if #found == 0 then
 		note("rome_ready", "skipped", "no_human_next_to_rome");
+		return;
 	end
+
+	return true;
 end
 
 local function Pending_War(faction_name)
@@ -491,22 +511,34 @@ local function Scenario_HRE_Election()
 	note("hre_election", "new_emperor=" .. tostring(mkHRE.emperor_key), "pretender=" .. tostring(mkHRE.emperor_pretender_key));
 end
 
+local function Claimant_Candidates(emperor)
+	local humans = Rome_Free_Humans(Human_Keys(true));
+	local candidates = {};
+
+	for i = 1, #humans do
+		if humans[i] ~= emperor and not in_list(mkHRE.factions, humans[i]) and not faction_by_key(humans[i]):allied_with(faction_by_key(emperor)) then
+			table.insert(candidates, humans[i]);
+		end
+	end
+
+	return candidates;
+end
+
 local function Pope_Backs_Human_Claimant(emperor)
+	local candidates = Claimant_Candidates(emperor);
 	local backed = POPE_CONTROLLING_FACTION;
 
-	if type(backed) ~= "string" or backed == papacy_key() or backed == emperor or not is_human_key(backed) or in_list(mkHRE.factions, backed) or is_excommunicated(backed) then
-		return nil;
+	if in_list(candidates, backed) then
+		return backed;
 	end
 
-	if faction_by_key(backed):allied_with(faction_by_key(emperor)) then
-		return nil;
+	if #candidates > 0 and (type(backed) ~= "string" or not is_human_key(backed) or in_list(Rome_Neighbour_Humans(Human_Keys(false)), backed)) then
+		return Pope_Backer(candidates);
 	end
-
-	return backed;
 end
 
 local function Scenario_HRE_Pretender()
-	if not Hre_Ready() or not Pope_Ready() then
+	if not Hre_Ready() or not Pope_Ready() or type(Pope_Backs_Realm_Pope_College) ~= "function" then
 		note("hre_pretender", "skipped", "no_hre");
 		return;
 	end
@@ -514,7 +546,16 @@ local function Scenario_HRE_Pretender()
 	local emperor = mkHRE.emperor_key;
 
 	if not is_human_key(emperor) then
+		if cm:model():turn_number() >= EMPEROR_WAIT_TURN then
+			note("hre_pretender", "skipped", "emperor_not_human");
+			return;
+		end
+
 		return false, "emperor_not_human";
+	end
+
+	if Is_Sede_Vacante_Pope_College() or Rome_Pending() then
+		return false, "see_vacant_or_rome_pending";
 	end
 
 	if mkHRE.emperor_pretender_key ~= "nil" then
@@ -537,6 +578,8 @@ local function Scenario_HRE_Pretender()
 	end
 
 	note("hre_pretender", "emperor=" .. emperor, "claimant=" .. claimant, "favour=" .. tostring(FACTION_POPE_FAVOUR[emperor]));
+
+	return true;
 end
 
 local SCENARIOS = {
@@ -544,11 +587,57 @@ local SCENARIOS = {
 	{ name = "pope_money", turn = 3, run = Scenario_Pope_Money },
 	{ name = "region_transfer", turn = 3, last = 6, late = true, run = Scenario_Region_Transfer },
 	{ name = "pope_succession", turn = 4, last = 5, run = Scenario_Pope_Succession },
-	{ name = "crusade_ready", turn = 6, last = 9, run = Scenario_Crusade_Ready },
+	{ name = "crusade_ready", turn = 6, last = HARD_STOP_TURN, one_a_turn = true, run = Scenario_Crusade_Ready },
 	{ name = "hre_election", turn = 7, run = Scenario_HRE_Election },
-	{ name = "rome_ready", turn = 7, last = 9, run = Scenario_Rome_Ready },
-	{ name = "hre_pretender", turn = 8, last = 10, run = Scenario_HRE_Pretender },
+	{ name = "hre_pretender", turn = 8, last = HARD_STOP_TURN, one_a_turn = true, run = Scenario_HRE_Pretender },
+	{ name = "rome_ready", turn = 7, last = HARD_STOP_TURN, one_a_turn = true, after = { "crusade_ready", "hre_pretender" }, run = Scenario_Rome_Ready },
 };
+
+local function Unfinished_Before(scenario)
+	local before = scenario.after or {};
+
+	for i = 1, #before do
+		if not MK1212_TESTTRIGGER_DONE[before[i]] then
+			return before[i];
+		end
+	end
+end
+
+local function Run_Scenario(scenario, turn_number, last)
+	MK1212_TESTTRIGGER_TRIED[scenario.name] = turn_number;
+
+	local unfinished = Unfinished_Before(scenario);
+
+	if unfinished then
+		note(scenario.name, "waiting", "after_" .. unfinished);
+		return;
+	elseif scenario.one_a_turn and MK1212_TESTTRIGGER_ACTED == turn_number then
+		note(scenario.name, "waiting", "one_event_a_turn");
+		return;
+	end
+
+	note(scenario.name, "begin");
+
+	local ok, result, reason = pcall(scenario.run);
+
+	if not ok then
+		MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+		note(scenario.name, "error", tostring(result));
+	elseif result == false and turn_number < last then
+		note(scenario.name, "waiting", tostring(reason));
+	elseif result == false then
+		MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+		note(scenario.name, "gave_up", tostring(reason));
+	else
+		MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+
+		if result == true then
+			MK1212_TESTTRIGGER_ACTED = turn_number;
+		end
+
+		note(scenario.name, "done");
+	end
+end
 
 local function Run_Scenarios(faction, late)
 	if not faction:is_human() then
@@ -566,23 +655,7 @@ local function Run_Scenarios(faction, late)
 				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
 				note(scenario.name, "expired");
 			elseif turn_number >= scenario.turn and MK1212_TESTTRIGGER_TRIED[scenario.name] ~= turn_number then
-				MK1212_TESTTRIGGER_TRIED[scenario.name] = turn_number;
-				note(scenario.name, "begin");
-
-				local ok, result, reason = pcall(scenario.run);
-
-				if not ok then
-					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-					note(scenario.name, "error", tostring(result));
-				elseif result == false and turn_number < last then
-					note(scenario.name, "waiting", tostring(reason));
-				elseif result == false then
-					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-					note(scenario.name, "gave_up", tostring(reason));
-				else
-					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-					note(scenario.name, "done");
-				end
+				Run_Scenario(scenario, turn_number, last);
 			end
 		end
 	end
@@ -647,6 +720,7 @@ cm:register_saving_game_callback(
 
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
+		cm:save_value("MK1212_TESTTRIGGER_ACTED", MK1212_TESTTRIGGER_ACTED, context);
 
 		local tried = "";
 		names = sorted_keys(MK1212_TESTTRIGGER_TRIED);
@@ -671,6 +745,7 @@ cm:register_saving_game_callback(
 cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
+		MK1212_TESTTRIGGER_ACTED = cm:load_value("MK1212_TESTTRIGGER_ACTED", -1, context);
 		MK1212_TESTTRIGGER_DONE = {};
 		MK1212_TESTTRIGGER_TRIED = {};
 		MK1212_TESTTRIGGER_WARS = {};
