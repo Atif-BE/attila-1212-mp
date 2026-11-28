@@ -10,6 +10,7 @@ MK1212_TESTTRIGGER_DONE = {};
 MK1212_TESTTRIGGER_TRIED = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
 MK1212_TESTTRIGGER_WARS = {};
+MK1212_TESTTRIGGER_REGION_TRANSFER = false;
 
 local CATHOLIC = "att_rel_chr_catholic";
 local ROME_REGION = "att_reg_italia_roma";
@@ -560,7 +561,7 @@ local function Run_Scenarios(faction, late)
 		local scenario = SCENARIOS[i];
 		local last = scenario.last or scenario.turn;
 
-		if (scenario.late == true) == late and not MK1212_TESTTRIGGER_DONE[scenario.name] then
+		if (scenario.late == true) == late and (not scenario.late or MK1212_TESTTRIGGER_REGION_TRANSFER) and not MK1212_TESTTRIGGER_DONE[scenario.name] then
 			if turn_number > last then
 				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
 				note(scenario.name, "expired");
@@ -619,6 +620,10 @@ cm:register_ui_created_callback(
 	function()
 		cm:register_first_tick_callback(
 			function()
+				if not MK1212_TESTTRIGGER_REGION_TRANSFER then
+					return;
+				end
+
 				cm:add_listener(
 					"FactionTurnStart_MK1212_TestTrigger_Late",
 					"FactionTurnStart",

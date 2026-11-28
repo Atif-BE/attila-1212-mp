@@ -95,3 +95,13 @@ With the rebels fix in, `region_transfer` ran its whole scan with no Lua error a
 - Cost: the immortality check (S-004) only shows when the region happens to be governed. Otherwise use Region Trading on a governed region by hand.
 
 **Also seen in both runs, not from this pack (finding for the fixes pack, S-012):** at every `rebels` turn start, `FactionTurnStart_Pope_College` fails in `Update_Friends_Bundle_Pope_College` (`mechanics_pope_college.lua:743`) -> `FactionIsAlive("rebels")`: `attempt to call method 'has_home_region' (a nil value)`. `world:faction_by_key("rebels")` gives an object that is not a faction. Same on both PCs, the rest of that listener is skipped for the rebels only.
+
+## Rig, 2026-11-28 13:57 (2 instances, 1 PC): third crash on turn 3, `region_transfer` switched off
+
+The probe answered: `error state_broken_after=party:mk_fact_abbasids` on both PCs, then the crash. The state was still sound after the key lists (`keys`) and broken after the first faction's party check, which only calls `is_human`, `is_horde`, `FactionIsAlive` (`faction_by_key`, `has_home_region`) and `allied_with`. All of these ran clean on the rig in the 2026-11-04 scenario and are used all over 1212. So the 13:48 suspect (`has_governor`) is cleared: the pack no longer called it and the state broke anyway.
+
+**What is left as a cause: where the scenario runs, not what it calls.** `region_transfer` is the only scenario in the late listener (`FactionTurnStart_MK1212_TestTrigger_Late`, added from a first-tick callback so it runs after 1212's own turn-start listeners). `college_ready` and `pope_money` run in the early listener, make the same kind of calls (`Human_Keys` walks every faction) and were clean in all three runs. NOT PROVEN, and not understood: whether it is the late position itself, something 1212's turn-start code leaves behind for France on turn 3, or the amount of interface objects made by then.
+
+**Change.** `MK1212_TESTTRIGGER_REGION_TRANSFER = false` at the top of the pack: the scenario doesn't run and the late listener is not registered. The code and its tests stay (the tests switch it on) for when the cause is looked into. For the S-004 immortality check, trade a governed region by hand (Region Trading).
+
+**To do.** Find out why engine calls in that late listener break the script state (first try: the same scan in the early listener, with the probe).

@@ -86,6 +86,7 @@ local function machine(opts)
 	if opts.pack == false then table.remove(scripts, 1) end
 
 	local env = Scenario.load(m, scripts, { modules = modules })
+	if opts.region_transfer ~= false then env.MK1212_TESTTRIGGER_REGION_TRANSFER = true end
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	if opts.pairs then env.pairs = ordered_pairs(opts.pairs == "reverse") end
 	if opts.tracer ~= false then
@@ -350,6 +351,15 @@ test("turn 3: a region of an AI outside the HRE and not allied to a human goes t
 	eq(#m.env.TEMP_IMMORTAL_CHARACTERS, 0)
 	round(m, 4)
 	eq(#entries(m.log, "transfer_region_to_faction"), 1)
+end)
+
+test("region_transfer is off unless switched on: no transfer and no note, while the other scenarios run", function()
+	local m, env = machine({ region_transfer = false })
+	rounds(m, 1, 7)
+	for _, e in ipairs(entries(m.log, "transfer_region_to_faction")) do ok(e[2] ~= "r_bav_2", "r_bav_2 was handed over") end
+	eq(notes(m, "region_transfer"), {})
+	eq(env.MK1212_TESTTRIGGER_DONE.region_transfer, nil)
+	eq(last_note(m, "pope_money"), { "pope_money", "done" })
 end)
 
 test("turn 3: a neighbouring region held by rebels is passed over, and the rebels are never looked up as a faction", function()
