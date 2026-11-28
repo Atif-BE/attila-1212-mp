@@ -239,34 +239,51 @@ local function Region_Neighbour_Owners(region, owner_name)
 	return owners;
 end
 
+local function Probe(stage)
+	if type(cm:model():turn_number()) ~= "number" then
+		error("state_broken_after=" .. stage, 0);
+	end
+end
+
 local function Region_Transfer_Candidate()
 	local names = Faction_Keys();
 	local humans = Human_Keys(false);
-	local region_manager = cm:model():world():region_manager();
+
+	Probe("keys");
 
 	for i = 1, #names do
 		local owner = faction_by_key(names[i]);
+		local ok = Region_Transfer_Party_Ok(owner, humans);
 
-		if Region_Transfer_Party_Ok(owner, humans) and owner:region_list():num_items() >= 2 then
+		Probe("party:" .. names[i]);
+
+		if ok and owner:has_home_region() and owner:region_list():num_items() >= 2 then
+			local capital = owner:home_region():name();
+			local regions = {};
 			local region_names = {};
 			local list = owner:region_list();
 
 			for j = 0, list:num_items() - 1 do
-				table.insert(region_names, list:item_at(j):name());
+				local region = list:item_at(j);
+
+				regions[region:name()] = region;
+				table.insert(region_names, region:name());
 			end
 
 			table.sort(region_names);
+			Probe("regions:" .. names[i]);
 
 			for j = 1, #region_names do
-				local region = region_manager:region_by_key(region_names[j]);
-				local is_capital = owner:has_home_region() and owner:home_region():name() == region_names[j];
+				if region_names[j] ~= capital then
+					local receivers = Region_Neighbour_Owners(regions[region_names[j]], names[i]);
 
-				if region:has_governor() and not is_capital then
-					local receivers = Region_Neighbour_Owners(region, names[i]);
+					Probe("neighbours:" .. region_names[j]);
 
 					for k = 1, #receivers do
 						if in_list(names, receivers[k]) and Region_Transfer_Party_Ok(faction_by_key(receivers[k]), humans) then
-							return region_names[j], names[i], receivers[k], region:governor():command_queue_index();
+							Probe("receiver:" .. receivers[k]);
+
+							return region_names[j], names[i], receivers[k];
 						end
 					end
 				end
@@ -281,14 +298,15 @@ local function Scenario_Region_Transfer()
 		return;
 	end
 
-	local region, owner, receiver, governor = Region_Transfer_Candidate();
+	local region, owner, receiver = Region_Transfer_Candidate();
 
 	if not region then
-		return false, "no_governed_region";
+		return false, "no_region";
 	end
 
+	note("region_transfer", "region=" .. region, "from=" .. owner, "to=" .. receiver);
 	Transfer_Region_To_Faction(region, receiver);
-	note("region_transfer", "region=" .. region, "from=" .. owner, "to=" .. receiver, "governor=" .. tostring(governor));
+	Probe("transfer");
 end
 
 local function Rome_Neighbour_Humans(humans)

@@ -328,7 +328,7 @@ test("turn 3: an excommunicated human is skipped, and a vacant See ends the scen
 	eq(last_note(m2, "pope_money"), { "pope_money", "gave_up", "see_vacant" })
 end)
 
-test("turn 3: a governed region of an AI outside the HRE and not allied to a human goes to its neighbour after 1212's turn start, and the governor's immortality ends at that human's turn end", function()
+test("turn 3: a region of an AI outside the HRE and not allied to a human goes to its neighbour after 1212's turn start without the pack asking the engine about governors, and a governor's immortality ends at that human's turn end", function()
 	local m = machine()
 	rounds(m, 1, 2)
 	local from = #m.log
@@ -346,7 +346,7 @@ test("turn 3: a governed region of an AI outside the HRE and not allied to a hum
 		{ "set_character_immortality", "character_cqi:901", false },
 	})
 	eq(last_note(m, "region_transfer"), { "region_transfer", "done" })
-	eq(notes(m, "region_transfer")[2], { "region_transfer", "region=r_bav_2", "from=" .. BAVARIA, "to=" .. POLAND, "governor=901" })
+	eq(notes(m, "region_transfer")[2], { "region_transfer", "region=r_bav_2", "from=" .. BAVARIA, "to=" .. POLAND })
 	eq(#m.env.TEMP_IMMORTAL_CHARACTERS, 0)
 	round(m, 4)
 	eq(#entries(m.log, "transfer_region_to_faction"), 1)
@@ -357,7 +357,7 @@ test("turn 3: a neighbouring region held by rebels is passed over, and the rebel
 	m.set_allied(POLAND, FRANCE, true)
 	rounds(m, 1, 3)
 	eq(entries(m.log, "transfer_region_to_faction"), {})
-	eq(last_note(m, "region_transfer"), { "region_transfer", "waiting", "no_governed_region" })
+	eq(last_note(m, "region_transfer"), { "region_transfer", "waiting", "no_region" })
 end)
 
 test("turn 3: the transfer is not postponed by a stale FACTION_TURN, and runs after FactionTurnStart_Global whoever moved last", function()
@@ -369,8 +369,8 @@ test("turn 3: the transfer is not postponed by a stale FACTION_TURN, and runs af
 	eq(#entries(m.log, "transfer_region_to_faction"), 1)
 end)
 
-test("turn 3: no governed region yet waits and tries at each next turn to turn 6, then gives up", function()
-	local m = machine({ governors = {} })
+test("turn 3: no region to hand over yet waits and tries at each next turn to turn 6, then gives up", function()
+	local m = machine({ bavaria_regions = { "r_bav_1" } })
 	rounds(m, 1, 6)
 	eq(entries(m.log, "transfer_region_to_faction"), {})
 	local waiting, gave_up = 0, 0
@@ -379,16 +379,16 @@ test("turn 3: no governed region yet waits and tries at each next turn to turn 6
 		if e[2] == "gave_up" then gave_up = gave_up + 1 end
 	end
 	eq({ waiting, gave_up }, { 3, 1 })
-	eq(last_note(m, "region_transfer"), { "region_transfer", "gave_up", "no_governed_region" })
+	eq(last_note(m, "region_transfer"), { "region_transfer", "gave_up", "no_region" })
 	round(m, 7)
 	eq(#notes(m, "region_transfer"), 8)
 end)
 
 test("turn 3: never a capital, an HRE member's region, a human's ally, a region with no neighbour of another AI", function()
-	local capital = machine({ governors = { r_bav_1 = 902 } })
+	local capital = machine()
 	rounds(capital, 1, 3)
-	eq(entries(capital.log, "transfer_region_to_faction"), {})
-	local lonely = machine({ bavaria_regions = { "r_bav_1", "r_bav_3", "r_bav_2" }, governors = { r_bav_3 = 903 } })
+	eq(entries(capital.log, "transfer_region_to_faction"), { { "transfer_region_to_faction", "r_bav_2", POLAND } })
+	local lonely = machine({ bavaria_regions = { "r_bav_1", "r_bav_3" } })
 	rounds(lonely, 1, 3)
 	eq(entries(lonely.log, "transfer_region_to_faction"), {})
 	local allied = machine({ factions = (function()
@@ -831,17 +831,17 @@ test("a save and load keeps the pack active and every scenario that ran done, an
 end)
 
 test("a save in the middle of a waiting scenario keeps its attempt for the turn: it is not tried twice in one round, and tried again the next", function()
-	local m, env = machine({ governors = {} })
+	local m, env = machine({ bavaria_regions = { "r_bav_1" } })
 	rounds(m, 1, 3)
 	m.save()
-	local m2, env2 = machine({ governors = {}, saved = m.saved })
+	local m2, env2 = machine({ bavaria_regions = { "r_bav_1" }, saved = m.saved })
 	eq(env2.MK1212_TESTTRIGGER_TRIED.region_transfer, 3)
 	eq(env2.MK1212_TESTTRIGGER_DONE.region_transfer, nil)
 	m2.set_turn(3)
 	turn_start(m2, PISA)
 	eq(notes(m2, "region_transfer"), {})
 	round(m2, 4)
-	eq(notes(m2, "region_transfer"), { { "region_transfer", "begin" }, { "region_transfer", "waiting", "no_governed_region" } })
+	eq(notes(m2, "region_transfer"), { { "region_transfer", "begin" }, { "region_transfer", "waiting", "no_region" } })
 end)
 
 test("a scenario whose whole window went by without a human turn start is closed with a note and never runs", function()
