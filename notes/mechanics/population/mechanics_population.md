@@ -95,7 +95,7 @@
 - **Confidence reason:** upstream's code unchanged, pure arithmetic in index order, tested on two machines and against SP.
 - **In-game:** not yet tested. Only a settlement past 1,000,001 shows it.
 
-### POP-12 LOW — The loot and sack decisions fail for a character with no region (1212's own)
+### POP-12 LOW â€” The loot and sack decisions fail for a character with no region (1212's own)
 - **Where:** `CharacterPerformsOccupationDecisionLootSack_Population` (`mechanics_population.lua:479`, `original/` the same): `SackExploitCheck_Population(context:character():region():name())`. The line before it says the character's own region may be wrong at sea or across a strait, and takes the closest region from the position instead; the exploit check still asked the character's own region.
 - **Seen:** rig 2026-11-28 14:04, 3 `SERR` on turn 4 (`mk_fact_aragon`), identical on both PCs: `attempt to call method 'name' (a nil value)`.
 - **Status:** FIXED (2026-11-28) | Confidence: MEDIUM

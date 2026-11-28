@@ -36,7 +36,7 @@
 - Why it breaks MP: each time a human takes the throne, duplicate handlers pile up, so the timer decrements twice and the choice outcomes apply twice. It is deterministic across machines, but a reloaded session starts with one handler while a session that kept running has several. Rejoin/reload then diverges from a session that never reloaded.
 - Fix direction: register once, unconditionally, and check the emperor faction inside the handler.
 
-### HREV-5 LOW — `PanelOpenedCampaign_HRE_Events` fails on Player2 only: a UI component lookup answers a boolean (recorded 2026-11-28, not fixed)
+### HREV-5 LOW â€” `PanelOpenedCampaign_HRE_Events` fails on Player2 only: a UI component lookup answers a boolean (recorded 2026-11-28, not fixed)
 - Rig 2026-11-28 14:04, 8 `SERR` on Player2 only (Pisa, turn 10): `mechanics_hre_events.lua:318: attempt to index local 'option1_effect1_text_uic' (a boolean value)`. UI text only (the event dilemma's option texts), no model state, so not a desync. The file is in `src/`; the component was not found on that PC's panel, cause not known. Not fixed.
 
 ## Safe local-only uses

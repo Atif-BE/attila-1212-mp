@@ -99,7 +99,7 @@
 - **Where:** `original/campaigns/main_attila/common/mk1212_common.lua:86-89` registers the `RegionRebels` listener `function(context) RegionRebels_Global(context) end`. No 1212 file defines `RegionRebels_Global`.
 - **Effect:** every `RegionRebels` event raises "attempt to call global 'RegionRebels_Global' (a nil value)", and EH-1 catches it. No state changes. Removing the listener, or defining a no-op, would only silence the error, so it's left as is unless the noise matters.
 
-### COM-10 LOW — `FactionIsAlive("rebels")` fails: the rebels' faction object has no `has_home_region` (1212's own bug)
+### COM-10 LOW â€” `FactionIsAlive("rebels")` fails: the rebels' faction object has no `has_home_region` (1212's own bug)
 - **Where:** `FactionIsAlive` (`mk1212_common.lua:407`, redefined identically in `civil_war_fix.lua:85`, which loads last and wins; see CWF-1, CWF-3).
 - **Seen:** rig 2026-11-28 14:04 (2 instances, 1 PC), 15 `SERR` on each PC, one per `rebels` turn start: `FactionTurnStart_Pope_College` -> `Update_Friends_Bundle_Pope_College` (`mechanics_pope_college.lua:743`) -> `FactionIsAlive("rebels")`: `attempt to call method 'has_home_region' (a nil value)`. The `rebels` faction gets turn starts and owns regions (four desert regions) but is not in `world:faction_list()`, and `faction_by_key("rebels")` gives an object with a name and little else.
 - **Status:** FIXED (2026-11-28) | Confidence: MEDIUM

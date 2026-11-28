@@ -32,7 +32,7 @@
 - Why it desyncs / breaks MP: deterministic (same event on all machines; the save value drives reload). Fragile only if the two registration paths ever both run in one session (they don't: Initializer runs once at first tick, before any restoration). Also SP-only `Add_Decision("restore_roman_empire")` at `:127-133` uses `is_human()` correctly.
 - Fix direction: keep; test reload after restoration registers listeners exactly once.
 
-### KBYZ-4 LOW — `Constantinople_Check_Occupied` fails for a character with no region (recorded 2026-11-28, not fixed)
+### KBYZ-4 LOW â€” `Constantinople_Check_Occupied` fails for a character with no region (recorded 2026-11-28, not fixed)
 - **Where:** `src/.../kingdom_byzantium.lua:118` and `:122` (`context:character():region():name()` in the `CharacterEntersGarrison` listener), the same in `original/`. Rig 2026-11-28 14:04: `attempt to call method 'name' (a nil value)`, 41 times, identical on both PCs. The file is in `src/` (our MP choice), so it is ours to fix; it is the character-with-no-region class (POP-10, POP-12). The failure only skips a check that had nothing to do for that character. A fix is `has_region()` before both reads (the tests' fake characters need `has_region`). Not done: no effect on the game.
 
 ## Dependencies

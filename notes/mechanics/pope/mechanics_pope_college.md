@@ -159,7 +159,7 @@ The conclave runs in MP as in SP, with "the player" read as "each human".
 - **Fix:** in MP the key is `winner|helper`. Expire takes only its own faction's entries. SP keeps the winner-only key, and its entries are read as before (`src/...:3001-3041`).
 - **Proof:** "S-014 MP: two humans who helped elect the same realm's man each have its goodwill, and each one's ends at its own turn start" (red against upstream's key).
 
-### PCOL-10 HIGH (U1, R1) — The tie draws could be made by a UI call, on one PC (see PUI-8)
+### PCOL-10 HIGH (U1, R1) â€” The tie draws could be made by a UI call, on one PC (see PUI-8)
 - **Where:** `Get_Tie_Roll_Pope_College` (`mechanics_pope_college.lua:2355`) draws `cm:random_number(1000)` the first time a realm is compared on a tie; `Get_Conclave_Candidates_Pope_College` (`:2368`) and `Get_Members_Pope_College` (`:922`) run it and prune unless `read_only`.
 - **Status:** FIXED (2026-11-28) | Confidence: MEDIUM
 - **Fix:** the draws are made only on synced paths. `Get_Conclave_Candidates_Pope_College(read_only, roll_ties)` has a second argument that makes a read-only list draw its ties (`Roll_Conclave_Ties_Pope_College`), called from `FactionTurnStart_Pope_College` at each human's turn start while the See is vacant in MP. The ballot (`Hold_Conclave_Pope_College`), `Offer_Votes_Pope_College` and the other synced callers are unchanged, and SP is untouched.
