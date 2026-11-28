@@ -138,6 +138,8 @@ local function session(opts)
 			if c then c.approached = -100 end
 		end
 		-- The Fifth Crusade is long over and the next one not yet due: only a crusade asked for starts.
+		env.LAST_POPE = 1000000 -- no natural succession: the tests below start the succession themselves
+		env.NextPope = function() return nil end
 		env.CURRENT_CRUSADE = 5
 		env.NEXT_CRUSADE_START_TURN = 999
 		env.LAST_CRUSADE_END_TURN = 1
@@ -309,11 +311,19 @@ test("S-013: a successful assassination leaves the See empty until the next huma
 	eq(snapshot(henv), snapshot(cenv))
 
 	for _, m in ipairs({ hm, cm_ }) do turn_start(m, ENGLAND) end
+	eq(henv.POPE_ASSASSINATION_SUCCESSION, "")
+	eq(henv.Is_Sede_Vacante_Pope_College(), true) -- the conclave (S-014) elects the successor
+	eq(snapshot(henv), snapshot(cenv))
+	for r = 1, 15 do
+		if not henv.Is_Sede_Vacante_Pope_College() then break end
+		for _, m in ipairs({ hm, cm_ }) do m.set_turn(30 + r) end
+		for _, m in ipairs({ hm, cm_ }) do turn_start(m, FRANCE) end
+		for _, m in ipairs({ hm, cm_ }) do turn_start(m, ENGLAND) end
+	end
 	local kills = only(hm, { "kill_character" }, from)
 	eq(#kills, 1)
 	eq(kills[1][4], true) -- queued
 	eq(#only(hm, { "spawn_character_into_family_tree" }, from), 1)
-	eq(henv.POPE_ASSASSINATION_SUCCESSION, "")
 	eq(henv.Is_Sede_Vacante_Pope_College(), false)
 	eq(henv.CURRENT_POPE, pope)
 	eq_log(hm.log, cm_.log)
@@ -334,7 +344,12 @@ test("S-013: an assassination's pending succession survives a save and load, and
 	eq(env2.POPE_ASSASSINATION_SUCCESSION, FRANCE)
 	local from = #m2.log + 1
 	turn_start(m2, ENGLAND)
-	turn_start(m2, FRANCE)
+	for r = 1, 15 do
+		if not env2.Is_Sede_Vacante_Pope_College() then break end
+		m2.set_turn(30 + r)
+		turn_start(m2, FRANCE)
+		turn_start(m2, ENGLAND)
+	end
 	eq(#only(m2, { "kill_character" }, from), 1)
 	eq(env2.POPE_ASSASSINATION_SUCCESSION, "")
 	local _, m3, env3 = session()
