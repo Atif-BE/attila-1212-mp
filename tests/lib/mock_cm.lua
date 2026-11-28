@@ -405,6 +405,19 @@ function Mock.new(opts)
 		table.insert(regions, region)
 		region_by_key[key] = region
 	end
+	-- opts.rebel_regions: owned by "rebels", which the engine keeps out of faction_list (rig, 2026-11-28)
+	for _, key in ipairs(opts.rebel_regions or {}) do
+		local rebels = strict("faction", {
+			name = function() return "rebels" end,
+			is_null_interface = function() return false end,
+		})
+		local region = strict("region", {
+			name = function() return key end,
+			owning_faction = function() return rebels end,
+		})
+		table.insert(regions, region)
+		region_by_key[key] = region
+	end
 	local region_manager = strict("region_manager", {
 		region_list = function() return list_of(regions, "region_list") end,
 		region_by_key = function(_, key)

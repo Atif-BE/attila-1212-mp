@@ -72,3 +72,13 @@ The old scenarios (HRE reforms and decrees, Buffer States, occupation wars, the 
 - Accepting the pretender claim at `hre_pretender` is a war between the two humans.
 
 **Review:** none yet (the first rig run is S-018).
+
+## Rig, 2026-11-28 13:36 (2 instances, 1 PC): crash on turn 3, fixed
+
+Host France, client Pisa. `college_ready` (turn 2) and `pope_money` (turn 3) ran with the same notes on both PCs. `region_transfer` then stopped on both PCs with `mk1212_mp_testtrigger.lua:202: attempt to index local 'faction' (a nil value)`, and both games crashed about 20 log lines later. From the error line on, the tracer's turn column held `function: ...` on both PCs, so the script state was already broken.
+
+**Cause.** A few desert regions (`att_reg_arabia_magna_dumatha`, `att_reg_phazania_garama`, `att_reg_arabia_felix_zafar`, `att_reg_libya_augila`) are owned by `rebels`, which is not in the world's `faction_list` (tracer snapshot, turn 3). The scan took `rebels` as a possible receiver once a region's other neighbours were refused, and looked it up with `faction_by_key`. Whether the crash came from that lookup or from the Lua error after it is not known; neither happens any more.
+
+**Fix.** A receiver is only looked up when its key is in `faction_list`, and a missing faction is refused. Test: "a neighbouring region held by rebels is passed over" (`tests/testtrigger_test.lua`; mock option `rebel_regions`).
+
+**Rule for this pack.** Only call `faction_by_key` with keys taken from `faction_list` or from 1212's own tables, never with an owner name read off a region.

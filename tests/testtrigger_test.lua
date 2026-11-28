@@ -23,7 +23,7 @@ local MISSING_REGIONS = { "att_reg_gallaecia_bracara", "att_reg_liguria_segusio"
 local ADJACENCY = {
 	[ROME] = { FIORENTIA, NEAPOLIS },
 	[FIORENTIA] = { ROME },
-	r_bav_2 = { "r_sax_1", "r_pol_1" },
+	r_bav_2 = { "r_reb_1", "r_sax_1", "r_pol_1" },
 	r_pol_1 = { "r_bav_2" },
 	r_bav_1 = { "r_pol_1" },
 }
@@ -66,7 +66,7 @@ end
 local function machine(opts)
 	opts = opts or {}
 	local m = Mock.new({ multiplayer = true, local_faction = opts.local_faction or FRANCE, turn = opts.turn or 1, seed = opts.seed or 7,
-		factions = opts.factions or world(opts), adjacency = ADJACENCY, missing_regions = MISSING_REGIONS, missing_factions = { "nil" } })
+		factions = opts.factions or world(opts), adjacency = ADJACENCY, missing_regions = MISSING_REGIONS, rebel_regions = opts.rebel_regions, missing_factions = { "nil" } })
 	m.cm.make_region_visible_in_shroud = function() end
 	m.cm.ui_root = function() return { Find = function() return nil end } end
 	local scripts = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua" }
@@ -350,6 +350,14 @@ test("turn 3: a governed region of an AI outside the HRE and not allied to a hum
 	eq(#m.env.TEMP_IMMORTAL_CHARACTERS, 0)
 	round(m, 4)
 	eq(#entries(m.log, "transfer_region_to_faction"), 1)
+end)
+
+test("turn 3: a neighbouring region held by rebels is passed over, and the rebels are never looked up as a faction", function()
+	local m = machine({ rebel_regions = { "r_reb_1" } })
+	m.set_allied(POLAND, FRANCE, true)
+	rounds(m, 1, 3)
+	eq(entries(m.log, "transfer_region_to_faction"), {})
+	eq(last_note(m, "region_transfer"), { "region_transfer", "waiting", "no_governed_region" })
 end)
 
 test("turn 3: the transfer is not postponed by a stale FACTION_TURN, and runs after FactionTurnStart_Global whoever moved last", function()

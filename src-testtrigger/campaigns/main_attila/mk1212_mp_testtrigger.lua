@@ -199,6 +199,10 @@ local function Scenario_Pope_Money()
 end
 
 local function Region_Transfer_Party_Ok(faction, humans)
+	if not faction then
+		return false;
+	end
+
 	local name = faction:name();
 
 	if faction:is_human() or faction:is_horde() or FactionIsAlive(name) ~= true or name == papacy_key() or name == "rebels" or string.find(name, "separatist", 1, true) then
@@ -261,7 +265,7 @@ local function Region_Transfer_Candidate()
 					local receivers = Region_Neighbour_Owners(region, names[i]);
 
 					for k = 1, #receivers do
-						if Region_Transfer_Party_Ok(faction_by_key(receivers[k]), humans) then
+						if in_list(names, receivers[k]) and Region_Transfer_Party_Ok(faction_by_key(receivers[k]), humans) then
 							return region_names[j], names[i], receivers[k], region:governor():command_queue_index();
 						end
 					end
