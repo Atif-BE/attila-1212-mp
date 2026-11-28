@@ -25,6 +25,7 @@ local ADJACENCY = {
 	[FIORENTIA] = { ROME },
 	r_bav_2 = { "r_sax_1", "r_pol_1" },
 	r_pol_1 = { "r_bav_2" },
+	r_bav_1 = { "r_pol_1" },
 }
 
 local function world(opts)
@@ -130,6 +131,8 @@ local function machine(opts)
 		env.mkHRE:Add_Faction_Listeners()
 		env.Add_MK1212_Common_Listeners()
 		env.Add_Pope_Listeners()
+		m.ui_created()
+		m.first_tick()
 
 		if not opts.saved then
 			for _, name in ipairs({ FRANCE, PISA, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, JERUSALEM }) do env.FACTION_POPE_FAVOUR[name] = 5 end
@@ -146,13 +149,13 @@ local function faction(m, key) return m.cm:model():world():faction_by_key(key) e
 
 local function turn_start(m, key)
 	local f = faction(m, key)
-	m.env.FACTION_TURN = key
 	table.insert(m.log, { "turn_start", key })
 	m.fire("FactionTurnStart", { faction = function() return f end })
 end
 
 local function turn_end(m, key)
 	local f = faction(m, key)
+	table.insert(m.log, { "turn_end", key })
 	m.fire("FactionTurnEnd", { faction = function() return f end })
 end
 
@@ -325,22 +328,36 @@ test("turn 3: an excommunicated human is skipped, and a vacant See ends the scen
 	eq(last_note(m2, "pope_money"), { "pope_money", "gave_up", "see_vacant" })
 end)
 
-test("turn 3: a governed region of an AI outside the HRE and not allied to a human goes to its neighbour, and the governor's immortality ends at that turn's end", function()
+test("turn 3: a governed region of an AI outside the HRE and not allied to a human goes to its neighbour after 1212's turn start, and the governor's immortality ends at that human's turn end", function()
 	local m = machine()
 	rounds(m, 1, 2)
+	local from = #m.log
 	round(m, 3, { FRANCE })
 	local log = {}
-	for _, e in ipairs(m.log) do
-		if e[1] == "set_character_immortality" or e[1] == "transfer_region_to_faction" then table.insert(log, e) end
+	for i = from + 1, #m.log do
+		local e = m.log[i]
+		if e[1] == "set_character_immortality" or e[1] == "transfer_region_to_faction" or e[1] == "turn_start" or e[1] == "turn_end" then table.insert(log, e) end
 	end
 	eq(log, {
+		{ "turn_start", FRANCE },
 		{ "set_character_immortality", "character_cqi:901", true },
 		{ "transfer_region_to_faction", "r_bav_2", POLAND },
+		{ "turn_end", FRANCE },
 		{ "set_character_immortality", "character_cqi:901", false },
 	})
 	eq(last_note(m, "region_transfer"), { "region_transfer", "done" })
 	eq(notes(m, "region_transfer")[2], { "region_transfer", "region=r_bav_2", "from=" .. BAVARIA, "to=" .. POLAND, "governor=901" })
+	eq(#m.env.TEMP_IMMORTAL_CHARACTERS, 0)
 	round(m, 4)
+	eq(#entries(m.log, "transfer_region_to_faction"), 1)
+end)
+
+test("turn 3: the transfer is not postponed by a stale FACTION_TURN, and runs after FactionTurnStart_Global whoever moved last", function()
+	local m, env = machine()
+	rounds(m, 1, 2)
+	env.FACTION_TURN = BAVARIA
+	round(m, 3, { FRANCE })
+	eq(env.REGION_TO_TRANSFER, nil)
 	eq(#entries(m.log, "transfer_region_to_faction"), 1)
 end)
 
@@ -360,12 +377,12 @@ test("turn 3: no governed region yet waits and tries at each next turn to turn 6
 end)
 
 test("turn 3: never a capital, an HRE member's region, a human's ally, a region with no neighbour of another AI", function()
-	local cases = {
-		{ governors = { r_bav_1 = 902, r_bav_2 = nil } },
-	}
-	local m = machine({ governors = cases[1].governors })
-	rounds(m, 1, 3)
-	eq(entries(m.log, "transfer_region_to_faction"), {})
+	local capital = machine({ governors = { r_bav_1 = 902 } })
+	rounds(capital, 1, 3)
+	eq(entries(capital.log, "transfer_region_to_faction"), {})
+	local lonely = machine({ bavaria_regions = { "r_bav_1", "r_bav_3", "r_bav_2" }, governors = { r_bav_3 = 903 } })
+	rounds(lonely, 1, 3)
+	eq(entries(lonely.log, "transfer_region_to_faction"), {})
 	local allied = machine({ factions = (function()
 		local f = world()
 		f[1].allies = { BAVARIA }
@@ -467,14 +484,22 @@ test("turn 6: the Pope backs the first Catholic human, the Fifth Crusade counts 
 	eq(script_errors(m), {})
 end)
 
-test("turn 6: a human the Pope already backs keeps his backing, and a crusade already under way is left alone", function()
+test("turn 6: the human the Pope already backs keeps his backing unless he is next to Rome; a crusade already under way is left alone", function()
 	local m, env = machine()
 	without_conclave(m, env)
 	rounds(m, 1, 5)
-	env.Set_Papal_Controller(PISA)
+	env.Set_Papal_Controller(FRANCE)
 	round(m, 6)
-	eq(env.POPE_CONTROLLING_FACTION, PISA)
-	eq(notes(m, "crusade_ready")[2][2], "backer=" .. PISA)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(notes(m, "crusade_ready")[2][2], "backer=" .. FRANCE)
+	local near, near_env = machine()
+	without_conclave(near, near_env)
+	rounds(near, 1, 5)
+	near_env.Set_Papal_Controller(PISA)
+	round(near, 6)
+	eq(near_env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(notes(near, "crusade_ready")[2][2], "backer=" .. FRANCE)
+	eq(near_env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
 	local m2, env2 = machine()
 	without_conclave(m2, env2)
 	rounds(m2, 1, 5)
@@ -514,14 +539,34 @@ test("turn 6: with the See still vacant it waits; once a Pope reigns the crusade
 	eq(#notes(late, "crusade_ready"), 8)
 end)
 
-test("turns 4-9: with the real College a Pope is seated and the crusade is made ready, whichever human the Pope ends up backing", function()
+test("turns 4-9: with the real College a Pope is seated and the crusade is made ready, and the backer is never the human next to Rome", function()
 	local m, env = machine()
 	rounds(m, 1, 9)
 	eq(env.Is_Sede_Vacante_Pope_College(), false)
 	eq(last_note(m, "crusade_ready"), { "crusade_ready", "done" })
-	local backer = env.POPE_CONTROLLING_FACTION
-	eq(backer == FRANCE or backer == PISA, true)
-	eq(env.Get_Crusade_Request_Pope_College(backer).allowed, true)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+end)
+
+test("turns 2-9: a Pope who backs Pisa (a bribe on turn 2) is made to back France, so that Pisa's war with the Pope cannot end the crusade", function()
+	local m, env = machine()
+	rounds(m, 1, 2)
+	env.Set_Papal_Controller(PISA)
+	rounds(m, 3, 9)
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+end)
+
+test("turn 6: when the only Catholic human is next to Rome there is no backer to choose: the scenario skips and says why", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	rounds(m, 1, 5)
+	env.FACTION_EXCOMMUNICATED[FRANCE] = true
+	round(m, 6)
+	eq(notes(m, "crusade_ready")[2], { "crusade_ready", "skipped", "no_human_apart_from_rome_neighbour" })
+	eq(env.CURRENT_CRUSADE, 4)
+	eq(env.POPE_CONTROLLING_FACTION, PAPACY)
 end)
 
 test("turn 6: a crusade the College allows is started by Call a Crusade through the College's own function, against the Ayyubids", function()
@@ -537,41 +582,92 @@ test("turn 6: a crusade the College allows is started by Call a Crusade through 
 	eq(env.POPE_CRUSADE_REQUESTED, env.CURRENT_POPE)
 end)
 
-test("turn 6: a human next to Rome gets a war with the Papal States at its own turn start, kept across a save, and only once", function()
+test("turn 7: a human next to Rome gets a war with the Papal States at its own turn start, kept across a save, and only once", function()
 	local m, env = machine()
 	without_conclave(m, env)
-	rounds(m, 1, 5)
-	m.set_turn(6)
+	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(m, 1, 6)
+	m.set_turn(7)
 	turn_start(m, FRANCE)
 	eq(notes(m, "rome_ready"), { { "rome_ready", "begin" }, { "rome_ready", "human=" .. PISA, "target=" .. PAPACY }, { "rome_ready", "done" } })
 	eq(entries(m.log, "force_declare_war"), {})
 	m.save()
 	local m2, env2 = machine({ saved = m.saved, local_faction = PISA })
-	m2.set_turn(6)
+	m2.set_turn(7)
 	turn_start(m2, PISA)
 	eq(entries(m2.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY } })
 	eq(notes(m2, "pending_war"), { { "pending_war", "human=" .. PISA, "target=" .. PAPACY } })
 	turn_start(m2, PISA)
 	eq(#entries(m2.log, "force_declare_war"), 1)
-	round(m2, 7)
+	round(m2, 8)
 	eq(#entries(m2.log, "force_declare_war"), 1)
 end)
 
-test("turn 6: no human next to Rome, Rome not the Pope's, or already at war: nothing is declared, and the note says why", function()
+test("turn 7: rome_ready comes a round after crusade_ready, so the crusade can be called and joined before Pisa is excommunicated", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(m, 1, 6)
+	eq(#entries(m.log, "force_declare_war"), 0)
+	eq(notes(m, "rome_ready"), {})
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	round(m, 7)
+	eq(entries(m.log, "force_declare_war")[1], { "force_declare_war", PISA, PAPACY })
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+end)
+
+test("turn 7: with the See vacant or a Rome dilemma waiting rome_ready waits, goes on once a Pope reigns, and gives up after turn 9", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(m, 1, 6)
+	env.CONCLAVE_VACANCY_TURN = 6
+	env.CONCLAVE_LAST_BALLOT_TURN = 100
+	round(m, 7)
+	eq(last_note(m, "rome_ready"), { "rome_ready", "waiting", "see_vacant_or_rome_pending" })
+	eq(entries(m.log, "force_declare_war"), {})
+	env.End_Sede_Vacante_Pope_College()
+	round(m, 8)
+	eq(notes(m, "rome_ready")[4], { "rome_ready", "human=" .. PISA, "target=" .. PAPACY })
+	eq(last_note(m, "rome_ready"), { "rome_ready", "done" })
+	eq(entries(m.log, "force_declare_war")[1], { "force_declare_war", PISA, PAPACY })
+
+	local late, late_env = machine()
+	without_conclave(late, late_env)
+	late_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(late, 1, 6)
+	late_env.CONCLAVE_VACANCY_TURN = 6
+	late_env.CONCLAVE_LAST_BALLOT_TURN = 100
+	rounds(late, 7, 9)
+	eq(last_note(late, "rome_ready"), { "rome_ready", "gave_up", "see_vacant_or_rome_pending" })
+	eq(entries(late.log, "force_declare_war"), {})
+	round(late, 10)
+	eq(#notes(late, "rome_ready"), 6)
+
+	local pending, pending_env = machine()
+	without_conclave(pending, pending_env)
+	pending_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(pending, 1, 6)
+	pending_env.Rome_Dilemma_Pending_Pope = function() return true end
+	round(pending, 7)
+	eq(last_note(pending, "rome_ready"), { "rome_ready", "waiting", "see_vacant_or_rome_pending" })
+end)
+
+test("turn 7: no human next to Rome, Rome not the Pope's, or already at war: nothing is declared, and the note says why", function()
 	local m = machine({ factions = (function()
 		local f = world()
 		f[2].regions = { "att_reg_mediterraneus_occidentalis_caralis" }
 		return f
 	end)() })
-	rounds(m, 1, 6)
+	rounds(m, 1, 7)
 	eq(notes(m, "rome_ready")[2], { "rome_ready", "skipped", "no_human_next_to_rome" })
 	eq(entries(m.log, "force_declare_war"), {})
 
 	local owned = machine()
 	owned.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
-	rounds(owned, 1, 5)
-	owned.set_turn(6)
-	owned.cm:model():world():faction_by_key(PAPACY)
+	owned.env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(owned, 1, 6)
+	owned.set_turn(7)
 	owned.set_region_owner(ROME, SICILY)
 	turn_start(owned, FRANCE)
 	eq(last_note(owned, "rome_ready"), { "rome_ready", "done" })
@@ -579,19 +675,21 @@ test("turn 6: no human next to Rome, Rome not the Pope's, or already at war: not
 
 	local war = machine()
 	war.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
-	rounds(war, 1, 5)
+	war.env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(war, 1, 6)
 	war.set_war(PISA, PAPACY, true)
-	round(war, 6)
+	round(war, 7)
 	eq(notes(war, "rome_ready")[2], { "rome_ready", "human=" .. PISA, "already_at_war" })
 	eq(entries(war.log, "force_declare_war"), {})
 end)
 
-test("turn 6: a target that became an ally or an enemy by the human's turn start gets no war, and says so", function()
+test("turn 7: a target that became an ally or an enemy by the human's turn start gets no war, and says so", function()
 	for _, case in ipairs({ "allied", "war" }) do
 		local m, env = machine()
 		env.MK1212_TESTTRIGGER_DONE.pope_succession = true
-		rounds(m, 1, 5)
-		m.set_turn(6)
+		env.MK1212_TESTTRIGGER_DONE.hre_election = true
+		rounds(m, 1, 6)
+		m.set_turn(7)
 		turn_start(m, FRANCE)
 		if case == "allied" then m.set_allied(PISA, PAPACY, true) else m.set_war(PISA, PAPACY, true) end
 		turn_start(m, PISA)
