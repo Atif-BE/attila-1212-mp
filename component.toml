@@ -214,7 +214,7 @@ status = "testing"
 targets = ["win-steam-32", "win-gog-32", "mac-feral-161", "mac-appstore", "linux64-feral-beta"]
 mp_safe = "yes"
 docs = "notes/common/mk1212_common.md"
-touches = { pack_files = ["campaigns/main_attila/common/mk1212_common.lua", "campaigns/main_attila/common/mk1212_vassal_tracking.lua", "campaigns/main_attila/mechanics/mechanics_war_weariness.lua"] }
+touches = { pack_files = ["campaigns/main_attila/common/mk1212_common.lua", "campaigns/main_attila/common/mk1212_vassal_tracking.lua", "campaigns/main_attila/mechanics/mechanics_war_weariness.lua", "campaigns/main_attila/civil_war_fix.lua"] }
 
 [[component]]
 id = "invasions"

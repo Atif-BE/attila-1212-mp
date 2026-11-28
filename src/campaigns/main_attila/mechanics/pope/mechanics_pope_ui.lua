@@ -1790,7 +1790,14 @@ end
 function Populate_College_Panel_Pope_UI(panel_uic)
 	local list_box_uic = Find_UI_Pope(panel_uic, "list_box");
 	local papacy = cm:model():world():faction_by_key(PAPAL_STATES_KEY);
-	local members, parties = Get_Conclave_Candidates_Pope_College();
+	local members, parties;
+
+	if cm:is_multiplayer() then
+		members, parties = Peek_Conclave_Candidates_Pope_College();
+	else
+		members, parties = Get_Conclave_Candidates_Pope_College();
+	end
+
 	local player_faction_name = cm:get_local_faction();
 	local curia_key = nil;
 	local listed = {};

@@ -237,7 +237,7 @@ function TimeTrigger_Timurid_Invasion(context)
 		for i = 1, #REGIONS_ILKHANATE do
 			local region = cm:model():world():region_manager():region_by_key(REGIONS_ILKHANATE[i]);
 		
-			if region:owning_faction():name() ~= TIMURIDS_KEY and region:owning_faction():name() ~= TIMURIDS_KEY then
+			if not region:owning_faction():is_null_interface() and region:owning_faction():name() ~= "rebels" and region:owning_faction():name() ~= TIMURIDS_KEY then
 				if region:owning_faction():at_war_with(timurids) == false and region:owning_faction():allied_with(timurids) == false then
 					cm:force_declare_war(TIMURIDS_KEY, region:owning_faction():name());
 					SetFactionsHostile(TIMURIDS_KEY, region:owning_faction():name());

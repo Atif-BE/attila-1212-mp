@@ -184,3 +184,25 @@ test("POP-6: in SP a disband at sea refunds the unit to the faction's closest po
 	eq(env.POPULATION_REGIONS_MANPOWER[P.REGIONS[1]][3], before + 130)
 	eq(errors(m), {})
 end)
+
+-- POP-12: the loot and sack decisions take the sack-exploit key from the character's own region, which a character with no region lacks.
+
+for _, event in ipairs({ "CharacterPerformsOccupationDecisionLoot", "CharacterPerformsOccupationDecisionSack" }) do
+	for _, original in ipairs({ true, false }) do
+		test("POP-12: " .. event .. " by a general with no region " .. (original and "raises in 1212's file" or "reduces the closest region once and errors nowhere"), function()
+			local m, env = started({ original = original, host_forces = at_sea_forces() })
+			local closest = env.FindClosestRegion(1, 1, "none"):name()
+			local before = env.POPULATION_REGIONS_POPULATIONS[closest][1]
+			if original then
+				raises(function() m.fire(event, character_context(env, P.HOST_GENERAL)) end, "method name called on a null interface")
+			else
+				m.fire(event, character_context(env, P.HOST_GENERAL))
+				eq(errors(m), {})
+				local after = env.POPULATION_REGIONS_POPULATIONS[closest][1]
+				eq(after, math.floor(before * 0.80))
+				m.fire(event, character_context(env, P.HOST_GENERAL))
+				eq(env.POPULATION_REGIONS_POPULATIONS[closest][1], after)
+			end
+		end)
+	end
+end

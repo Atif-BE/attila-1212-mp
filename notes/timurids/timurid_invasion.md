@@ -56,5 +56,9 @@
 - **Confidence reason:** as MONG-7.
 - **In-game:** not yet tested
 
+### TIM-6 LOW — The war on the Ilkhanate's owners asks the rebels (or a destroyed owner) for diplomacy (1212's own)
+- **Where:** `TimeTrigger_Timurid_Invasion` (`timurid_invasion.lua:238-246`): `region:owning_faction():at_war_with(...)` and `allied_with(...)` for every region of the zone. The rebels' faction object has no `allied_with` (rig 2026-11-28, see COM-10), and a razed region has a null owner. The Mongol invasion already skips both (`mongol_invasion.lua:131`).
+- **Status:** FIXED (2026-11-28) | Confidence: MEDIUM (not seen in game: the war comes at turn 337). **Fix:** the same guard as the Mongols' (null owner, `rebels`). **Proof:** `tests/timurids/timurid_invasion_test.lua`, "E1".
+
 ## Dependencies
 - `HUMAN_FACTIONS` (common, model-derived), `REGIONS_ILKHANATE` (kingdoms/list_regions.lua), `TIMURID_SPAWN_ZONE`/army strings (timurids/timurid_lists.lua, data only), `SetFactionsHostile` (common).

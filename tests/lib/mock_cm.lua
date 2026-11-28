@@ -405,9 +405,17 @@ function Mock.new(opts)
 		table.insert(regions, region)
 		region_by_key[key] = region
 	end
+	-- opts.rebels_object: faction_by_key("rebels") and every owner/participant named "rebels" is this object, which has a name and
+	-- little else: any other method is nil, as the engine answered on the rig (has_home_region, allied_with; 2026-11-28).
+	local rebels_object = opts.rebels_object and {
+		name = function() return "rebels" end,
+		is_human = function() return false end,
+		state_religion = function() return "att_rel_chr_orthodox" end,
+		is_null_interface = function() return false end,
+	}
 	-- opts.rebel_regions: owned by "rebels", which the engine keeps out of faction_list (rig, 2026-11-28)
 	for _, key in ipairs(opts.rebel_regions or {}) do
-		local rebels = strict("faction", {
+		local rebels = rebels_object or strict("faction", {
 			name = function() return "rebels" end,
 			is_null_interface = function() return false end,
 		})
@@ -433,6 +441,7 @@ function Mock.new(opts)
 		faction_list = function() return list_of(factions, "faction_list") end,
 		faction_by_key = function(_, key)
 			if by_key[key] then return by_key[key] end
+			if key == "rebels" and rebels_object then return rebels_object end
 			for _, missing in ipairs(opts.missing_factions or {}) do
 				if missing == key then return null_interface end
 			end

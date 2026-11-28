@@ -937,6 +937,14 @@ function DilemmaChoiceMadeEvent_Crusades(context)
 	end
 end
 
+function Allied_With_Crusade_Target_Crusades(faction)
+	if faction.allied_with == nil then
+		return false;
+	end
+
+	return faction:allied_with(cm:model():world():faction_by_key(CURRENT_CRUSADE_TARGET_OWNER)) == true;
+end
+
 function CharacterCompletedBattle_Crusades(context)
 	local character = context:character();
 	local character_faction_name = context:character():faction():name();
@@ -968,15 +976,15 @@ function CharacterCompletedBattle_Crusades(context)
 
 	if HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, character_faction_name) then
 		if pending_battle:attacker():faction():name() == character_faction_name then
-			if pending_battle:defender():faction():name() ~= CURRENT_CRUSADE_TARGET_OWNER and pending_battle:defender():faction():allied_with(cm:model():world():faction_by_key(CURRENT_CRUSADE_TARGET_OWNER)) ~= true then
+			if pending_battle:defender():faction():name() ~= CURRENT_CRUSADE_TARGET_OWNER and Allied_With_Crusade_Target_Crusades(pending_battle:defender():faction()) ~= true then
 				return;
 			end
 		elseif pending_battle:defender():faction():name() == character_faction_name then
-			if pending_battle:attacker():faction():name() ~= CURRENT_CRUSADE_TARGET_OWNER and pending_battle:attacker():faction():allied_with(cm:model():world():faction_by_key(CURRENT_CRUSADE_TARGET_OWNER)) ~= true then
+			if pending_battle:attacker():faction():name() ~= CURRENT_CRUSADE_TARGET_OWNER and Allied_With_Crusade_Target_Crusades(pending_battle:attacker():faction()) ~= true then
 				return;
 			end
 		end
-	elseif character_faction_name == CURRENT_CRUSADE_TARGET_OWNER or character:allied_with(cm:model():world():faction_by_key(CURRENT_CRUSADE_TARGET_OWNER)) then
+	elseif character_faction_name == CURRENT_CRUSADE_TARGET_OWNER or Allied_With_Crusade_Target_Crusades(character:faction()) then
 		if pending_battle:attacker():faction():name() == character_faction_name then
 			if not HasValue(CURRENT_CRUSADE_FACTIONS_JOINED, pending_battle:defender():faction():name()) then
 				return;
@@ -986,6 +994,8 @@ function CharacterCompletedBattle_Crusades(context)
 				return;
 			end
 		end
+	else
+		return;
 	end
 
 	if attacker_result == "close_defeat" and defender_result == "close_defeat" then

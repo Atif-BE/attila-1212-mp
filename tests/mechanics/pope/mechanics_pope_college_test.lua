@@ -48,7 +48,7 @@ end
 -- both runs then. pairs: "forward" or "reverse".
 local function machine(opts)
 	local m = Mock.new({ multiplayer = opts.multiplayer, local_faction = opts.local_faction, turn = opts.turn or 2, seed = opts.seed,
-		factions = world(opts.two_humans), missing_regions = MISSING_REGIONS })
+		factions = world(opts.two_humans), missing_regions = MISSING_REGIONS, rebels_object = opts.rebels_object })
 	m.cm.make_region_visible_in_shroud = function() end
 	m.cm.ui_root = function() return { Find = function() return nil end } end
 	local modules = {
@@ -423,4 +423,18 @@ test("S-012 SP: given SP, when the College runs for ten turns with a Pope's deat
 	eq(snapshot(env), snapshot(env_base))
 	ok(env.CURRENT_POPE == 2 and env.CONCLAVE_VACANCY_TURN == 0, "the conclave elected Honorius' successor")
 	ok(#only(ours, { "treasury_mod" }) > 0, "France paid pensions")
+end)
+
+-- E1 (rig 2026-11-28, 15 SERR, one per rebels turn start, identical on both PCs): Update_Friends_Bundle_Pope_College asked FactionIsAlive("rebels"),
+-- whose faction object has no has_home_region, and the rest of the College's turn-start listener was skipped for the rebels.
+test("E1: the rebels' turn start gives the College no error and no bundle, in MP and in SP", function()
+	for _, multiplayer in ipairs({ true, false }) do
+		local m, env = machine({ multiplayer = multiplayer, local_faction = FRANCE, rebels_object = true })
+		listen(m, env)
+		env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
+		fire_turn_start(m, "rebels")
+		for _, e in ipairs(m.log) do
+			ok(e[1] ~= "script_error" and e[1] ~= "apply_effect_bundle" and e[1] ~= "remove_effect_bundle", "rebels turn start logged " .. tostring(e[1]))
+		end
+	end
 end)

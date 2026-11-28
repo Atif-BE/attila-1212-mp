@@ -46,7 +46,7 @@ local function machine(opts)
 	opts = opts or {}
 	local factions = world(opts)
 	local m = Mock.new({ multiplayer = opts.multiplayer ~= false, local_faction = opts.local_faction or FRANCE,
-		turn = opts.turn or 11, new_game = opts.new_game ~= false, difficulty = opts.difficulty, factions = factions })
+		turn = opts.turn or 11, new_game = opts.new_game ~= false, difficulty = opts.difficulty, factions = factions, rebels_object = opts.rebels_object })
 	local scripts = { "common/mk1212_common.lua", "mechanics/pope/mechanics_pope_lists.lua", "mechanics/pope/mechanics_pope_college.lua",
 		"mechanics/pope/mechanics_pope_crusades.lua" }
 	if not opts.original then table.insert(scripts, 2, "common/mk1212_mp_choice.lua") end
@@ -740,7 +740,6 @@ local function general(m, faction_key, cqi, is_leader)
 		has_military_force = function() return true end,
 		military_force = function() return { command_queue_index = function() return cqi end } end,
 		faction = function() return faction(m, faction_key) end,
-		allied_with = function() return false end,
 		is_faction_leader = function() return is_leader end,
 		trait_level = function() return 0 end,
 	}
@@ -761,6 +760,59 @@ test("battles: crusaders and defenders get the same traits on every PC, from eit
 		{ "force_add_trait", "character_cqi:12", "mk_trait_crusades_crusader", true },
 		{ "force_add_trait", "character_cqi:31", "mk_trait_crusades_mujahid", true },
 	})
+end)
+
+-- E1 (rig 2026-11-28, 62 SERR from turn 11, identical on both PCs): a battle against the rebels, whose faction object has no allied_with.
+test("E1: a crusader's battle against the rebels ends the listener quietly, from either battle event, and gives no crusade trait", function()
+	for _, mp in ipairs({ true, false }) do
+		local m, env = machine({ rebels_object = true, multiplayer = mp })
+		begin(m)
+		env.CURRENT_CRUSADE_FACTIONS_JOINED = { FRANCE }
+		for _, event in ipairs({ "CharacterCompletedBattle", "CharacterParticipatedAsSecondaryGeneralInBattle" }) do
+			for _, rebels_attack in ipairs({ false, true }) do
+				m.pending_battle = {
+					has_attacker = function() return true end, has_defender = function() return true end,
+					attacker_battle_result = function() return "heroic_victory" end, defender_battle_result = function() return "crushing_defeat" end,
+					attacker = function() return { faction = function() return faction(m, rebels_attack and "rebels" or FRANCE) end, won_battle = function() return not rebels_attack end } end,
+					defender = function() return { faction = function() return faction(m, rebels_attack and FRANCE or "rebels") end, won_battle = function() return rebels_attack end } end,
+				}
+				m.fire(event, { character = function() return general(m, FRANCE, 11, true) end })
+			end
+		end
+		eq(#calls(m, "force_add_trait"), 0)
+	end
+end)
+
+-- E1 (rig 2026-11-28, 62 SERR from turn 11, identical on both PCs; CRUS-13): the listener called allied_with on the character, which only a faction has.
+test("E1: a battle of a realm that is neither on the crusade nor the target's side ends quietly with no trait, from either battle event", function()
+	local m = machine({ rebels_object = true })
+	begin(m)
+	m.env.CURRENT_CRUSADE_FACTIONS_JOINED = { FRANCE }
+	battle(m, HUNGARY, SWEDEN, true)
+	m.fire("CharacterCompletedBattle", { character = function() return general(m, HUNGARY, 41, false) end })
+	m.fire("CharacterParticipatedAsSecondaryGeneralInBattle", { character = function() return general(m, HUNGARY, 42, false) end })
+	eq(#calls(m, "force_add_trait"), 0)
+end)
+
+test("E1: an ally of the target owner gets the mujahid trait for beating a crusader, and nothing for beating a realm that isn't on the crusade", function()
+	local m = machine({ rebels_object = true })
+	begin(m)
+	m.env.CURRENT_CRUSADE_FACTIONS_JOINED = { FRANCE }
+	m.set_allied(SWEDEN, TARGET, true)
+	battle(m, FRANCE, SWEDEN, false)
+	m.fire("CharacterCompletedBattle", { character = function() return general(m, SWEDEN, 51, false) end })
+	battle(m, HUNGARY, SWEDEN, false)
+	m.fire("CharacterCompletedBattle", { character = function() return general(m, SWEDEN, 52, false) end })
+	eq_log(calls(m, "force_add_trait"), { { "force_add_trait", "character_cqi:51", "mk_trait_crusades_mujahid", true } })
+end)
+
+test("E1: a crusader's battle against the target owner's ally still gives the trait, and the rebels' own battle against the target is left alone", function()
+	local m = machine({ rebels_object = true })
+	begin(m)
+	m.env.CURRENT_CRUSADE_FACTIONS_JOINED = { FRANCE }
+	battle(m, FRANCE, TARGET, true)
+	m.fire("CharacterCompletedBattle", { character = function() return general(m, FRANCE, 11, true) end })
+	eq_log(calls(m, "force_add_trait"), { { "force_add_trait", "character_cqi:11", "mk_trait_crusades_crusader_king", true } })
 end)
 
 test("ancillaries: the roll is the model's, so every PC gives the same ancillaries", function()

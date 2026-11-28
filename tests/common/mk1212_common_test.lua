@@ -245,3 +245,22 @@ test("COM-7: separatist unit lists are identical on machines with different math
 	eq(#a, 8)
 	for _, u in ipairs(a) do ok(u:match("^u_[a-f]$"), "unexpected unit " .. tostring(u)) end
 end)
+
+-- E1 (rig 2026-11-28, 27 SERR from turn 5, identical on both PCs): 1212 registers a RegionRebels listener for RegionRebels_Global, a
+-- function no 1212 file defines, so every region revolt raised "attempt to call global 'RegionRebels_Global' (a nil value)".
+test("E1: a region revolt reaches no listener that calls an undefined function (1212's own bug, SP too; the original raises)", function()
+	for _, multiplayer in ipairs({ false, true }) do
+		local m = machine({ multiplayer = multiplayer })
+		m.fire("RegionRebels", {})
+		local original = machine({ multiplayer = multiplayer, original = true })
+		raises(function() original.fire("RegionRebels", {}) end, "RegionRebels_Global")
+	end
+end)
+
+test("E1: FactionIsAlive in mk1212_common.lua says false for the rebels, whose faction_by_key object has no has_home_region", function()
+	local m = Mock.new({ rebels_object = true, factions = FACTIONS })
+	local env = Scenario.load(m, SCRIPTS, {})
+	eq(env.FactionIsAlive("rebels"), false)
+	eq(env.FactionIsAlive("own"), true)
+	eq(env.FactionIsAlive("reb"), false)
+end)

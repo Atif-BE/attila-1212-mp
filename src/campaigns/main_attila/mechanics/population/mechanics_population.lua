@@ -476,7 +476,13 @@ function CharacterPerformsOccupationDecisionLootSack_Population(context)
 	if region then
 		--dev.log("Looted & Occupied or Sacked "..region:name().."!");
 
-		if SackExploitCheck_Population(context:character():region():name()) == true then
+		local sack_region_name = region:name();
+
+		if context:character():has_region() then
+			sack_region_name = context:character():region():name();
+		end
+
+		if SackExploitCheck_Population(sack_region_name) == true then
 			for i = 1, 5 do
 				POPULATION_REGIONS_POPULATIONS[region:name()][i] = math.floor(POPULATION_REGIONS_POPULATIONS[region:name()][i] * 0.80);
 				POPULATION_REGIONS_MANPOWER[region:name()][i] = math.floor(POPULATION_REGIONS_MANPOWER[region:name()][i] * 0.80);

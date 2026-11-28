@@ -14,5 +14,9 @@
 - What: the logic itself is deterministic (`is_human()` is model state, and it works per faction with 2+ humans). But it would throw in `FactionTurnStart`/`BattleCompleted`/`GarrisonOccupiedEvent`, and lib_event_handler aborts all later-registered listeners for that event (see notes/script/_lib/lib_event_handler.md).
 - Fix direction: guard nil separatist and bundle keys before enabling.
 
+### CWF-3 LOW — `FactionIsAlive` on a faction object with no `has_home_region` (the rebels)
+- See COM-10 in `notes/common/mk1212_common.md`. Our copy of the file (`src/campaigns/main_attila/civil_war_fix.lua`) differs from `original/` only by that guard (3 lines in `FactionIsAlive`); the copy in `mk1212_common.lua` has the same guard. CWF-1 stands: delete one of the two before changing either again.
+- **Status:** FIXED (2026-11-28) | Confidence: MEDIUM. **Proof:** `tests/civil_war_fix_test.lua`.
+
 ## Dependencies
 - `civil_war_string.lua` (DATA-ONLY tables `FACTION_SEPARATSIT`, `CIVIL_EFFECT`).

@@ -598,6 +598,104 @@ test("S-014 MP: opening the panel on one PC prunes, draws and changes nothing, a
 	ok(s.host.env.COLLEGE_OF_CARDINALS.card_5 == nil, "the synced list prunes him")
 end)
 
+------------------------------------------------ The College panel in MP (A1, rig 2026-11-28: Pisa's button_pope drew R 1000 on one PC)
+
+local TIED_SUPPORTS = support_list({ { 1, FRANCE }, { 15, FRANCE }, { 3, ENGLAND }, { 4, ENGLAND }, { 5, ENGLAND }, { 7, ENGLAND } })
+
+local function tied_session(clicks, until_turn, before)
+	local s = session({ ui = true, supports = TIED_SUPPORTS })
+	s.each(function(m, env) env.FACTION_POPE_FAVOUR[ENGLAND] = 7 end)
+	if before then
+		s.set_turn(9)
+	end
+	local function click_panel()
+		if not clicks then return end
+		for _ = 1, 2 do
+			s.client.fire("ComponentLClickUp", { string = "button_pope", component = { id = "button_pope" } })
+			s.client.env.Populate_College_Panel_Pope_UI(s.client.env.UIComponent("college_of_cardinals_panel"))
+		end
+	end
+	click_panel()
+	if until_turn then
+		for turn = 10, until_turn do
+			s.round(turn, { [ENGLAND] = click_panel })
+		end
+	end
+	return s
+end
+
+local function same_as_unclicked(until_turn, before)
+	local clicked = tied_session(true, until_turn, before)
+	local plain = tied_session(false, until_turn, before)
+	eq_log(model_log(clicked.client), model_log(plain.client))
+	eq_log(clicked.client.draws, plain.client.draws)
+	eq(snapshot(clicked.client.env), snapshot(plain.client.env))
+	eq_log(model_log(clicked.host), model_log(plain.host))
+	eq(snapshot(clicked.host.env), snapshot(plain.host.env))
+	return clicked, plain
+end
+
+test("A1 MP: opening the College panel with the Pope seated, on one PC only, draws nothing and changes no saved state", function()
+	local clicked = same_as_unclicked(nil, true)
+	eq(clicked.client.env.CONCLAVE_TIE_ROLL, {})
+end)
+
+test("A1 MP: opening the College panel during the vacancy and after the election, on one PC only, changes nothing", function()
+	same_as_unclicked(10)
+	local clicked = same_as_unclicked(17)
+	eq(clicked.host.env.CONCLAVE_VACANCY_TURN, 0)
+	eq(clicked.client.env.CONCLAVE_TIE_ROLL, {})
+end)
+
+test("A1 MP: the College panel's candidates are the ones the ballot will see, and the draws exist before the ballot", function()
+	local s = tied_session(false)
+	s.round(10)
+	s.each(function(m, env)
+		local rolls = {}
+		for k in next, env.CONCLAVE_TIE_ROLL do table.insert(rolls, k) end
+		table.sort(rolls)
+		eq(rolls, { ENGLAND, FRANCE })
+	end)
+	s.client.fire("ComponentLClickUp", { string = "button_pope", component = { id = "button_pope" } })
+	local _, peeked = s.client.env.Peek_Conclave_Candidates_Pope_College()
+	local _, ballot = s.host.env.Get_Conclave_Candidates_Pope_College()
+	local function keys(parties)
+		local out = {}
+		for _, p in ipairs(parties) do table.insert(out, p.faction) end
+		return out
+	end
+	eq(keys(peeked), keys(ballot))
+	eq_model(s)
+end)
+
+test("A1 MP: a tie made during a human's turn is drawn at the next human's turn start, before that human's panel lists the candidates", function()
+	local s = session({ ui = true, supports = support_list({ { 1, FRANCE }, { 15, FRANCE }, { 3, ENGLAND }, { 4, ENGLAND }, { 5, ENGLAND }, { 7, ENGLAND }, { 8, SICILY } }) })
+	s.each(function(m, env) env.FACTION_POPE_FAVOUR[ENGLAND] = 7 end)
+	s.round(10)
+	s.each(function(m, env) eq(env.CONCLAVE_TIE_ROLL[SICILY], nil) end)
+	s.set_turn(11)
+	s.turn_start(FRANCE)
+	s.each(function(m, env)
+		env.Set_Support_Pope_College("card_10", SICILY)
+		env.Set_Support_Pope_College("card_12", SICILY)
+		env.FACTION_POPE_FAVOUR[SICILY] = 7
+	end)
+	s.turn_start(PAPACY)
+	s.turn_start(ENGLAND)
+	s.each(function(m, env) ok(env.CONCLAVE_TIE_ROLL[SICILY] ~= nil, "Sicily's draw exists before England's panel lists it") end)
+	eq_model(s)
+end)
+
+test("A1 SP: the College panel still draws its places among the candidates as 1212's file does", function()
+	local m, env = machine({ sp = true, local_faction = FRANCE, ui = true })
+	listen(m, env)
+	seat(env, TIED_SUPPORTS, { [1] = 501 })
+	env.FACTION_POPE_FAVOUR[ENGLAND] = 7
+	env.FACTION_POPE_FAVOUR[FRANCE] = 7
+	m.fire("ComponentLClickUp", { string = "button_pope", component = { id = "button_pope" } })
+	ok(#m.draws > 0, "SP rolls the ties when the panel opens")
+end)
+
 test("S-014 MP: an MP save from before S-014, with upstream's AUTOMATIC_POPE_SELECTION = true, still opens the See at the Pope's death", function()
 	local m, env = machine({ local_faction = FRANCE, saved = { AUTOMATIC_POPE_SELECTION = true } })
 	listen(m, env)

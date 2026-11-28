@@ -94,9 +94,19 @@
 - **In-game:** not yet tested
 
 ### COM-9 LOW — `RegionRebels_Global` is registered but never defined (1212 bug, the same on every PC)
-- **Status:** OPEN, not a desync (seen 2026-11-03 in MP, 2 instances, 1 PC: 4 identical `SERR` lines on each PC on turns 6-7).
+- **Status:** FIXED (2026-11-28) | Confidence: HIGH. Not a desync. Seen 2026-11-03 (4 `SERR` on turns 6-7) and 2026-11-28 14:04 (27, from turn 5, identical on both PCs). 1212's own bug, the same in SP.
+- **Fix:** the `RegionRebels_Global` listener registration is removed from `src/.../mk1212_common.lua` (it could only ever raise). **Proof:** `tests/common/mk1212_common_test.lua`, "E1: a region revolt reaches no listener..." (SP and MP; `original/` raises). **In-game:** not yet tested.
 - **Where:** `original/campaigns/main_attila/common/mk1212_common.lua:86-89` registers the `RegionRebels` listener `function(context) RegionRebels_Global(context) end`. No 1212 file defines `RegionRebels_Global`.
 - **Effect:** every `RegionRebels` event raises "attempt to call global 'RegionRebels_Global' (a nil value)", and EH-1 catches it. No state changes. Removing the listener, or defining a no-op, would only silence the error, so it's left as is unless the noise matters.
+
+### COM-10 LOW � `FactionIsAlive("rebels")` fails: the rebels' faction object has no `has_home_region` (1212's own bug)
+- **Where:** `FactionIsAlive` (`mk1212_common.lua:407`, redefined identically in `civil_war_fix.lua:85`, which loads last and wins; see CWF-1, CWF-3).
+- **Seen:** rig 2026-11-28 14:04 (2 instances, 1 PC), 15 `SERR` on each PC, one per `rebels` turn start: `FactionTurnStart_Pope_College` -> `Update_Friends_Bundle_Pope_College` (`mechanics_pope_college.lua:743`) -> `FactionIsAlive("rebels")`: `attempt to call method 'has_home_region' (a nil value)`. The `rebels` faction gets turn starts and owns regions (four desert regions) but is not in `world:faction_list()`, and `faction_by_key("rebels")` gives an object with a name and little else.
+- **Status:** FIXED (2026-11-28) | Confidence: MEDIUM
+- **Fix:** both copies of `FactionIsAlive` answer `false` for a faction object that has no `has_home_region` (a rebels or otherwise unusable object), before calling it. That skips the Friends bundle for the rebels, which is what the error did (it stopped the rest of that listener for them, and nothing else in it applies to the rebels). Every real faction answers as before. SP: the same code ran there, so the same error went with it; recorded as a bug fix.
+- **Proof:** `tests/civil_war_fix_test.lua` (the copy in force), `tests/common/mk1212_common_test.lua` (the other copy), `tests/mechanics/pope/mechanics_pope_college_test.lua` "E1" (the rebels' turn start). The mock has `opts.rebels_object` for this: `faction_by_key("rebels")` answers with an object that has `name`, `is_human`, `state_religion` and `is_null_interface` and nothing else.
+- **Confidence reason:** whether the rig's object has `is_null_interface` is not known; the guard does not use it.
+- **In-game:** not yet tested.
 
 ### COM-7 LOW — `math.random` in `Generate_Unit_List`
 - **Status:** FIXED (2026-11-03) | Confidence: HIGH (latent: still no caller in `original/`, `src/` or the test packs)

@@ -95,6 +95,15 @@
 - **Confidence reason:** upstream's code unchanged, pure arithmetic in index order, tested on two machines and against SP.
 - **In-game:** not yet tested. Only a settlement past 1,000,001 shows it.
 
+### POP-12 LOW — The loot and sack decisions fail for a character with no region (1212's own)
+- **Where:** `CharacterPerformsOccupationDecisionLootSack_Population` (`mechanics_population.lua:479`, `original/` the same): `SackExploitCheck_Population(context:character():region():name())`. The line before it says the character's own region may be wrong at sea or across a strait, and takes the closest region from the position instead; the exploit check still asked the character's own region.
+- **Seen:** rig 2026-11-28 14:04, 3 `SERR` on turn 4 (`mk_fact_aragon`), identical on both PCs: `attempt to call method 'name' (a nil value)`.
+- **Status:** FIXED (2026-11-28) | Confidence: MEDIUM
+- **Fix:** a character with no region (`has_region() == false`, as POP-10) uses the closest region's key for the check. SP: where 1212's handler stopped with the error (no 20 % cut, no growth recompute, no total update), it now does the cut once per region, as it does for a character that has a region. Bug fix, recorded.
+- **Proof:** `tests/mechanics/population/population_bugs_test.lua`, "POP-12" (loot and sack: `original/` raises, ours cuts the closest region by 20 % once, and a second sack of it does not cut again).
+- **Confidence reason:** why `region()` was empty there is not known (the log has no position); `has_region()` is the engine's own test, as in POP-10.
+- **In-game:** not yet tested.
+
 ### POP-7 LOW â€” `is_human()` checks are model state (deterministic), but run once per human
 - Where: `:233` (raider cleanup on human `FactionTurnStart`), `:535` (UnitTrained only tracks human recruitment).
 - What/why: `is_human()` is the same on all machines, so it is fine. With 2+ humans the raider cleanup just runs more often (harmless). AI recruitment never spends manpower (only the UI path does), so the cap is a human-only UI rule, not a model rule.

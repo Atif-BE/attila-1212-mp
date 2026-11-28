@@ -97,13 +97,6 @@ function Add_MK1212_Common_Listeners()
 		true
 	);
 	cm:add_listener(
-		"RegionRebels_Global",
-		"RegionRebels",
-		true,
-		function(context) RegionRebels_Global(context) end,
-		true
-	);
-	cm:add_listener(
 		"SettlementSelected_Global",
 		"SettlementSelected",
 		true,
@@ -407,6 +400,10 @@ end
 function FactionIsAlive(faction_name)
 	if faction_name and faction_name ~= "nil" then
 		local faction = cm:model():world():faction_by_key(faction_name);
+
+		if faction.has_home_region == nil then
+			return false;
+		end
 
 		if faction:has_home_region() or faction:military_force_list():num_items() > 0 then
 			return true;

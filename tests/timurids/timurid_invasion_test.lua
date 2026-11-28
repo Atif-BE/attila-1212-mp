@@ -168,3 +168,25 @@ test("TIM-5: the invasion cutscene is not played again after a save and load", f
 	round(m2)
 	eq(cutscenes, {})
 end)
+
+-- E1 (the rebels' faction object has no at_war_with or allied_with, rig 2026-11-28): the war on the Ilkhanate's owners skips regions held by the
+-- rebels, as the Mongol invasion already does (1212's own bug in TimeTrigger_Timurid_Invasion, SP too).
+test("E1: the Timurid war skips a region held by the rebels and declares on the others", function()
+	for _, original in ipairs({ false, true }) do
+		local m = Mock.new({ turn = 337, rebels_object = true, rebel_regions = { "r_rebels" },
+			factions = { { name = "mk_fact_timurids" }, { name = "mk_fact_ilkhan", regions = { "r_ilkhan" } } } })
+		local env = Scenario.load(m, SCRIPTS, { original = original })
+		env.REGIONS_ILKHANATE = { "r_rebels", "r_ilkhan" }
+		env.SetFactionsHostile = function() end
+		if original then
+			raises(function() env.TimeTrigger_Timurid_Invasion({ string = "timurid_war" }) end, "at_war_with")
+		else
+			env.TimeTrigger_Timurid_Invasion({ string = "timurid_war" })
+			local declared = {}
+			for _, e in ipairs(m.log) do
+				if e[1] == "force_declare_war" then table.insert(declared, e[3]) end
+			end
+			eq(declared, { "mk_fact_ilkhan" })
+		end
+	end
+end)

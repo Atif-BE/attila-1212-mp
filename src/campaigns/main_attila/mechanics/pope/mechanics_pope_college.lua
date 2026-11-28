@@ -468,6 +468,10 @@ function FactionTurnStart_Pope_College(context)
 			Begin_Conclave_MP_Pope_College();
 		end
 
+		if cm:is_multiplayer() and PAPAL_FAVOUR_SYSTEM_ACTIVE and CONCLAVE_VACANCY_TURN > 0 then
+			Roll_Conclave_Ties_Pope_College();
+		end
+
 		if cm:is_multiplayer() and PAPAL_FAVOUR_SYSTEM_ACTIVE and CONCLAVE_VACANCY_TURN > 0 and COLLEGE_VOTE_OFFERED_MP[faction_name] ~= CONCLAVE_VACANCY_TURN then
 			COLLEGE_VOTE_OFFERED_MP[faction_name] = CONCLAVE_VACANCY_TURN;
 			Offer_Votes_Pope_College(faction_name);
@@ -2365,7 +2369,7 @@ end
 -- draw. If fewer realms have cardinals, senior cardinals of the Curia stand in the empty places (curia = true, faction PAPAL_STATES_KEY).
 -- A realm that sold its votes to the player for this vacancy stands aside (2026-11-13): its cardinals vote for the player's man, so
 -- its own would only fill a place with no votes; the realm with the next most cardinals stands instead.
-function Get_Conclave_Candidates_Pope_College(read_only)
+function Get_Conclave_Candidates_Pope_College(read_only, roll_ties)
 	local members = Get_Members_Pope_College(read_only);
 	local parties = {};
 	local by_faction = {};
@@ -2395,8 +2399,8 @@ function Get_Conclave_Candidates_Pope_College(read_only)
 			return a.regions > b.regions;
 		end
 
-		local roll_a = read_only and (CONCLAVE_TIE_ROLL[a.faction] or 0) or Get_Tie_Roll_Pope_College(a.faction);
-		local roll_b = read_only and (CONCLAVE_TIE_ROLL[b.faction] or 0) or Get_Tie_Roll_Pope_College(b.faction);
+		local roll_a = (read_only and not roll_ties) and (CONCLAVE_TIE_ROLL[a.faction] or 0) or Get_Tie_Roll_Pope_College(a.faction);
+		local roll_b = (read_only and not roll_ties) and (CONCLAVE_TIE_ROLL[b.faction] or 0) or Get_Tie_Roll_Pope_College(b.faction);
 
 		if roll_a ~= roll_b then
 			return roll_a > roll_b;
@@ -2426,6 +2430,10 @@ end
 
 function Peek_Conclave_Candidates_Pope_College()
 	return Get_Conclave_Candidates_Pope_College(true);
+end
+
+function Roll_Conclave_Ties_Pope_College()
+	Get_Conclave_Candidates_Pope_College(true, true);
 end
 
 -- The cardinals who will vote for the realm's candidate (none if it can't stand one).
