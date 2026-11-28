@@ -396,7 +396,7 @@ test("S-007 SP: with our pope UI file, the round after a Pope's death elects and
 	})
 end)
 
-test("S-010: the Pope button shows for a Catholic player in SP, as in the new original/, and stays hidden in MP", function()
+test("S-010: the Pope button shows for a Catholic player in SP, as in the new original/, and since S-013 in MP too", function()
 	local function shown_with(opts)
 		local _, env = machine(opts)
 		local shown = {}
@@ -411,5 +411,5 @@ test("S-010: the Pope button shows for a Catholic player in SP, as in the new or
 	eq(shown_with(sp), { true })
 	sp.original = true
 	eq(shown_with(sp), { true })
-	eq(shown_with({ multiplayer = true, local_faction = "mk_fact_france", real_ui = true }), { false })
+	eq(shown_with({ multiplayer = true, local_faction = "mk_fact_france", real_ui = true }), { true })
 end)

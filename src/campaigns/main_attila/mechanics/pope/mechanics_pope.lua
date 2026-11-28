@@ -141,7 +141,7 @@ function Pope_Button_Check()
 	local button_pope_uic = UIComponent(button_pope);
 	local faction_name = cm:get_local_faction();
 
-	if cm:is_multiplayer() == false and PAPAL_FAVOUR_SYSTEM_ACTIVE == true and cm:model():world():faction_by_key(faction_name):state_religion() == "att_rel_chr_catholic" then
+	if PAPAL_FAVOUR_SYSTEM_ACTIVE == true and cm:model():world():faction_by_key(faction_name):state_religion() == "att_rel_chr_catholic" then
 		button_pope_uic:SetVisible(true);
 	else
 		button_pope_uic:SetVisible(false);
@@ -244,9 +244,11 @@ function FactionTurnStart_Pope(context)
 		end
 	end
 
+	local succeeded = cm:is_multiplayer() and context:faction():is_human() and Pope_Succession_After_Assassination_Pope();
+
 	-- While the See is vacant the College is still voting (mechanics_pope_college.lua); the schedule waits. So it does while Rome's conqueror
 	-- has still to decide the Pope's fate (mechanics_pope_favour.lua).
-	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and not Is_Sede_Vacante_Pope_College() and not Rome_Dilemma_Pending_Pope()
+	if context:faction():is_human() --[[and AUTOMATIC_POPE_SELECTION]] and not succeeded and not Is_Sede_Vacante_Pope_College() and not Rome_Dilemma_Pending_Pope()
 		and MP_Once_Per_Round("pope_succession") then
 		local turn_number = cm:model():turn_number();
 		local years_in_office = (turn_number - LAST_POPE) / Pope_Turns_Per_Year();
@@ -281,6 +283,24 @@ function FactionTurnStart_Pope(context)
 			end
 		end
 	end
+end
+
+function Pope_Succession_After_Assassination_Pope()
+	if POPE_ASSASSINATION_SUCCESSION == nil or POPE_ASSASSINATION_SUCCESSION == "" or Rome_Dilemma_Pending_Pope() then
+		return false;
+	end
+
+	local faction_name = POPE_ASSASSINATION_SUCCESSION;
+
+	POPE_ASSASSINATION_SUCCESSION = "";
+
+	if PAPAL_STATES_DEAD == true then
+		return false;
+	end
+
+	Pope_Succession(faction_name);
+
+	return true;
 end
 
 function Pope_Turns_Per_Year()

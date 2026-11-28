@@ -2,6 +2,11 @@
 **MP status:** PARTIAL. Since S-007 (2026-11-27) `src/` is 1212 25.11.26's file with our MP hunks. `Add_Pope_Listeners()` is called in both branches of `Mechanic_Initializer`. It requires the College (`original/.../mechanics/pope/mechanics_pope.lua:16`) in SP and MP. In MP: succession (`FactionTurnStart_Pope`, once per round, queued kill, POPE-2/POPE-6), the faction-leader listeners, papal favour (`:50`), the College's priest-bundle clean-up (`:52`, upstream runs it in MP too), the College's own listeners (`Add_Pope_College_Listeners`, since S-012), crusades and the MP pope UI listeners. SP-only: `Add_Pope_UI_Listeners`. In MP `Pope_Succession` (`:287-295`) never opens the conclave: it takes `Pope_Changeover_Automatic` (the conclave in MP is S-014), which in MP also takes the Curia's candidate out of the College (PCOL-6).
 **Purpose:** The hub for the papacy. It requires the list, favour, College, crusade and UI files (`:14-19`), blocks diplomacy with the Papal States, replaces Popes on scripted dates or at random (in SP through the College's conclave), and tracks whether the Papal States are alive.
 
+## S-013: the Pope button and an assassinated Pope's succession in MP
+- **Status:** DONE in tests (2026-11-28) | Confidence: MEDIUM
+- `Pope_Button_Check` (`:134`) shows the button for a Catholic player in MP too: the College panel works there since S-013.
+- A Pope killed through the College panel's MP_Send (`POPE_ASSASSINATION_SUCCESSION`) is succeeded at the next human turn start (`Pope_Succession_After_Assassination_Pope`, `:288`, called from `FactionTurnStart_Pope` at `:247`), with the queued kill (K1). That turn start's own schedule then waits. Details in `notes/mechanics/pope/mechanics_pope_college.md` (S-013).
+
 ## S-012: the College in MP
 - **Status:** DONE (2026-11-27) | Confidence: MEDIUM. The details are in `notes/mechanics/pope/mechanics_pope_college.md`.
 - **Hunks here (`src/.../mechanics/pope/mechanics_pope.lua`):**

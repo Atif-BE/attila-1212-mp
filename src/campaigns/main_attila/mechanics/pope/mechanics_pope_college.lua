@@ -251,6 +251,7 @@ COLLEGE_OF_CARDINALS_PROTEGES = {}; -- Human faction -> proteges waiting for the
 POPE_BRIBE_TRIED = {}; -- Faction -> CURRENT_POPE when it tried to bribe the Pope.
 POPE_THREAT_TRIED = {}; -- Faction -> CURRENT_POPE when it tried to threaten the Pope.
 POPE_ASSASSINATION_TRIED = {}; -- Faction -> CURRENT_POPE when it sent assassins after the Pope.
+POPE_ASSASSINATION_SUCCESSION = ""; -- MP: succession pending.
 COLLEGE_GOODWILL = {}; -- Realm whose candidate the player helped elect -> the turn its goodwill to the player ends (Reward_Backing_Winner_Pope_College).
 COLLEGE_VOTE_OFFER = ""; -- The realm whose offer of votes waits for the player's answer...
 COLLEGE_VOTE_OFFER_TURN = 0; -- ...the vacancy (CONCLAVE_VACANCY_TURN) it is for...
@@ -376,6 +377,13 @@ function Add_Pope_College_Listeners()
 		true
 	);
 
+	if cm:is_multiplayer() and MP_Send_Register then
+		MP_Send_Register("college_approach", College_Approach_MP_Click);
+		MP_Send_Register("college_pope", College_Pope_MP_Click);
+		MP_Send_Register("college_assassinate", College_Assassinate_MP_Click);
+		MP_Send_Register("college_crusade", College_Crusade_MP_Click);
+	end
+
 	-- The College of 1212. Also replaces the College of saves from before the roster.
 	if COLLEGE_OF_CARDINALS_ROSTER_SEEDED == false then
 		Seed_Roster_Pope_College();
@@ -456,7 +464,7 @@ end
 
 -- No Pope: an election is waiting for the player's vote, or no candidate has won two-thirds yet.
 function Is_Sede_Vacante_Pope_College()
-	return CONCLAVE_VACANCY_TURN > 0 or CONCLAVE_PENDING_NAME ~= "";
+	return CONCLAVE_VACANCY_TURN > 0 or CONCLAVE_PENDING_NAME ~= "" or POPE_ASSASSINATION_SUCCESSION ~= "";
 end
 
 -- The election is over without a vote: a Pope was put on the throne by the sword, or deposed with the papacy (mechanics_pope_favour.lua).
@@ -471,6 +479,7 @@ function End_Sede_Vacante_Pope_College()
 
 	CONCLAVE_PENDING_NAME = "";
 	CONCLAVE_PENDING_AGE = 0;
+	POPE_ASSASSINATION_SUCCESSION = "";
 	CONCLAVE_VACANCY_TURN = 0;
 	CONCLAVE_VACANCY_NAME = "";
 	CONCLAVE_VACANCY_AGE = 0;
@@ -2167,6 +2176,12 @@ function Assassinate_Pope_Pope_College(faction_name)
 			"message_event_text_text_mk_event_pope_assassination_success_secondary", 707);
 		CURRENT_POPE = CURRENT_POPE + 1;
 		LAST_POPE = cm:model():turn_number();
+
+		if cm:is_multiplayer() then
+			POPE_ASSASSINATION_SUCCESSION = faction_name;
+			return outcome;
+		end
+
 		Pope_Succession(faction_name);
 		return outcome;
 	end
@@ -2188,6 +2203,73 @@ end
 function Pope_Opposes_Emperor_Pope_College(emperor_key)
 	return PAPAL_FAVOUR_SYSTEM_ACTIVE == true and POPE_CONTROLLING_FACTION ~= PAPAL_STATES_KEY and POPE_CONTROLLING_FACTION ~= emperor_key
 		and not Is_Sede_Vacante_Pope_College() and Get_Faction_Favour_Pope_College(emperor_key) <= 3;
+end
+
+---------------------------------------------------------------------------- The panel's actions in MP
+
+COLLEGE_MP_CARDINAL_KINDS = {["gifts"] = true, ["pressure"] = true, ["unseat"] = true};
+COLLEGE_MP_POPE_KINDS = {["gifts"] = true, ["pressure"] = true};
+
+function College_Approach_MP_Click(sender, data)
+	local cardinal = COLLEGE_OF_CARDINALS[data.cardinal or ""];
+	local name = cardinal and cardinal.name;
+	local outcome = nil;
+
+	if FACTION_TURN == sender and cardinal and COLLEGE_MP_CARDINAL_KINDS[data.kind] then
+		outcome = Approach_Cardinal_Pope_College(sender, data.cardinal, data.kind);
+	end
+
+	College_MP_Result_Pope_College(sender, "approach", data, outcome, name);
+end
+
+function College_Pope_MP_Click(sender, data)
+	local name = College_MP_Pope_Name_Pope_College(sender);
+	local outcome = nil;
+
+	if FACTION_TURN == sender and data.pope == tostring(CURRENT_POPE) and COLLEGE_MP_POPE_KINDS[data.kind] then
+		outcome = Approach_Pope_Pope_College(sender, data.kind);
+	end
+
+	College_MP_Result_Pope_College(sender, "pope", data, outcome, name);
+end
+
+function College_Assassinate_MP_Click(sender, data)
+	local name = College_MP_Pope_Name_Pope_College(sender);
+	local outcome = nil;
+
+	if FACTION_TURN == sender and data.pope == tostring(CURRENT_POPE) then
+		outcome = Assassinate_Pope_Pope_College(sender);
+	end
+
+	College_MP_Result_Pope_College(sender, "assassinate", data, outcome, name);
+end
+
+function College_Crusade_MP_Click(sender, data)
+	local outcome = nil;
+
+	if FACTION_TURN == sender and data.pope == tostring(CURRENT_POPE) and data.target then
+		outcome = {success = Request_Crusade_Pope_College(sender, data.target)};
+	end
+
+	College_MP_Result_Pope_College(sender, "crusade", data, outcome, nil);
+end
+
+function College_MP_Pope_Name_Pope_College(sender)
+	if sender == cm:get_local_faction() and Get_Pope_Name_Pope_UI then
+		return Get_Pope_Name_Pope_UI();
+	end
+
+	return nil;
+end
+
+function College_MP_Result_Pope_College(sender, action, data, outcome, name)
+	if sender == cm:get_local_faction() and College_MP_Result_Pope_UI then
+		local ok, err = pcall(College_MP_Result_Pope_UI, action, data, outcome, name);
+
+		if not ok then
+			Log_Conclave("UI ERROR (College result): "..tostring(err));
+		end
+	end
 end
 
 ---------------------------------------------------------------------------- Election
@@ -3225,6 +3307,7 @@ cm:register_saving_game_callback(
 		cm:save_value("COLLEGE_VOTE_OFFER_CARDINALS", COLLEGE_VOTE_OFFER_CARDINALS, context);
 		SaveKeyPairTable(context, POPE_REGNAL_COUNT, "POPE_REGNAL_COUNT");
 		cm:save_value("POPE_CRUSADE_REQUESTED", POPE_CRUSADE_REQUESTED, context);
+		cm:save_value("POPE_ASSASSINATION_SUCCESSION", POPE_ASSASSINATION_SUCCESSION, context);
 		SaveKeyPairTable(context, CONCLAVE_ACCESSION, "CONCLAVE_ACCESSION");
 		SaveKeyPairTable(context, CONCLAVE_STRAY, "CONCLAVE_STRAY");
 		SaveKeyPairTable(context, CONCLAVE_TIE_ROLL, "CONCLAVE_TIE_ROLL");
@@ -3296,6 +3379,7 @@ cm:register_loading_game_callback(
 		COLLEGE_VOTE_OFFER_CARDINALS = cm:load_value("COLLEGE_VOTE_OFFER_CARDINALS", 0, context);
 		POPE_REGNAL_COUNT = LoadKeyPairTableNumbers(context, "POPE_REGNAL_COUNT"); -- Empty in older saves: Init_Regnal_Count_Pope_College fills it.
 		POPE_CRUSADE_REQUESTED = cm:load_value("POPE_CRUSADE_REQUESTED", 0, context);
+		POPE_ASSASSINATION_SUCCESSION = cm:load_value("POPE_ASSASSINATION_SUCCESSION", "", context);
 		CONCLAVE_ACCESSION = LoadKeyPairTable(context, "CONCLAVE_ACCESSION");
 		CONCLAVE_STRAY = LoadKeyPairTable(context, "CONCLAVE_STRAY");
 		CONCLAVE_TIE_ROLL = LoadKeyPairTableNumbers(context, "CONCLAVE_TIE_ROLL");

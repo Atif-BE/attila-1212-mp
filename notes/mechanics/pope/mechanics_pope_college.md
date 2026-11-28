@@ -1,5 +1,5 @@
 # mechanics/pope/mechanics_pope_college.lua
-**MP status:** ENABLED in SP and MP since S-012 (2026-11-27). `src/` is 1212 25.11.26's file with the PCOL-3 and PCOL-5 hunks. `Add_Pope_College_Listeners` is registered in both branches of `Add_Pope_Listeners` (`src/.../mechanics/pope/mechanics_pope.lua:62`). In MP the College keeps every realm's cardinals, pensions and approaches. The conclave stays SP-only until S-014, the panel actions until S-013, and Rome's installed Pope until S-011.
+**MP status:** ENABLED in SP and MP since S-012 (2026-11-27). `src/` is 1212 25.11.26's file with the PCOL-3 and PCOL-5 hunks. `Add_Pope_College_Listeners` is registered in both branches of `Add_Pope_Listeners` (`src/.../mechanics/pope/mechanics_pope.lua:62`). In MP the College keeps every realm's cardinals, pensions and approaches. The conclave stays SP-only until S-014. Since S-013 the panel's actions reach the College in MP through MP_Send (below). Rome's installed Pope is S-011.
 **Purpose:** 1212's College of Cardinals (new in 25.11.26, 3,282 lines). A roster of named cardinals, each supporting the Curia or a Catholic realm. Realms win them with gifts or pressure and pay human-held cardinals a pension. The Pope names new cardinals once a year and raises realms' priests. When the See falls vacant, the College elects the next Pope (conclave).
 
 ## MP design note (S-012)
@@ -74,13 +74,21 @@ Each human runs the College as an SP player would, side by side.
 - **Proof:** "S-012 MP: the Curia's candidate leaves the College when the succession seats him" (red before, green after).
 - **Limit:** an MP save seeded after a Pope from the roster already reigns (see the old-save test) still lists him until his historical death. Upstream's SP saves from before the roster do the same.
 
+## S-013: the panel's actions through MP_Send
+- **Status:** DONE in tests (2026-11-28) | Confidence: MEDIUM (not yet seen on the rig; S-018)
+- **Handlers (`src/.../mechanics/pope/mechanics_pope_college.lua:2213-2273`, registered at `:381-384` in MP):** `college_approach` (gifts, pressure or Force Him Out on a cardinal), `college_pope` (bribe or threaten the Pope), `college_assassinate` and `college_crusade`. Each runs on every PC, for the sender, only on the sender's own turn (`FACTION_TURN`), and through the SP functions (`Approach_Cardinal_Pope_College`, `Approach_Pope_Pope_College`, `Assassinate_Pope_Pope_College`, `Request_Crusade_Pope_College`), which check the action again. The Pope's messages carry `CURRENT_POPE`, so one sent for an earlier Pope is dropped. An unknown kind or cardinal is dropped too. `MP_SEND_PROTOCOL` 16.
+- **Pensions:** 1212 25.11.26's panel has no pension button. Pensions are charged at each realm's own turn start (S-012), and a won cardinal's pension starts with the gifts or pressure that won him, so there is no separate pension message.
+- **Assassination (K1):** a successful attempt sets `POPE_ASSASSINATION_SUCCESSION` (`:254`, saved) instead of calling `Pope_Succession` inside the message, because the succession kills the Pope. The See counts as vacant meanwhile (`Is_Sede_Vacante_Pope_College`). The next human turn start runs the succession once, with the queued kill (`Pope_Succession_After_Assassination_Pope`, `src/.../mechanics/pope/mechanics_pope.lua:288`); that turn start's own schedule waits. SP is unchanged: the succession runs at once.
+- **Call a Crusade:** `Request_Crusade_Pope_College` calls `Begin_Crusade(region, owner, requester)` in the handler. In MP that completes the start at once, the same model point on every PC (S-009's design note: "or the synced handler that asks for it"); the requester is on it from the start and the other humans get the join dilemma at their own turn start.
+- **Proof:** `tests/mechanics/pope/college_mp_send_test.lua` (13 tests): every action from the host and from the client gives equal logs, draws, saves and College state on both machines; each human's panel shows their own cardinals and options; Call a Crusade starts the crusade on both machines; stale, foreign-turn and invalid messages drop alike; the pending succession comes once, also after a save and load; with the path off, or a crusade confirmed once the turn has passed, nothing is sent; SP equals `original/`.
+
 ## Handed on
 - **S-014 (conclave):**
   - The PCOL-5 gate.
   - The unqueued kill of an elected priest (`:2768`, K1).
   - `COLLEGE_GOODWILL`, keyed by the winning realm only (`:254`). With two humans, one human's goodwill would expire at the other's turn start and clear the wrong pair (`Expire_Goodwill_Pope_College`, `:2804`, M1). Only `Reward_Backing_Winner_Pope_College` (`:2787`) sets it, from the conclave, so it stays empty in MP until then.
   - `COLLEGE_VOTE_OFFER`, one offer for "the player" (`:255`).
-- **S-013 (panel actions):** the MP_Send handlers for bribe, threat, unseat, pension, assassination and Call a Crusade. `POPE_CRUSADE_REQUESTED` (`:121`) is one value for every realm, which upstream gives "once per Pope". Only the realm the Pope backs can ask, so with two humans the first request also uses the second's, as in SP when the backing passes on.
+- **S-013 (panel actions, done above):** the MP_Send handlers for bribe, threat, unseat, assassination and Call a Crusade. `POPE_CRUSADE_REQUESTED` (`:121`) is one value for every realm, which upstream gives "once per Pope". Only the realm the Pope backs can ask, so with two humans the first request also uses the second's, as in SP when the backing passes on.
 - **Debug only:** `CONCLAVE_DEBUG` reads the local faction (`Debug_Keeps_Cardinal_Pope_College`, `:3131`, and the `Debug_*` functions). It is `false` in 1212's release and in ours. Never turn it on in MP.
 
 ## Superseded (1212 before 25.11.26)

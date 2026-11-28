@@ -102,6 +102,10 @@ COLLEGE_UI_TEXT = {
 	["crusade_none_left"] = "Christendom will take the cross no more.",
 	["crusade_not_backed"] = "Only a Pope who backs our cause will call a crusade for us.",
 	["crusade_requested"] = "This Pope has already called a crusade for us.",
+	["mp_dropped"] = "Things changed before our envoy arrived.",
+	["mp_no_path"] = "In MP this needs TWASE on every player's game.",
+	["mp_not_our_turn"] = "We can only deal with Rome in our own turn.",
+	["mp_sent"] = "Our envoy sets out for Rome...",
 	["crusade_scripted"] = "The Pope is preparing the next crusade himself.",
 	["crusade_wait"] = "Too soon after the last crusade: wait %d more turns.",
 	["crusade_targets"] = "Targets",
@@ -270,7 +274,8 @@ function Add_Pope_UI_MP_Listeners()
 	cm:add_listener(
 		"OnComponentMouseOn_Pope_UI_MP",
 		"ComponentMouseOn",
-		function(context) return context.string == "button_join_crusade" or CRUSADER_RECRUITMENT_PANEL_OPEN == true end,
+		function(context) return context.string == "button_join_crusade" or context.string == "button_pope" or CRUSADER_RECRUITMENT_PANEL_OPEN == true
+			or COLLEGE_OF_CARDINALS_PANEL_OPEN == true or CRUSADE_PANEL_OPEN == true end,
 		function(context) OnComponentMouseOn_Pope_UI(context) end,
 		true
 	);
@@ -299,7 +304,13 @@ function Add_Pope_UI_MP_Listeners()
 		"OnPanelOpenedCampaign_Pope_UI_MP",
 		"PanelOpenedCampaign",
 		true,
-		function(context) CloseCrusaderRecruitmentPanel(false) end,
+		function(context)
+			if context.string ~= "events" then
+				CloseCollegeOfCardinalsPanel(false);
+			end
+
+			CloseCrusaderRecruitmentPanel(false);
+		end,
 		true
 	);
 	cm:add_listener(
@@ -310,7 +321,95 @@ function Add_Pope_UI_MP_Listeners()
 		true
 	);
 
+	Create_College_Panel_Pope_UI();
 	CreateCrusaderRecruitmentPanel();
+end
+
+function OnComponentLClickUp_College_Pope_UI_MP(context)
+	if CRUSADE_PANEL_OPEN == true and OnComponentLClickUp_Crusade_Pope_UI(context) then
+		return true;
+	end
+
+	if COLLEGE_OF_CARDINALS_PANEL_OPEN == true and OnComponentLClickUp_College_Pope_UI(context) then
+		return true;
+	end
+
+	if context.string == "button_pope" then
+		if COLLEGE_OF_CARDINALS_PANEL_OPEN == false then
+			OpenCollegeOfCardinalsPanel();
+		else
+			CloseCollegeOfCardinalsPanel(true);
+		end
+
+		return true;
+	elseif COLLEGE_OF_CARDINALS_PANEL_OPEN == true and (context.string == "button_ok" or context.string == "root") then
+		CloseCollegeOfCardinalsPanel(false);
+		return context.string == "button_ok";
+	end
+
+	return false;
+end
+
+function College_MP_Reason_Pope_UI()
+	if FACTION_TURN ~= cm:get_local_faction() then
+		return COLLEGE_UI_TEXT["mp_not_our_turn"];
+	elseif not MP_Send_Available() then
+		return COLLEGE_UI_TEXT["mp_no_path"];
+	end
+
+	return nil;
+end
+
+function College_Send_Pope_UI(action, data)
+	local reason = College_MP_Reason_Pope_UI();
+
+	if not reason and not MP_Send(action, data) then
+		reason = COLLEGE_UI_TEXT["mp_no_path"];
+	end
+
+	Update_College_Actions_Pope_UI(reason or COLLEGE_UI_TEXT["mp_sent"]);
+	return reason == nil;
+end
+
+function College_MP_Result_Pope_UI(action, data, outcome, name)
+	if COLLEGE_OF_CARDINALS_PANEL_OPEN ~= true then
+		return;
+	end
+
+	local text = COLLEGE_UI_TEXT["mp_dropped"];
+
+	if outcome and action == "approach" then
+		local text_key = "outcome_"..data.kind.."_"..(outcome.success and "won" or "refused");
+
+		if data.kind == "gifts" and not outcome.success and outcome.scandal then
+			text_key = "outcome_gifts_scandal";
+		elseif outcome.unseated and COLLEGE_SELECTED_CARDINAL == data.cardinal then
+			COLLEGE_SELECTED_CARDINAL = nil;
+		end
+
+		text = string.format(COLLEGE_UI_TEXT[text_key], tostring(name));
+	elseif outcome and action == "pope" then
+		local text_key = "outcome_pope_"..data.kind.."_"..(outcome.success and "won" or "refused");
+
+		if outcome.excommunicated then
+			text_key = "outcome_pope_pressure_excommunicated";
+		end
+
+		text = string.format(COLLEGE_UI_TEXT[text_key], tostring(name));
+	elseif outcome and action == "assassinate" then
+		local text_key = "outcome_assassinate_"..(outcome.success and "won" or (outcome.excommunicated and "excommunicated" or "failed"));
+
+		if COLLEGE_SELECTED_CARDINAL == COLLEGE_POPE_SELECTION and outcome.success then
+			COLLEGE_SELECTED_CARDINAL = nil;
+		end
+
+		text = string.format(COLLEGE_UI_TEXT[text_key], tostring(name));
+	elseif action == "crusade" then
+		return;
+	end
+
+	Populate_College_Panel_Pope_UI(UIComponent(cm:ui_root():Find("college_of_cardinals_panel")));
+	Update_College_Actions_Pope_UI(text);
 end
 
 function CharacterSelected_Pope_UI_MP(character)
@@ -344,6 +443,14 @@ function CharacterSelected_Pope_UI_MP(character)
 end
 
 function OnComponentLClickUp_Pope_UI_MP(context)
+	local ok, handled = pcall(OnComponentLClickUp_College_Pope_UI_MP, context);
+
+	if not ok then
+		Log_Conclave("UI ERROR (College panel click in MP on "..tostring(context.string).."): "..tostring(handled));
+	elseif handled then
+		return;
+	end
+
 	if not Crusade_Join_MP_Click_Path() then
 		return;
 	end
@@ -1433,7 +1540,19 @@ function OnComponentLClickUp_Crusade_Pope_UI(context)
 	elseif id == "button_accept" and Is_In_Election_Panel_Pope_UI(context.component) then
 		local selected = Get_Ticked_Row_Pope_UI("button_crusade_", #CRUSADE_PANEL_TARGETS, CRUSADE_SELECTED_ROW);
 
-		if selected and CRUSADE_PANEL_TARGETS[selected] then
+		if selected and CRUSADE_PANEL_TARGETS[selected] and cm:is_multiplayer() then
+			local reason = College_MP_Reason_Pope_UI();
+
+			if not reason and not MP_Send("college_crusade", {pope = tostring(CURRENT_POPE), target = CRUSADE_PANEL_TARGETS[selected].faction}) then
+				reason = COLLEGE_UI_TEXT["mp_no_path"];
+			end
+
+			if reason then
+				Set_Text_Pope_UI(UIComponent(cm:ui_root():Find("pope_conclave_holder")), "textpanel", reason);
+			else
+				cm:add_time_trigger("Pope_Conclave_Close", 0.1);
+			end
+		elseif selected and CRUSADE_PANEL_TARGETS[selected] then
 			local ok, err = pcall(Request_Crusade_Pope_College, cm:get_local_faction(), CRUSADE_PANEL_TARGETS[selected].faction);
 
 			if not ok then
@@ -1950,6 +2069,10 @@ function Click_College_Pope_UI(id)
 	if id == "button_cardinal_crusade" or id == "button_cardinal_crusade_off" then
 		local reason = Get_Pope_Action_Reason_Pope_UI("crusade");
 
+		if not reason and cm:is_multiplayer() then
+			reason = College_MP_Reason_Pope_UI();
+		end
+
 		if reason then
 			Update_College_Actions_Pope_UI(reason);
 		else
@@ -1964,6 +2087,11 @@ function Click_College_Pope_UI(id)
 
 		if reason then
 			Update_College_Actions_Pope_UI(reason);
+			return true;
+		end
+
+		if cm:is_multiplayer() then
+			College_Send_Pope_UI("college_assassinate", {pope = tostring(CURRENT_POPE)});
 			return true;
 		end
 
@@ -1992,6 +2120,11 @@ function Click_College_Pope_UI(id)
 
 		if not status.allowed then
 			Update_College_Actions_Pope_UI(COLLEGE_UI_TEXT[status.reason]);
+			return true;
+		end
+
+		if cm:is_multiplayer() then
+			College_Send_Pope_UI("college_pope", {kind = kind, pope = tostring(CURRENT_POPE)});
 			return true;
 		end
 
@@ -2032,6 +2165,11 @@ function Click_College_Pope_UI(id)
 
 		if not status.allowed then
 			Update_College_Actions_Pope_UI(COLLEGE_UI_TEXT[status.reason]);
+			return true;
+		end
+
+		if cm:is_multiplayer() then
+			College_Send_Pope_UI("college_approach", {cardinal = COLLEGE_SELECTED_CARDINAL, kind = kind});
 			return true;
 		end
 
