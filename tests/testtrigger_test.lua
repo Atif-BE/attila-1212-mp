@@ -1,61 +1,171 @@
--- Test-trigger pack (src-testtrigger): the occupation-gift test campaign (notes/TEST_CAMPAIGN.md). Host plays the HRE,
--- client Bohemia. On turn 3 a target is picked for each human (the weakest AI owning a non-capital settlement next to its
--- land), and each human goes to war with its target at its own turn start, so only one call to arms is open at a time
--- (two at once left one unanswered on the rig, 2026-11-04). The human can then capture and gift (OCC-3).
+-- Test-trigger pack (src-testtrigger): the session scenarios of notes/TEST_CAMPAIGN.md. France (host) and Pisa (client) play a throwaway
+-- campaign; the pack brings the Pope, the College, a crusade, Rome, an HRE election and the Pope's pretender within the first turns by
+-- setting the features' own state or calling their own entry functions at a human turn start. The machines here run the real Pope,
+-- College, favour, crusade and HRE scripts, so the tests show the features' own code taking over after the trigger.
 
 local Mock = require("lib/mock_cm")
 local Scenario = require("lib/scenario")
 
-local HOST, CLIENT = "mk_fact_hre", "mk_fact_bohemia"
-local SCRIPTS = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua", "common/mk1212_mp_choice.lua",
-	"common/mk1212_mp_send.lua", "common/mk1212_vassal_tracking.lua" }
+local FRANCE, PISA, PAPACY, SICILY, EMPEROR, BAVARIA, SAXONY, AYYUBIDS, JERUSALEM, POLAND = "mk_fact_france", "mk_fact_pisa", "mk_fact_papacy",
+	"mk_fact_sicily", "mk_fact_hre", "mk_fact_bavaria", "mk_fact_saxony", "mk_fact_ayyubids", "mk_fact_jerusalem", "mk_fact_poland"
+local CATHOLIC, ISLAM = "att_rel_chr_catholic", "att_rel_semitic_paganism"
+local ROME, FIORENTIA, NEAPOLIS, FRANKFURT = "att_reg_italia_roma", "att_reg_italia_fiorentia", "att_reg_italia_neapolis", "att_reg_germania_uburzis"
+local ROUND = { FRANCE, PISA, PAPACY, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, AYYUBIDS, JERUSALEM }
+local MEMBERS = { EMPEROR, PISA, SAXONY }
+local MONEY_DILEMMA = "mpfix_ask_pope_for_money"
+local NOMINATION = "mk_dilemma_hre_pretender_nomination"
+
+local MISSING_REGIONS = { "att_reg_gallaecia_bracara", "att_reg_liguria_segusio", "att_reg_liguria_genua", "att_reg_liguria_mediolanum",
+	"att_reg_venetia_ravenna", "att_reg_venetia_verona", "att_reg_aquitania_elusa", "att_reg_britannia_superior_londinium",
+	"att_reg_carthaginensis_toletum", "att_reg_lugdunensis_turonum", "att_reg_tarraconensis_tarraco", "att_reg_thracia_constantinopolis",
+	"att_reg_macedonia_thessalonica", "att_reg_baetica_corduba", "att_reg_africa_carthago", "att_reg_britannia_inferior_lindum" }
+
+local ADJACENCY = {
+	[ROME] = { FIORENTIA, NEAPOLIS },
+	[FIORENTIA] = { ROME },
+	r_bav_2 = { "r_sax_1", "r_pol_1" },
+	r_pol_1 = { "r_bav_2" },
+}
 
 local function world(opts)
 	opts = opts or {}
+	local bavaria_regions = opts.bavaria_regions or { "r_bav_1", "r_bav_2" }
 	return {
-		{ name = HOST, human = true, regions = { "r_hre_cap", "r_hre_2" }, allies = { CLIENT, "mk_fact_france" }, wars = opts.host_wars },
-		{ name = CLIENT, human = true, regions = { "r_boh_cap" }, allies = { HOST } },
-		{ name = "mk_fact_bavaria", regions = { "r_bav_cap", "r_bav_2", "r_bav_3" } },
-		{ name = "mk_fact_saxony", regions = opts.saxony or { "r_sax_cap", "r_sax_2" } },
-		{ name = "mk_fact_trier", regions = { "r_trier" } },
-		{ name = "mk_fact_france", regions = { "r_fra_cap", "r_fra_2" } },
-		{ name = "mk_fact_croatia", regions = { "r_cro_cap", "r_cro_2" } },
+		{ name = FRANCE, human = true, religion = CATHOLIC, leader_cqi = 1, treasury = 10000, regions = { "att_reg_gallia_lutetia" } },
+		{ name = PISA, human = true, religion = CATHOLIC, leader_cqi = 2, treasury = 10000, regions = { FIORENTIA, "att_reg_mediterraneus_occidentalis_caralis" } },
+		{ name = PAPACY, religion = CATHOLIC, leader_cqi = 3, regions = { ROME } },
+		{ name = SICILY, religion = CATHOLIC, leader_cqi = 4, treasury = 100000, regions = { NEAPOLIS } },
+		{ name = EMPEROR, religion = CATHOLIC, leader_cqi = 5, regions = { FRANKFURT, "r_hre_2" } },
+		{ name = BAVARIA, religion = CATHOLIC, leader_cqi = 6, regions = bavaria_regions, governors = opts.governors or { r_bav_2 = 901 } },
+		{ name = SAXONY, religion = CATHOLIC, leader_cqi = 8, regions = { "r_sax_1" } },
+		{ name = POLAND, religion = CATHOLIC, leader_cqi = 10, regions = { "r_pol_1" } },
+		{ name = AYYUBIDS, religion = ISLAM, leader_cqi = 7, regions = { "att_reg_aegyptus_alexandria", "att_reg_aegyptus_oxyrhynchus",
+			"att_reg_palaestinea_aelia_capitolina" } },
+		{ name = JERUSALEM, religion = CATHOLIC, leader_cqi = 9, regions = { "att_reg_syria_antiochia" } },
 	}
 end
 
-local ADJACENCY = {
-	r_hre_cap = { "r_trier", "r_bav_3", "r_fra_2" },
-	r_hre_2 = { "r_sax_2" },
-	r_boh_cap = { "r_bav_2", "r_cro_2", "r_sax_2" },
-}
+local function ordered_pairs(reverse)
+	return function(t)
+		local keys = {}
+		for k in next, t do table.insert(keys, k) end
+		table.sort(keys, function(a, b)
+			if reverse then return tostring(a) > tostring(b) end
+			return tostring(a) < tostring(b)
+		end)
+		local i = 0
+		return function()
+			i = i + 1
+			if keys[i] ~= nil then return keys[i], t[keys[i]] end
+		end, t, nil
+	end
+end
 
+-- opts.features = false: the pack alone, with no Pope, College, crusade or HRE script loaded. opts.pack = false: no pack at all.
 local function machine(opts)
 	opts = opts or {}
-	local m = Mock.new({ multiplayer = true, local_faction = opts.local_faction or HOST, new_game = opts.active ~= false,
-		seed = 7, turn = 1, factions = opts.factions or world(opts), adjacency = opts.adjacency or ADJACENCY, missing_factions = { "nil" } })
-	local env = Scenario.load(m, SCRIPTS)
+	local m = Mock.new({ multiplayer = true, local_faction = opts.local_faction or FRANCE, turn = opts.turn or 1, seed = opts.seed or 7,
+		factions = opts.factions or world(opts), adjacency = ADJACENCY, missing_regions = MISSING_REGIONS, missing_factions = { "nil" } })
+	m.cm.make_region_visible_in_shroud = function() end
+	m.cm.ui_root = function() return { Find = function() return nil end } end
+	local scripts = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua" }
+	local modules = {}
+
+	if opts.features ~= false then
+		scripts = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua", "common/mk1212_vassal_tracking.lua", "common/mk1212_mp_choice.lua",
+			"mechanics/pope/mechanics_pope.lua", "mechanics/hre/mechanics_hre.lua" }
+		modules["mechanics/pope/mechanics_pope_ui"] = function(env)
+			env.Open_Conclave_Panel_Pope_UI = function() return false end
+			env.Remove_Conclave_Panel_Pope_UI = function() end
+			env.Add_Pope_UI_MP_Listeners = function() end
+			env.Add_Pope_UI_Listeners = function() end
+		end
+	end
+
+	if opts.pack == false then table.remove(scripts, 1) end
+
+	local env = Scenario.load(m, scripts, { modules = modules })
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
+	if opts.pairs then env.pairs = ordered_pairs(opts.pairs == "reverse") end
 	if opts.tracer ~= false then
 		env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
 	end
-	env.FACTIONS_TO_FACTIONS_VASSALIZED = { [CLIENT] = { "mk_fact_croatia" } }
-	env.REGIONS_LIBERATION_FACTIONS = { r_bav_2 = "mk_fact_bavaria" }
-	if opts.hre then env.mkHRE = opts.hre end
+	m.env = env
+
+	if opts.saved then
+		for k, v in pairs(opts.saved) do m.saved[k] = v end
+		m.load()
+	end
+
+	if opts.features ~= false then
+		for _, name in ipairs({ "Register_Decision", "Add_Decision", "Enable_Decision", "Disable_Decision", "Remove_Decision" }) do
+			env[name] = function(key, faction_name) table.insert(m.log, { name, key, faction_name }) end
+		end
+		env.Decision_MP_Offer = function(faction_name, key, data)
+			table.insert(m.log, { "Decision_MP_Offer", faction_name, key })
+			return true
+		end
+		env.FACTIONS_DFN_LEVEL = {}
+		env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
+		env.Get_DFN_Localisation = function(key) return key end
+		env.SpawnValidSettlement = function() return false end
+		env.Cutscene_Play = function() end
+		env.Increase_Character_Nickname_Stat = function() end
+		env.UpdateUnitInformationPanel = function() end
+		env.SetUnitInformationPanelVisible = function() end
+		env.UI_LOCALISATION = setmetatable({}, { __index = function(_, k) return k end })
+		env.UNIT_NAMES_LOCALISATION = {}
+		env.errors = {}
+		env.DebugLog = function(msg)
+			if msg:find("Error") or msg:find("failed") then table.insert(env.errors, msg) end
+		end
+		env.Refresh_Region_Growths_Population = function() end
+
+		env.mkHRE.factions_start = env.DeepCopy(MEMBERS)
+		env.mkHRE.factions_to_states_start = { [EMPEROR] = "emperor", [PISA] = "discontent", [SAXONY] = "loyal" }
+		env.mkHRE.elector_votes_start = {}
+		env.mkHRE.historical_electors = { SAXONY, PISA }
+		env.mkHRE.regions = {}
+		if not opts.saved then env.mkHRE.factions = env.DeepCopy(MEMBERS) end
+		env.mkHRE:Add_Faction_Listeners()
+		env.Add_MK1212_Common_Listeners()
+		env.Add_Pope_Listeners()
+
+		if not opts.saved then
+			for _, name in ipairs({ FRANCE, PISA, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, JERUSALEM }) do env.FACTION_POPE_FAVOUR[name] = 5 end
+			for _, c in next, env.COLLEGE_OF_CARDINALS do c.death_turn = math.max(c.death_turn, 200) end
+		end
+	end
+
 	if opts.active ~= false then env.MK1212_TESTTRIGGER_ACTIVE = true end
-	if opts.saved then m.saved = opts.saved m.load() end
+	for i = #m.log, 1, -1 do m.log[i] = nil end
 	return m, env
 end
 
 local function faction(m, key) return m.cm:model():world():faction_by_key(key) end
 
-local function play(m, env, turn, order)
+local function turn_start(m, key)
+	local f = faction(m, key)
+	m.env.FACTION_TURN = key
+	table.insert(m.log, { "turn_start", key })
+	m.fire("FactionTurnStart", { faction = function() return f end })
+end
+
+local function turn_end(m, key)
+	local f = faction(m, key)
+	m.fire("FactionTurnEnd", { faction = function() return f end })
+end
+
+local function round(m, turn, order)
 	m.set_turn(turn)
-	for _, key in ipairs(order or { HOST, CLIENT, "mk_fact_bavaria", "mk_fact_france" }) do
-		local f = faction(m, key)
-		env.FACTION_TURN = key
-		m.fire("FactionTurnStart", { faction = function() return f end })
-		m.fire("FactionTurnEnd", { faction = function() return f end })
+	for _, key in ipairs(order or ROUND) do
+		turn_start(m, key)
+		turn_end(m, key)
 	end
+end
+
+local function rounds(m, from, to, order)
+	for turn = from, to do round(m, turn, order) end
 end
 
 local function notes(m, name)
@@ -76,176 +186,635 @@ local function entries(log, name)
 	return out
 end
 
+local function last_note(m, name)
+	local list = notes(m, name)
+	return list[#list]
+end
+
+local function supporters(env, key)
+	return env.Count_Faction_Supporters_Pope_College(key)
+end
+
+-- The new HRE emperor's event timer calls random_number with its bounds reversed, in 1212's own code: it fails the same way on every PC.
+local function script_errors(m)
+	local out = {}
+	for _, e in ipairs(entries(m.log, "script_error")) do
+		if not tostring(e[2]):find("random_number: min is not an integer less than max", 1, true) then table.insert(out, e) end
+	end
+	return out
+end
+
+local SCENARIO_NAMES = { "college_ready", "pope_money", "region_transfer", "pope_succession", "crusade_ready", "rome_ready", "hre_election", "hre_pretender" }
+
 -- Safety
 
-test("added to an existing campaign (no turn 1 with the pack), it does nothing", function()
+test("added to an existing campaign (no turn 1 with the pack), it does nothing: the log and draws are those of a campaign without the pack", function()
 	local m, env = machine({ active = false })
 	env.MK1212_TESTTRIGGER_ACTIVE = false
-	play(m, env, 2)
-	play(m, env, 3)
+	rounds(m, 2, 9)
+	local plain = machine({ pack = false })
+	rounds(plain, 2, 9)
 	eq(notes(m), {})
-	eq(entries(m.log, "force_declare_war"), {})
+	eq_log(m.log, plain.log)
+	eq_log(m.draws, plain.draws)
+	eq(env.CURRENT_POPE, 1)
 end)
 
-test("the HRE and Buffer States scenarios are gone: no HRE change, region transfer or liberation change on turns 1-8", function()
-	local hre = { factions = { HOST, CLIENT }, factions_start = { HOST, CLIENT }, current_reform = 0, imperial_authority = 40,
-		emperor_key = HOST, emperor_pretender_key = "nil", Set_Faction_State = function() error("puppet") end }
-	local m, env = machine({ hre = hre })
-	for turn = 1, 8 do play(m, env, turn) end
-	eq({ hre.imperial_authority, hre.current_reform, hre.emperor_key }, { 40, 0, HOST })
-	eq(entries(m.log, "transfer_region_to_faction"), {})
-	eq(env.REGIONS_LIBERATION_FACTIONS, { r_bav_2 = "mk_fact_bavaria" })
-	for _, name in ipairs({ "hre_state", "hre_reform_ready", "hre_election", "hre_last_reform_ready", "buffer_ready" }) do
-		eq(notes(m, name), {}, name)
+test("a campaign that has the pack from turn 1 turns it on by itself", function()
+	local m, env = machine({ active = false })
+	env.MK1212_TESTTRIGGER_ACTIVE = false
+	round(m, 1)
+	eq(env.MK1212_TESTTRIGGER_ACTIVE, true)
+	round(m, 2)
+	eq(#notes(m, "college_ready") > 0, true)
+end)
+
+test("without the Pope, College, crusade and HRE scripts every scenario skips with a note and nothing raises", function()
+	local m = machine({ features = false })
+	rounds(m, 1, 11, { FRANCE, PISA, PAPACY })
+	local skipped = {}
+	for _, e in ipairs(notes(m)) do
+		eq(e[2] ~= "error", true, tostring(e[1]) .. " " .. tostring(e[2]) .. " " .. tostring(e[3]))
+		if e[2] == "skipped" then skipped[e[1]] = e[3] end
 	end
+	eq(skipped, { college_ready = "no_pope", pope_money = "no_pope", pope_succession = "no_pope",
+		crusade_ready = "no_crusades", rome_ready = "no_pope", hre_election = "no_hre", hre_pretender = "no_hre" })
 end)
 
 test("scenarios do not raise when the tracer is not installed", function()
-	local m, env = machine({ tracer = false })
-	for turn = 1, 4 do play(m, env, turn) end
-	eq(#entries(m.log, "force_declare_war"), 2)
+	local m = machine({ tracer = false })
+	rounds(m, 1, 10)
+	eq(script_errors(m), {})
+	eq(#entries(m.log, "treasury_mod") > 0, true)
 end)
 
--- Turn 3, occupation_ready
+-- Turn 2, college_ready
 
-test("turn 3: each human goes to war with the weakest AI owning a non-capital settlement next to it, never an ally or vassal", function()
+test("turn 2: every Catholic human has two cardinals and 40000 gold, and Sicily two cardinals so that an offer of votes comes", function()
 	local m, env = machine()
-	play(m, env, 1)
-	play(m, env, 2)
-	eq(entries(m.log, "force_declare_war"), {})
-	play(m, env, 3)
-	eq(entries(m.log, "force_declare_war"), {
-		{ "force_declare_war", HOST, "mk_fact_bavaria" },
-		{ "force_declare_war", CLIENT, "mk_fact_saxony" },
-	})
-	eq(notes(m, "occupation_ready"), {
-		{ "occupation_ready", "begin" },
-		{ "occupation_ready", "human=" .. CLIENT, "region=r_sax_2", "owner=mk_fact_saxony", "owner_regions=2" },
-		{ "occupation_ready", "human=" .. HOST, "region=r_bav_3", "owner=mk_fact_bavaria", "owner_regions=3" },
-		{ "occupation_ready", "done" },
-	})
-	eq(notes(m, "occupation_war"), {
-		{ "occupation_war", "human=" .. HOST, "owner=mk_fact_bavaria" },
-		{ "occupation_war", "human=" .. CLIENT, "owner=mk_fact_saxony" },
-	})
-	play(m, env, 4)
-	eq(#entries(m.log, "force_declare_war"), 2)
-end)
-
-test("turn 3: owners with as many regions are taken in region key order; an existing war is kept, not declared again", function()
-	local m, env = machine({ saxony = { "r_sax_cap", "r_sax_2", "r_sax_3" }, host_wars = { "mk_fact_saxony" } })
-	play(m, env, 3)
-	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", CLIENT, "mk_fact_bavaria" } })
-	eq(notes(m, "occupation_ready")[2], { "occupation_ready", "human=" .. CLIENT, "region=r_bav_2", "owner=mk_fact_bavaria",
-		"owner_regions=3" })
-	eq(notes(m, "occupation_ready")[3], { "occupation_ready", "human=" .. HOST, "region=r_sax_2", "owner=mk_fact_saxony",
-		"owner_regions=3" })
-end)
-
-test("turn 3: a human with no AI settlement next to it that qualifies is skipped and says so", function()
-	local m, env = machine({ adjacency = { r_hre_cap = { "r_trier", "r_fra_2" }, r_boh_cap = { "r_bav_2" } } })
-	play(m, env, 3)
-	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", CLIENT, "mk_fact_bavaria" } })
-	eq(notes(m, "occupation_ready")[3], { "occupation_ready", "skipped", "human=" .. HOST, "no_target" })
-end)
-
-test("turn 3: an HRE member is a target only when no other owner qualifies", function()
-	local m, env = machine({ hre = { factions = { HOST, CLIENT, "mk_fact_saxony" }, emperor_key = HOST } })
-	play(m, env, 3)
-	eq(entries(m.log, "force_declare_war"), {
-		{ "force_declare_war", HOST, "mk_fact_saxony" },
-		{ "force_declare_war", CLIENT, "mk_fact_bavaria" },
-	})
-end)
-
-test("turn 3: never an owner allied with an ally of either human, a horde or an unowned region; a human with no region is skipped", function()
-	local factions = world()
-	factions[1].regions = {}
-	table.insert(factions, { name = "mk_fact_poland", regions = { "r_pol_cap", "r_pol_2" }, allies = { "mk_fact_france" } })
-	table.insert(factions, { name = "mk_fact_cumans", horde = true, regions = { "r_cum_cap", "r_cum_2" } })
-	local m = Mock.new({ multiplayer = true, local_faction = HOST, new_game = true, seed = 7, turn = 1, factions = factions,
-		adjacency = { r_boh_cap = { "r_pol_2", "r_cum_2", "r_empty", "r_bav_2" } }, abandoned = { "r_empty" }, missing_factions = { "nil" } })
-	local env = Scenario.load(m, SCRIPTS)
-	env.MK1212_MP_TRACER_NOTE = function(...) table.insert(m.log, { "MK1212_MP_TRACER_NOTE", ... }) end
-	env.FACTIONS_TO_FACTIONS_VASSALIZED = {}
-	env.MK1212_TESTTRIGGER_ACTIVE = true
-	play(m, env, 3, { CLIENT, HOST })
-	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", CLIENT, "mk_fact_bavaria" } })
-	eq(notes(m, "occupation_ready")[3], { "occupation_ready", "skipped", "human=" .. HOST, "no_target" })
-end)
-
-test("turn 3: each war comes at that human's own turn start, not before, so one call to arms is open at a time", function()
-	local m, env = machine()
-	m.set_turn(3)
-	local function start(key)
-		local f = faction(m, key)
-		env.FACTION_TURN = key
-		m.fire("FactionTurnStart", { faction = function() return f end })
+	round(m, 1)
+	eq(supporters(env, PISA), 0)
+	eq(supporters(env, FRANCE), 2)
+	eq(supporters(env, SICILY), 1)
+	round(m, 2)
+	eq(supporters(env, FRANCE), 2)
+	eq(supporters(env, PISA), 2)
+	eq(supporters(env, SICILY), 2)
+	local gold = {}
+	for _, e in ipairs(entries(m.log, "treasury_mod")) do
+		if e[3] == 40000 then table.insert(gold, e[2]) end
 	end
-	start(HOST)
-	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", HOST, "mk_fact_bavaria" } })
-	start("mk_fact_bavaria")
-	eq(#entries(m.log, "force_declare_war"), 1)
+	eq(gold, { FRANCE, PISA })
+	eq(notes(m, "college_ready"), {
+		{ "college_ready", "begin" },
+		{ "college_ready", "human=" .. FRANCE, "cardinals_given=0", "cardinals=2", "gold=40000" },
+		{ "college_ready", "human=" .. PISA, "cardinals_given=2", "cardinals=2", "gold=40000" },
+		{ "college_ready", "realm=" .. SICILY, "cardinals_given=1", "cardinals=2" },
+		{ "college_ready", "done" },
+	})
+	round(m, 3)
+	eq(#notes(m, "college_ready"), 5)
+end)
+
+test("turn 2: only ordinary cardinals who will live through the test are given: no Pope-to-be, priest or dying man", function()
+	local m, env = machine()
+	round(m, 1)
+	for _, c in next, env.COLLEGE_OF_CARDINALS do c.death_turn = 3 end
+	round(m, 2)
+	eq(supporters(env, PISA), 0)
+	eq(supporters(env, SICILY), 1)
+	local m2, env2 = machine()
+	round(m2, 1)
+	env2.COLLEGE_OF_CARDINALS.card_1.cqi = "501"
+	env2.COLLEGE_OF_CARDINALS.card_2.pope = 3
+	round(m2, 2)
+	local given = {}
+	for id, c in next, env2.COLLEGE_OF_CARDINALS do
+		if c.support == PISA then table.insert(given, id) end
+	end
+	table.sort(given)
+	eq(given, { "card_3", "card_4" })
+end)
+
+-- Turn 3, pope_money and region_transfer
+
+test("turn 3: the first Catholic human's favour goes to 9 and 1212's own turn start offers it the money, once, whoever moves first", function()
+	for _, order in ipairs({ ROUND, { PISA, FRANCE, PAPACY, SICILY } }) do
+		local m, env = machine()
+		rounds(m, 1, 3, order)
+		eq(env.FACTION_POPE_FAVOUR[FRANCE], 9)
+		eq(env.FACTION_POPE_FAVOUR[PISA], 5)
+		eq(entries(m.log, "Decision_MP_Offer"), { { "Decision_MP_Offer", FRANCE, MONEY_DILEMMA } })
+		eq(notes(m, "pope_money"), { { "pope_money", "begin" }, { "pope_money", "human=" .. FRANCE, "favour=9" }, { "pope_money", "done" } })
+		eq(script_errors(m), {})
+	end
+end)
+
+test("turn 3: an excommunicated human is skipped, and a vacant See ends the scenario, with a note", function()
+	local m, env = machine()
+	rounds(m, 1, 2)
+	env.FACTION_EXCOMMUNICATED[FRANCE] = true
+	round(m, 3)
+	eq(env.FACTION_POPE_FAVOUR[PISA], 9)
+	eq(env.FACTION_POPE_FAVOUR[FRANCE], 5)
+	local m2, env2 = machine()
+	rounds(m2, 1, 2)
+	env2.CONCLAVE_VACANCY_TURN = 2
+	round(m2, 3)
+	eq(env2.FACTION_POPE_FAVOUR[FRANCE], 5)
+	eq(last_note(m2, "pope_money"), { "pope_money", "gave_up", "see_vacant" })
+end)
+
+test("turn 3: a governed region of an AI outside the HRE and not allied to a human goes to its neighbour, and the governor's immortality ends at that turn's end", function()
+	local m = machine()
+	rounds(m, 1, 2)
+	round(m, 3, { FRANCE })
+	local log = {}
+	for _, e in ipairs(m.log) do
+		if e[1] == "set_character_immortality" or e[1] == "transfer_region_to_faction" then table.insert(log, e) end
+	end
+	eq(log, {
+		{ "set_character_immortality", "character_cqi:901", true },
+		{ "transfer_region_to_faction", "r_bav_2", POLAND },
+		{ "set_character_immortality", "character_cqi:901", false },
+	})
+	eq(last_note(m, "region_transfer"), { "region_transfer", "done" })
+	eq(notes(m, "region_transfer")[2], { "region_transfer", "region=r_bav_2", "from=" .. BAVARIA, "to=" .. POLAND, "governor=901" })
+	round(m, 4)
+	eq(#entries(m.log, "transfer_region_to_faction"), 1)
+end)
+
+test("turn 3: no governed region yet waits and tries at each next turn to turn 6, then gives up", function()
+	local m = machine({ governors = {} })
+	rounds(m, 1, 6)
+	eq(entries(m.log, "transfer_region_to_faction"), {})
+	local waiting, gave_up = 0, 0
+	for _, e in ipairs(notes(m, "region_transfer")) do
+		if e[2] == "waiting" then waiting = waiting + 1 end
+		if e[2] == "gave_up" then gave_up = gave_up + 1 end
+	end
+	eq({ waiting, gave_up }, { 3, 1 })
+	eq(last_note(m, "region_transfer"), { "region_transfer", "gave_up", "no_governed_region" })
+	round(m, 7)
+	eq(#notes(m, "region_transfer"), 8)
+end)
+
+test("turn 3: never a capital, an HRE member's region, a human's ally, a region with no neighbour of another AI", function()
+	local cases = {
+		{ governors = { r_bav_1 = 902, r_bav_2 = nil } },
+	}
+	local m = machine({ governors = cases[1].governors })
+	rounds(m, 1, 3)
+	eq(entries(m.log, "transfer_region_to_faction"), {})
+	local allied = machine({ factions = (function()
+		local f = world()
+		f[1].allies = { BAVARIA }
+		return f
+	end)() })
+	rounds(allied, 1, 3)
+	eq(entries(allied.log, "transfer_region_to_faction"), {})
+	local member = machine()
+	member.env.mkHRE.factions = { EMPEROR, PISA, SAXONY, POLAND }
+	rounds(member, 1, 3)
+	eq(entries(member.log, "transfer_region_to_faction"), {})
+end)
+
+-- Turn 4, pope_succession
+
+test("turn 4: the Pope's time is up at the first human's turn start: the See is vacant and the humans are told and offered votes", function()
+	local m, env = machine()
+	rounds(m, 1, 3)
+	eq(env.CURRENT_POPE, 1)
+	round(m, 4, { FRANCE, PISA })
+	eq(env.CURRENT_POPE, 2)
+	eq(env.LAST_POPE, 4)
+	eq(env.CONCLAVE_VACANCY_TURN, 4)
+	eq(env.Is_Sede_Vacante_Pope_College(), true)
+	eq(notes(m, "pope_succession")[2][1], "pope_succession")
+	eq(notes(m, "pope_succession")[2][2], "pope=2")
+	eq(notes(m, "pope_succession")[2][3], "vacant=true")
+	eq(entries(m.log, "kill_character"), {})
+	local told = {}
+	for _, e in ipairs(entries(m.log, "show_message_event")) do
+		if e[3] == "message_event_text_text_mk_event_pope_sede_vacante_title" then table.insert(told, e[2]) end
+	end
+	eq(told, { FRANCE, PISA })
+	eq(entries(m.log, "trigger_dilemma"), { { "trigger_dilemma", FRANCE, "mk_dilemma_college_vote_offer_2" } })
+end)
+
+test("turn 4: the humans' own turn start does it too when Pisa moves first, and only one human is offered Sicily's votes", function()
+	local m, env = machine()
+	rounds(m, 1, 3, { PISA, FRANCE })
+	round(m, 4, { PISA, FRANCE })
+	eq(entries(m.log, "trigger_dilemma"), { { "trigger_dilemma", PISA, "mk_dilemma_college_vote_offer_2" } })
+	eq(env.CONCLAVE_VACANCY_TURN, 4)
+end)
+
+test("turns 4-12: the College's ballot comes at the next round's first human turn start and a Pope is seated with a queued kill of the old one", function()
+	local m, env = machine()
+	rounds(m, 1, 4)
+	eq(env.CONCLAVE_BALLOTS, 0)
+	round(m, 5)
+	eq(env.CONCLAVE_BALLOTS >= 1 or env.CONCLAVE_VACANCY_TURN == 0, true)
+	local turn = 5
+	while env.Is_Sede_Vacante_Pope_College() and turn < 14 do
+		turn = turn + 1
+		round(m, turn)
+	end
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	eq(#entries(m.log, "spawn_character_into_family_tree") >= 1, true)
+	local kills = entries(m.log, "kill_character")
+	eq(kills[1], { "kill_character", "character_cqi:3", false, true })
+	eq(script_errors(m), {})
+	eq(env.errors, {})
+	eq(env.CURRENT_POPE, 2)
+end)
+
+test("turn 4: a succession cannot start while the See is vacant or a Rome dilemma waits: it waits a turn, tries again at turn 5, then gives up", function()
+	local m, env = machine()
+	rounds(m, 1, 3)
+	env.CONCLAVE_VACANCY_TURN = 3
+	env.CONCLAVE_LAST_BALLOT_TURN = 100
+	round(m, 4)
+	eq(env.CURRENT_POPE, 1)
+	eq(last_note(m, "pope_succession"), { "pope_succession", "waiting", "see_vacant_or_rome_pending" })
+	round(m, 5)
+	eq(last_note(m, "pope_succession"), { "pope_succession", "gave_up", "see_vacant_or_rome_pending" })
+	eq(env.CURRENT_POPE, 1)
+end)
+
+-- Turn 6, crusade_ready and rome_ready
+
+local function without_conclave(m, env)
+	env.MK1212_TESTTRIGGER_DONE.pope_succession = true
+end
+
+test("turn 6: the Pope backs the first Catholic human, the Fifth Crusade counts as past, and the College says Call a Crusade is allowed", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	rounds(m, 1, 5)
+	eq(env.CURRENT_CRUSADE, 4)
+	eq(env.POPE_CONTROLLING_FACTION, PAPACY)
+	round(m, 6)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.CURRENT_CRUSADE, 5)
+	eq(env.NEXT_CRUSADE_START_TURN > 6 + 19, true)
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+	eq(last_note(m, "crusade_ready")[2], "done")
+	local note = notes(m, "crusade_ready")[2]
+	eq(note, { "crusade_ready", "backer=" .. FRANCE, "crusade=5", "allowed=true", "reason=nil", "targets=1", "first_target=" .. AYYUBIDS })
+	eq(env.FACTION_POPE_FAVOUR[FRANCE], 10)
+	eq(script_errors(m), {})
+end)
+
+test("turn 6: a human the Pope already backs keeps his backing, and a crusade already under way is left alone", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	rounds(m, 1, 5)
+	env.Set_Papal_Controller(PISA)
+	round(m, 6)
+	eq(env.POPE_CONTROLLING_FACTION, PISA)
+	eq(notes(m, "crusade_ready")[2][2], "backer=" .. PISA)
+	local m2, env2 = machine()
+	without_conclave(m2, env2)
+	rounds(m2, 1, 5)
+	env2.CRUSADE_ACTIVE = true
+	env2.CURRENT_CRUSADE_TARGET = "att_reg_aegyptus_oxyrhynchus"
+	env2.CURRENT_CRUSADE_TARGET_OWNER = AYYUBIDS
+	round(m2, 6)
+	eq(env2.CURRENT_CRUSADE, 4)
+	eq(env2.POPE_CONTROLLING_FACTION, PAPACY)
+	eq(notes(m2, "crusade_ready")[2], { "crusade_ready", "skipped", "crusade_active" })
+end)
+
+test("turn 6: with the See still vacant it waits; once a Pope reigns the crusade is made ready, and after turn 9 it gives up", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	rounds(m, 1, 5)
+	env.CONCLAVE_VACANCY_TURN = 5
+	env.CONCLAVE_LAST_BALLOT_TURN = 100
+	round(m, 6)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "waiting", "see_vacant_or_rome_pending" })
+	eq(env.POPE_CONTROLLING_FACTION, PAPACY)
+	env.End_Sede_Vacante_Pope_College()
+	round(m, 7)
+	eq(notes(m, "crusade_ready")[4][2], "backer=" .. FRANCE)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "done" })
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+
+	local late, late_env = machine()
+	without_conclave(late, late_env)
+	rounds(late, 1, 5)
+	late_env.CONCLAVE_VACANCY_TURN = 5
+	late_env.CONCLAVE_LAST_BALLOT_TURN = 100
+	rounds(late, 6, 9)
+	eq(last_note(late, "crusade_ready"), { "crusade_ready", "gave_up", "see_vacant_or_rome_pending" })
+	eq(late_env.CURRENT_CRUSADE, 4)
+	round(late, 10)
+	eq(#notes(late, "crusade_ready"), 8)
+end)
+
+test("turns 4-9: with the real College a Pope is seated and the crusade is made ready, whichever human the Pope ends up backing", function()
+	local m, env = machine()
+	rounds(m, 1, 9)
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	eq(last_note(m, "crusade_ready"), { "crusade_ready", "done" })
+	local backer = env.POPE_CONTROLLING_FACTION
+	eq(backer == FRANCE or backer == PISA, true)
+	eq(env.Get_Crusade_Request_Pope_College(backer).allowed, true)
+end)
+
+test("turn 6: a crusade the College allows is started by Call a Crusade through the College's own function, against the Ayyubids", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	env.PopulateCrusaderRecruitmentPanel = function() end
+	env.Cutscene_Play = function() end
+	rounds(m, 1, 6)
+	eq(env.Request_Crusade_Pope_College(FRANCE, AYYUBIDS), true)
+	eq(env.CURRENT_CRUSADE, 6)
+	eq(env.CRUSADE_ACTIVE, true)
+	eq(env.CURRENT_CRUSADE_TARGET_OWNER, AYYUBIDS)
+	eq(env.POPE_CRUSADE_REQUESTED, env.CURRENT_POPE)
+end)
+
+test("turn 6: a human next to Rome gets a war with the Papal States at its own turn start, kept across a save, and only once", function()
+	local m, env = machine()
+	without_conclave(m, env)
+	rounds(m, 1, 5)
+	m.set_turn(6)
+	turn_start(m, FRANCE)
+	eq(notes(m, "rome_ready"), { { "rome_ready", "begin" }, { "rome_ready", "human=" .. PISA, "target=" .. PAPACY }, { "rome_ready", "done" } })
+	eq(entries(m.log, "force_declare_war"), {})
 	m.save()
-	local m2, env2 = machine({ saved = m.saved }) -- a reload between the two turn starts keeps the pending war
-	m2.set_turn(3)
-	local f = faction(m2, CLIENT)
-	env2.FACTION_TURN = CLIENT
-	m2.fire("FactionTurnStart", { faction = function() return f end })
-	eq(entries(m2.log, "force_declare_war"), { { "force_declare_war", CLIENT, "mk_fact_saxony" } })
-	m2.fire("FactionTurnStart", { faction = function() return f end })
+	local m2, env2 = machine({ saved = m.saved, local_faction = PISA })
+	m2.set_turn(6)
+	turn_start(m2, PISA)
+	eq(entries(m2.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY } })
+	eq(notes(m2, "pending_war"), { { "pending_war", "human=" .. PISA, "target=" .. PAPACY } })
+	turn_start(m2, PISA)
+	eq(#entries(m2.log, "force_declare_war"), 1)
+	round(m2, 7)
 	eq(#entries(m2.log, "force_declare_war"), 1)
 end)
 
-test("turn 3: a target that became an ally, or is already at war with the human, gets no war at that human's turn start", function()
+test("turn 6: no human next to Rome, Rome not the Pope's, or already at war: nothing is declared, and the note says why", function()
+	local m = machine({ factions = (function()
+		local f = world()
+		f[2].regions = { "att_reg_mediterraneus_occidentalis_caralis" }
+		return f
+	end)() })
+	rounds(m, 1, 6)
+	eq(notes(m, "rome_ready")[2], { "rome_ready", "skipped", "no_human_next_to_rome" })
+	eq(entries(m.log, "force_declare_war"), {})
+
+	local owned = machine()
+	owned.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
+	rounds(owned, 1, 5)
+	owned.set_turn(6)
+	owned.cm:model():world():faction_by_key(PAPACY)
+	owned.set_region_owner(ROME, SICILY)
+	turn_start(owned, FRANCE)
+	eq(last_note(owned, "rome_ready"), { "rome_ready", "done" })
+	eq(notes(owned, "rome_ready")[2], { "rome_ready", "skipped", "rome_not_papal" })
+
+	local war = machine()
+	war.env.MK1212_TESTTRIGGER_DONE.pope_succession = true
+	rounds(war, 1, 5)
+	war.set_war(PISA, PAPACY, true)
+	round(war, 6)
+	eq(notes(war, "rome_ready")[2], { "rome_ready", "human=" .. PISA, "already_at_war" })
+	eq(entries(war.log, "force_declare_war"), {})
+end)
+
+test("turn 6: a target that became an ally or an enemy by the human's turn start gets no war, and says so", function()
 	for _, case in ipairs({ "allied", "war" }) do
 		local m, env = machine()
-		m.set_turn(3)
-		local function start(key)
-			local f = faction(m, key)
-			env.FACTION_TURN = key
-			m.fire("FactionTurnStart", { faction = function() return f end })
-		end
-		start(HOST)
-		if case == "allied" then m.set_allied(CLIENT, "mk_fact_saxony", true) else m.set_war(CLIENT, "mk_fact_saxony", true) end
-		start(CLIENT)
-		eq(entries(m.log, "force_declare_war"), { { "force_declare_war", HOST, "mk_fact_bavaria" } }, case)
-		eq(notes(m, "occupation_war")[2], { "occupation_war", "skipped", "human=" .. CLIENT, "owner=mk_fact_saxony" }, case)
+		env.MK1212_TESTTRIGGER_DONE.pope_succession = true
+		rounds(m, 1, 5)
+		m.set_turn(6)
+		turn_start(m, FRANCE)
+		if case == "allied" then m.set_allied(PISA, PAPACY, true) else m.set_war(PISA, PAPACY, true) end
+		turn_start(m, PISA)
+		eq(entries(m.log, "force_declare_war"), {}, case)
+		eq(notes(m, "pending_war")[1], { "pending_war", "skipped", "human=" .. PISA, "target=" .. PAPACY }, case)
 	end
 end)
 
-test("a save and load keeps the pack active and the scenario done", function()
-	local m, env = machine({ active = false })
-	env.MK1212_TESTTRIGGER_ACTIVE = false
-	play(m, env, 1)
-	play(m, env, 3)
-	m.save()
-	local m2, env2 = machine({ active = false, saved = m.saved })
-	eq(env2.MK1212_TESTTRIGGER_ACTIVE, true)
-	eq(env2.MK1212_TESTTRIGGER_DONE.occupation_ready, true)
-	play(m2, env2, 3)
-	eq(notes(m2, "occupation_ready"), {})
-	eq(entries(m2.log, "force_declare_war"), {})
+-- Turn 7, hre_election; turn 8, hre_pretender
+
+local function hre_machine(opts)
+	local m, env = machine(opts)
+	env.MK1212_TESTTRIGGER_DONE.pope_succession = true
+	return m, env
+end
+
+test("turn 7: the human member who is not the emperor wins the election, through the HRE's own election code, and Frankfurt follows", function()
+	local m, env = hre_machine()
+	rounds(m, 1, 6)
+	eq(env.mkHRE.emperor_key, EMPEROR)
+	eq(env.mkHRE.emperor_pretender_key, SICILY)
+	round(m, 7)
+	eq(env.mkHRE.emperor_key, PISA)
+	eq(env.mkHRE.emperor_pretender_key, "nil")
+	eq(notes(m, "hre_election"), {
+		{ "hre_election", "begin" },
+		{ "hre_election", "old_emperor=" .. EMPEROR, "for=" .. PISA, "ai_votes=2" },
+		{ "hre_election", "new_emperor=" .. PISA, "pretender=nil" },
+		{ "hre_election", "done" },
+	})
+	local moved = {}
+	for _, e in ipairs(entries(m.log, "transfer_region_to_faction")) do
+		if e[2] == FRANKFURT then table.insert(moved, e) end
+	end
+	eq(moved, { { "transfer_region_to_faction", FRANKFURT, PISA } })
+	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY } })
+	eq(script_errors(m), {})
+	eq(env.errors, {})
 end)
 
-test("both machines give the same log and draws, with either local faction and either human moving first", function()
-	local function run(local_faction, order)
-		local m, env = machine({ local_faction = local_faction })
-		for turn = 1, 4 do play(m, env, turn, order) end
+test("turn 7: no human member besides the emperor, or no HRE: nothing is voted, and the note says why", function()
+	local m, env = hre_machine()
+	env.mkHRE.factions = { EMPEROR, SAXONY }
+	env.mkHRE.factions_start = { EMPEROR, SAXONY }
+	rounds(m, 1, 7)
+	eq(notes(m, "hre_election")[2], { "hre_election", "skipped", "no_human_member_but_the_emperor" })
+	eq(env.mkHRE.emperor_key, EMPEROR)
+	local ended, ended_env = hre_machine()
+	ended_env.mkHRE.destroyed = true
+	rounds(ended, 1, 7)
+	eq(notes(ended, "hre_election")[2], { "hre_election", "skipped", "no_hre" })
+end)
+
+test("turn 8: the Pope who backs France against Pisa the new emperor: France is offered the claim at its own turn start, through the HRE's own code", function()
+	local m, env = hre_machine()
+	rounds(m, 1, 7)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	round(m, 8)
+	eq(notes(m, "hre_pretender"), {
+		{ "hre_pretender", "begin" },
+		{ "hre_pretender", "emperor=" .. PISA, "claimant=" .. FRANCE, "favour=3" },
+		{ "hre_pretender", "done" },
+	})
+	eq(env.FACTION_POPE_FAVOUR[PISA], 3)
+	eq(env.mkHRE.mp_pretender_offer, FRANCE)
+	eq(entries(m.log, "trigger_dilemma"), {})
+	round(m, 9)
+	eq(entries(m.log, "trigger_dilemma"), { { "trigger_dilemma", FRANCE, NOMINATION } })
+	local f = faction(m, FRANCE)
+	m.fire("DilemmaChoiceMadeEvent", { faction = function() return f end, dilemma = function() return NOMINATION end, choice = function() return 0 end })
+	eq(env.mkHRE.emperor_pretender_key, FRANCE)
+	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY }, { "force_declare_war", PISA, FRANCE } })
+	eq(script_errors(m), {})
+end)
+
+test("turn 8: nothing to name when the emperor is not human, a pretender stands, or the Pope backs nobody who could claim", function()
+	local m, env = hre_machine()
+	rounds(m, 1, 7)
+	env.Set_Papal_Controller(PAPACY)
+	round(m, 8)
+	eq(notes(m, "hre_pretender")[2], { "hre_pretender", "skipped", "pope_backs=" .. PAPACY })
+	eq(env.mkHRE.mp_pretender_offer, "nil")
+
+	local ai, ai_env = hre_machine()
+	ai_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	rounds(ai, 1, 10)
+	eq(last_note(ai, "hre_pretender"), { "hre_pretender", "gave_up", "emperor_not_human" })
+	eq(ai_env.mkHRE.emperor_key, EMPEROR)
+
+	local held, held_env = hre_machine()
+	held_env.MK1212_TESTTRIGGER_DONE.hre_election = true
+	held_env.mkHRE.emperor_key = PISA
+	rounds(held, 1, 8)
+	eq(notes(held, "hre_pretender")[2], { "hre_pretender", "skipped", "pretender=" .. SICILY })
+end)
+
+test("turn 8: the claimant must be outside the HRE, no ally of the emperor and not excommunicated", function()
+	local cases = {
+		function(env) env.mkHRE.factions = { EMPEROR, PISA, SAXONY, FRANCE } end,
+		function(env, m) m.set_allied(FRANCE, PISA, true) end,
+		function(env) env.FACTION_EXCOMMUNICATED[FRANCE] = true end,
+	}
+	for i, change in ipairs(cases) do
+		local m, env = hre_machine()
+		rounds(m, 1, 7)
+		change(env, m)
+		round(m, 8)
+		eq(notes(m, "hre_pretender")[2], { "hre_pretender", "skipped", "pope_backs=" .. tostring(env.POPE_CONTROLLING_FACTION) }, "case " .. i)
+	end
+end)
+
+-- Save and load, windows, determinism
+
+test("a save and load keeps the pack active and every scenario that ran done, and none runs again", function()
+	local m = machine({ active = false })
+	m.env.MK1212_TESTTRIGGER_ACTIVE = false
+	rounds(m, 1, 4)
+	m.save()
+	local m2, env2 = machine({ active = false, saved = m.saved, local_faction = PISA })
+	eq(env2.MK1212_TESTTRIGGER_ACTIVE, true)
+	for _, name in ipairs({ "college_ready", "pope_money", "region_transfer", "pope_succession" }) do
+		eq(env2.MK1212_TESTTRIGGER_DONE[name], true, name)
+	end
+	for _, name in ipairs({ "crusade_ready", "rome_ready", "hre_election", "hre_pretender" }) do
+		eq(env2.MK1212_TESTTRIGGER_DONE[name], nil, name)
+	end
+	round(m2, 4)
+	eq(notes(m2, "college_ready"), {})
+	eq(notes(m2, "pope_succession"), {})
+	eq(notes(m2, "pope_money"), {})
+end)
+
+test("a save in the middle of a waiting scenario keeps its attempt for the turn: it is not tried twice in one round, and tried again the next", function()
+	local m, env = machine({ governors = {} })
+	rounds(m, 1, 3)
+	m.save()
+	local m2, env2 = machine({ governors = {}, saved = m.saved })
+	eq(env2.MK1212_TESTTRIGGER_TRIED.region_transfer, 3)
+	eq(env2.MK1212_TESTTRIGGER_DONE.region_transfer, nil)
+	m2.set_turn(3)
+	turn_start(m2, PISA)
+	eq(notes(m2, "region_transfer"), {})
+	round(m2, 4)
+	eq(notes(m2, "region_transfer"), { { "region_transfer", "begin" }, { "region_transfer", "waiting", "no_governed_region" } })
+end)
+
+test("a scenario whose whole window went by without a human turn start is closed with a note and never runs", function()
+	local m, env = machine()
+	rounds(m, 1, 1)
+	m.set_turn(8)
+	turn_start(m, FRANCE)
+	eq(last_note(m, "college_ready"), { "college_ready", "expired" })
+	eq(last_note(m, "hre_election"), { "hre_election", "expired" })
+	eq(notes(m, "hre_pretender")[1], { "hre_pretender", "begin" })
+	eq(env.MK1212_TESTTRIGGER_DONE.region_transfer, true)
+	eq(#notes(m, "region_transfer"), 1)
+	eq(env.CURRENT_POPE, 1)
+end)
+
+test("a scenario runs at the first human turn start of its turn, not at the AI turns or the second human's", function()
+	local m = machine()
+	rounds(m, 1, 1)
+	m.set_turn(2)
+	turn_start(m, PAPACY)
+	turn_start(m, SICILY)
+	eq(notes(m), {})
+	turn_start(m, PISA)
+	eq(notes(m, "college_ready")[1], { "college_ready", "begin" })
+	turn_start(m, FRANCE)
+	eq(#notes(m, "college_ready"), 5)
+end)
+
+local function run_all(local_faction, order, pairs_order)
+	local m, env = machine({ local_faction = local_faction, pairs = pairs_order })
+	rounds(m, 1, 12, order)
+	return m, env
+end
+
+local function pack_state(env)
+	return env.DeepCopy({ done = env.MK1212_TESTTRIGGER_DONE, tried = env.MK1212_TESTTRIGGER_TRIED, wars = env.MK1212_TESTTRIGGER_WARS,
+		college = env.COLLEGE_OF_CARDINALS, favour = env.FACTION_POPE_FAVOUR, controller = env.POPE_CONTROLLING_FACTION, pope = env.CURRENT_POPE,
+		crusade = env.CURRENT_CRUSADE, next_crusade = env.NEXT_CRUSADE_START_TURN, hre = { env.mkHRE.emperor_key, env.mkHRE.emperor_pretender_key,
+		env.mkHRE.mp_pretender_offer, env.mkHRE.factions, env.mkHRE.elector_votes } })
+end
+
+test("both machines give the same log, draws and state over turns 1-12, with either local faction, either human first and any pairs() order", function()
+	local a, env_a = run_all(FRANCE, ROUND, "forward")
+	local b, env_b = run_all(PISA, ROUND, "reverse")
+	eq_log(a.log, b.log)
+	eq_log(a.draws, b.draws)
+	eq(pack_state(env_a), pack_state(env_b))
+	local order = { PISA, FRANCE, PAPACY, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, AYYUBIDS, JERUSALEM }
+	local c, env_c = run_all(FRANCE, order, "forward")
+	local d, env_d = run_all(PISA, order, "reverse")
+	eq_log(c.log, d.log)
+	eq_log(c.draws, d.draws)
+	eq(pack_state(env_c), pack_state(env_d))
+	for _, name in ipairs(SCENARIO_NAMES) do
+		eq(last_note(a, name)[2] ~= "error", true, name)
+		eq(last_note(c, name)[2] ~= "error", true, name)
+	end
+	eq(script_errors(a), {})
+	eq(script_errors(c), {})
+	eq(env_a.errors, {})
+end)
+
+test("a machine that saves after turn 5 and reloads, with the model RNG where it was, gives the same log and draws from there as one that kept running", function()
+	local function split(turn)
+		local m = machine()
+		rounds(m, 1, turn)
 		return m
 	end
-	local a = run(HOST, { HOST, CLIENT, "mk_fact_bavaria" })
-	local b = run(CLIENT, { HOST, CLIENT, "mk_fact_bavaria" })
-	eq(a.log, b.log)
-	eq(a.draws, b.draws)
-	local c = run(HOST, { CLIENT, HOST, "mk_fact_bavaria" })
-	local d = run(CLIENT, { CLIENT, HOST, "mk_fact_bavaria" })
-	eq(c.log, d.log)
-	local function wars(log)
-		local out = {}
-		for _, e in ipairs(entries(log, "force_declare_war")) do table.insert(out, e[2] .. ">" .. e[3]) end
-		table.sort(out)
-		return out
-	end
-	eq(wars(c.log), wars(a.log)) -- the same wars, each at its own human's turn start
+	local kept = split(5)
+	local saved_at = #kept.log
+	local draws_at = #kept.draws
+	kept.save()
+	local reloaded, renv = machine({ seed = kept.rng_state(), saved = kept.saved, local_faction = PISA })
+	rounds(kept, 6, 12)
+	rounds(reloaded, 6, 12)
+	local tail, tail_draws = {}, {}
+	for i = saved_at + 1, #kept.log do table.insert(tail, kept.log[i]) end
+	for i = draws_at + 1, #kept.draws do table.insert(tail_draws, kept.draws[i]) end
+	eq_log(reloaded.log, tail)
+	eq_log(reloaded.draws, tail_draws)
+	eq(script_errors(reloaded), {})
 end)

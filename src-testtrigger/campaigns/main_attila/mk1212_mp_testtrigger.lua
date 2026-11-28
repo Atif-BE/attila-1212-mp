@@ -7,8 +7,19 @@
 --------------------------------------------------------------------------------------------------
 
 MK1212_TESTTRIGGER_DONE = {};
+MK1212_TESTTRIGGER_TRIED = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
 MK1212_TESTTRIGGER_WARS = {};
+
+local CATHOLIC = "att_rel_chr_catholic";
+local ROME_REGION = "att_reg_italia_roma";
+local AI_CARDINAL_REALM = "mk_fact_sicily";
+local CARDINALS_EACH = 2;
+local GOLD_EACH = 40000;
+local MONEY_FAVOUR = 9;
+local PRETENDER_FAVOUR = 3;
+local CRUSADES_DONE = 5;
+local CARDINAL_LIFE_TURNS = 8;
 
 local function note(...)
 	if MK1212_MP_TRACER_NOTE then
@@ -36,46 +47,172 @@ local function sorted_keys(tab)
 	return keys;
 end
 
-local function Faction_Region_Count(faction)
-	return faction:region_list():num_items();
+local function papacy_key()
+	return PAPAL_STATES_KEY or "mk_fact_papacy";
 end
 
-local function Occupation_Friends(humans)
-	local friends = {};
-	local faction_list = cm:model():world():faction_list();
+local function is_excommunicated(faction_name)
+	return type(FACTION_EXCOMMUNICATED) == "table" and FACTION_EXCOMMUNICATED[faction_name] == true;
+end
 
-	for i = 1, #humans do
-		table.insert(friends, faction_by_key(humans[i]));
-	end
+local function is_human_key(key)
+	local faction = faction_by_key(key);
 
-	for i = 0, faction_list:num_items() - 1 do
-		local faction = faction_list:item_at(i);
+	return faction ~= nil and faction:is_human();
+end
 
-		for j = 1, #humans do
-			if not faction:is_human() and faction:allied_with(faction_by_key(humans[j])) then
-				table.insert(friends, faction);
-			end
+local function in_list(list, value)
+	for i = 1, #list do
+		if list[i] == value then
+			return true;
 		end
 	end
 
-	return friends;
+	return false;
 end
 
-local function Occupation_Target_Ok(owner, humans, friends, taken)
-	if owner:is_null_interface() or owner:is_human() or owner:is_horde() or not owner:has_home_region() or taken[owner:name()] then
+local function Faction_Keys()
+	local keys = {};
+	local faction_list = cm:model():world():faction_list();
+
+	for i = 0, faction_list:num_items() - 1 do
+		table.insert(keys, faction_list:item_at(i):name());
+	end
+
+	table.sort(keys);
+
+	return keys;
+end
+
+local function Human_Keys(catholic_only)
+	local keys = {};
+	local names = Faction_Keys();
+
+	for i = 1, #names do
+		local faction = faction_by_key(names[i]);
+
+		if faction:is_human() and (not catholic_only or (faction:state_religion() == CATHOLIC and not is_excommunicated(names[i]))) then
+			table.insert(keys, names[i]);
+		end
+	end
+
+	return keys;
+end
+
+local function Pope_Ready()
+	return PAPAL_FAVOUR_SYSTEM_ACTIVE == true and type(COLLEGE_OF_CARDINALS) == "table" and type(Is_Sede_Vacante_Pope_College) == "function"
+		and type(Pope_Succession) == "function" and type(Set_Support_Pope_College) == "function" and type(Update_Pope_Favour) == "function"
+		and type(Sorted_Keys_Pope_College) == "function" and type(Count_Faction_Supporters_Pope_College) == "function" and type(Can_Field_Party_Pope_College) == "function"
+		and type(FACTION_POPE_FAVOUR) == "table";
+end
+
+local function Rome_Pending()
+	return type(Rome_Dilemma_Pending_Pope) == "function" and Rome_Dilemma_Pending_Pope() == true;
+end
+
+local function Hre_Ready()
+	return type(mkHRE) == "table" and type(mkHRE.factions) == "table" and mkHRE.destroyed ~= true and (mkHRE.current_reform or 0) < 9;
+end
+
+local function Free_Cardinals(turn_number)
+	local free = {};
+	local ids = Sorted_Keys_Pope_College(COLLEGE_OF_CARDINALS);
+
+	for i = 1, #ids do
+		local cardinal = COLLEGE_OF_CARDINALS[ids[i]];
+
+		if cardinal.support == papacy_key() and cardinal.cqi == "" and cardinal.pope == 0 and cardinal.hostile == ""
+			and (cardinal.death_turn == nil or cardinal.death_turn >= turn_number + CARDINAL_LIFE_TURNS) then
+			table.insert(free, ids[i]);
+		end
+	end
+
+	return free;
+end
+
+local function Top_Up_Cardinals(faction_name, free)
+	local given = 0;
+
+	while Count_Faction_Supporters_Pope_College(faction_name) < CARDINALS_EACH and #free > 0 do
+		Set_Support_Pope_College(table.remove(free, 1), faction_name);
+		given = given + 1;
+	end
+
+	return given;
+end
+
+local function Scenario_College_Ready()
+	if not Pope_Ready() then
+		note("college_ready", "skipped", "no_pope");
+		return;
+	end
+
+	local humans = Human_Keys(true);
+
+	if #humans == 0 then
+		note("college_ready", "skipped", "no_catholic_human");
+		return;
+	end
+
+	local free = Free_Cardinals(cm:model():turn_number());
+
+	for i = 1, #humans do
+		local given = Top_Up_Cardinals(humans[i], free);
+
+		cm:treasury_mod(humans[i], GOLD_EACH);
+		note("college_ready", "human=" .. humans[i], "cardinals_given=" .. tostring(given), "cardinals=" .. tostring(Count_Faction_Supporters_Pope_College(humans[i])), "gold=" .. tostring(GOLD_EACH));
+	end
+
+	local realm = faction_by_key(AI_CARDINAL_REALM);
+
+	if realm and not realm:is_human() and FactionIsAlive(AI_CARDINAL_REALM) == true and Can_Field_Party_Pope_College(AI_CARDINAL_REALM) then
+		local given = Top_Up_Cardinals(AI_CARDINAL_REALM, free);
+
+		note("college_ready", "realm=" .. AI_CARDINAL_REALM, "cardinals_given=" .. tostring(given), "cardinals=" .. tostring(Count_Faction_Supporters_Pope_College(AI_CARDINAL_REALM)));
+	else
+		note("college_ready", "skipped", "no_ai_cardinal_realm");
+	end
+end
+
+local function Scenario_Pope_Money()
+	if not Pope_Ready() then
+		note("pope_money", "skipped", "no_pope");
+		return;
+	end
+
+	local humans = Human_Keys(true);
+
+	if #humans == 0 then
+		note("pope_money", "skipped", "no_catholic_human");
+		return;
+	end
+
+	if Is_Sede_Vacante_Pope_College() then
+		return false, "see_vacant";
+	end
+
+	local name = humans[1];
+
+	FACTION_POPE_FAVOUR[name] = math.max(FACTION_POPE_FAVOUR[name] or 5, MONEY_FAVOUR);
+	Update_Pope_Favour(faction_by_key(name));
+	note("pope_money", "human=" .. name, "favour=" .. tostring(FACTION_POPE_FAVOUR[name]));
+end
+
+local function Region_Transfer_Party_Ok(faction)
+	local name = faction:name();
+
+	if faction:is_human() or faction:is_horde() or FactionIsAlive(name) ~= true or name == papacy_key() or name == "rebels" or string.find(name, "separatist", 1, true) then
 		return false;
 	end
 
-	for i = 1, #friends do
-		if owner:allied_with(friends[i]) then
-			return false;
-		end
+	if type(mkHRE) == "table" and type(mkHRE.factions) == "table" and in_list(mkHRE.factions, name) then
+		return false;
 	end
 
-	for i = 1, #humans do
-		local vassals = FACTIONS_TO_FACTIONS_VASSALIZED and FACTIONS_TO_FACTIONS_VASSALIZED[humans[i]];
+	local humans = Human_Keys(false);
 
-		if vassals and HasValue(vassals, owner:name()) then
+	for i = 1, #humans do
+		if faction:allied_with(faction_by_key(humans[i])) then
 			return false;
 		end
 	end
@@ -83,122 +220,321 @@ local function Occupation_Target_Ok(owner, humans, friends, taken)
 	return true;
 end
 
-local function Is_HRE_Member(faction_name)
-	return type(mkHRE) == "table" and type(mkHRE.factions) == "table" and HasValue(mkHRE.factions, faction_name);
-end
+local function Region_Neighbour_Owners(region, owner_name)
+	local owners = {};
+	local list = region:adjacent_region_list();
 
-local function Occupation_Humans()
-	local humans = {};
-	local faction_list = cm:model():world():faction_list();
+	for i = 0, list:num_items() - 1 do
+		local owner = list:item_at(i):owning_faction();
 
-	for i = 0, faction_list:num_items() - 1 do
-		if faction_list:item_at(i):is_human() then
-			table.insert(humans, faction_list:item_at(i):name());
+		if not owner:is_null_interface() and owner:name() ~= owner_name and not in_list(owners, owner:name()) then
+			table.insert(owners, owner:name());
 		end
 	end
 
-	table.sort(humans);
+	table.sort(owners);
 
-	return humans;
+	return owners;
 end
 
-local function Scenario_Occupation_Ready()
-	local humans = Occupation_Humans();
+local function Region_Transfer_Candidate()
+	local names = Faction_Keys();
+	local region_manager = cm:model():world():region_manager();
 
-	local taken = {};
-	local friends = Occupation_Friends(humans);
+	for i = 1, #names do
+		local owner = faction_by_key(names[i]);
 
-	for i = 1, #humans do
-		local human = faction_by_key(humans[i]);
-		local regions = human:region_list();
-		local best_region, best_owner, best_count, best_member;
+		if Region_Transfer_Party_Ok(owner) and owner:region_list():num_items() >= 2 then
+			local region_names = {};
+			local list = owner:region_list();
 
-		for j = 0, regions:num_items() - 1 do
-			local adjacent_list = regions:item_at(j):adjacent_region_list();
+			for j = 0, list:num_items() - 1 do
+				table.insert(region_names, list:item_at(j):name());
+			end
 
-			for k = 0, adjacent_list:num_items() - 1 do
-				local region = adjacent_list:item_at(k);
-				local owner = region:owning_faction();
+			table.sort(region_names);
 
-				if Occupation_Target_Ok(owner, humans, friends, taken) and owner:home_region():name() ~= region:name() then
-					local count = Faction_Region_Count(owner);
-					local member = Is_HRE_Member(owner:name());
+			for j = 1, #region_names do
+				local region = region_manager:region_by_key(region_names[j]);
+				local is_capital = owner:has_home_region() and owner:home_region():name() == region_names[j];
 
-					if not best_region or (best_member and not member)
-						or (member == best_member and (count < best_count or (count == best_count and region:name() < best_region))) then
-						best_region = region:name();
-						best_owner = owner:name();
-						best_count = count;
-						best_member = member;
+				if region:has_governor() and not is_capital then
+					local receivers = Region_Neighbour_Owners(region, names[i]);
+
+					for k = 1, #receivers do
+						if Region_Transfer_Party_Ok(faction_by_key(receivers[k])) then
+							return region_names[j], names[i], receivers[k], region:governor():command_queue_index();
+						end
 					end
 				end
 			end
 		end
-
-		if not best_region then
-			note("occupation_ready", "skipped", "human=" .. humans[i], "no_target");
-		else
-			taken[best_owner] = true;
-
-			if not human:at_war_with(faction_by_key(best_owner)) then
-				MK1212_TESTTRIGGER_WARS[humans[i]] = best_owner;
-			end
-
-			note("occupation_ready", "human=" .. humans[i], "region=" .. best_region, "owner=" .. best_owner, "owner_regions=" .. tostring(best_count));
-		end
 	end
 end
 
-local function Occupation_War(faction_name)
-	local owner_name = MK1212_TESTTRIGGER_WARS[faction_name];
-
-	if owner_name then
-		MK1212_TESTTRIGGER_WARS[faction_name] = nil;
-
-		local humans = Occupation_Humans();
-		local owner = faction_by_key(owner_name);
-
-		if not owner or not FactionIsAlive(owner_name) or owner:at_war_with(faction_by_key(faction_name))
-			or not Occupation_Target_Ok(owner, humans, Occupation_Friends(humans), {}) then
-			note("occupation_war", "skipped", "human=" .. faction_name, "owner=" .. owner_name);
-			return;
-		end
-
-		cm:force_declare_war(faction_name, owner_name);
-		note("occupation_war", "human=" .. faction_name, "owner=" .. owner_name);
+local function Scenario_Region_Transfer()
+	if type(Transfer_Region_To_Faction) ~= "function" then
+		note("region_transfer", "skipped", "no_transfer");
+		return;
 	end
+
+	local region, owner, receiver, governor = Region_Transfer_Candidate();
+
+	if not region then
+		return false, "no_governed_region";
+	end
+
+	Transfer_Region_To_Faction(region, receiver);
+	note("region_transfer", "region=" .. region, "from=" .. owner, "to=" .. receiver, "governor=" .. tostring(governor));
+end
+
+local function Scenario_Pope_Succession()
+	if not Pope_Ready() or type(CURRENT_POPE) ~= "number" or type(LAST_POPE) ~= "number" then
+		note("pope_succession", "skipped", "no_pope");
+		return;
+	end
+
+	if Is_Sede_Vacante_Pope_College() or Rome_Pending() then
+		return false, "see_vacant_or_rome_pending";
+	end
+
+	CURRENT_POPE = CURRENT_POPE + 1;
+	LAST_POPE = cm:model():turn_number();
+	Pope_Succession();
+	note("pope_succession", "pope=" .. tostring(CURRENT_POPE), "vacant=" .. tostring(Is_Sede_Vacante_Pope_College()), "curia_candidate=" .. tostring(CONCLAVE_VACANCY_NAME));
+end
+
+local function Scenario_Crusade_Ready()
+	if not Pope_Ready() or type(Get_Crusade_Request_Pope_College) ~= "function" or type(Pope_Backs_Realm_Pope_College) ~= "function"
+		or type(Schedule_Next_Crusade_Crusades) ~= "function" or type(CURRENT_CRUSADE) ~= "number" then
+		note("crusade_ready", "skipped", "no_crusades");
+		return;
+	end
+
+	if CRUSADE_ACTIVE == true then
+		note("crusade_ready", "skipped", "crusade_active");
+		return;
+	end
+
+	local humans = Human_Keys(true);
+
+	if #humans == 0 then
+		note("crusade_ready", "skipped", "no_catholic_human");
+		return;
+	end
+
+	if Is_Sede_Vacante_Pope_College() or Rome_Pending() then
+		return false, "see_vacant_or_rome_pending";
+	end
+
+	local backer = POPE_CONTROLLING_FACTION;
+
+	if not in_list(humans, backer) then
+		backer = humans[1];
+		Pope_Backs_Realm_Pope_College(backer, "gifts");
+	end
+
+	if CURRENT_CRUSADE < CRUSADES_DONE then
+		CURRENT_CRUSADE = CRUSADES_DONE;
+		Schedule_Next_Crusade_Crusades();
+	end
+
+	local status = Get_Crusade_Request_Pope_College(backer);
+	local target = status.targets[1];
+
+	note("crusade_ready", "backer=" .. backer, "crusade=" .. tostring(CURRENT_CRUSADE), "allowed=" .. tostring(status.allowed), "reason=" .. tostring(status.reason),
+		"targets=" .. tostring(#status.targets), "first_target=" .. (target and target.faction or "none"));
+end
+
+local function Scenario_Rome_Ready()
+	if not Pope_Ready() then
+		note("rome_ready", "skipped", "no_pope");
+		return;
+	end
+
+	local rome = cm:model():world():region_manager():region_by_key(ROME_REGION);
+
+	if rome:is_null_interface() or rome:owning_faction():is_null_interface() or rome:owning_faction():name() ~= papacy_key() then
+		note("rome_ready", "skipped", "rome_not_papal");
+		return;
+	end
+
+	local humans = Human_Keys(true);
+	local neighbours = Region_Neighbour_Owners(rome, papacy_key());
+	local found = false;
+
+	for i = 1, #humans do
+		if in_list(neighbours, humans[i]) then
+			found = true;
+
+			if faction_by_key(humans[i]):at_war_with(faction_by_key(papacy_key())) then
+				note("rome_ready", "human=" .. humans[i], "already_at_war");
+			else
+				MK1212_TESTTRIGGER_WARS[humans[i]] = papacy_key();
+				note("rome_ready", "human=" .. humans[i], "target=" .. papacy_key());
+			end
+		end
+	end
+
+	if not found then
+		note("rome_ready", "skipped", "no_human_next_to_rome");
+	end
+end
+
+local function Pending_War(faction_name)
+	local target_name = MK1212_TESTTRIGGER_WARS[faction_name];
+
+	if not target_name then
+		return;
+	end
+
+	MK1212_TESTTRIGGER_WARS[faction_name] = nil;
+
+	local faction = faction_by_key(faction_name);
+	local target = faction_by_key(target_name);
+
+	if not target or FactionIsAlive(target_name) ~= true or faction:at_war_with(target) or faction:allied_with(target) then
+		note("pending_war", "skipped", "human=" .. faction_name, "target=" .. target_name);
+		return;
+	end
+
+	cm:force_declare_war(faction_name, target_name);
+	note("pending_war", "human=" .. faction_name, "target=" .. target_name);
+end
+
+local function Scenario_HRE_Election()
+	if not Hre_Ready() or type(mkHRE.Process_Election_Result_HRE_Elections) ~= "function" then
+		note("hre_election", "skipped", "no_hre");
+		return;
+	end
+
+	local winner;
+
+	for i = 1, #mkHRE.factions do
+		if not winner and mkHRE.factions[i] ~= mkHRE.emperor_key and is_human_key(mkHRE.factions[i]) and FactionIsAlive(mkHRE.factions[i]) == true then
+			winner = mkHRE.factions[i];
+		end
+	end
+
+	if not winner then
+		note("hre_election", "skipped", "no_human_member_but_the_emperor");
+		return;
+	end
+
+	mkHRE:Refresh_HRE_Elections();
+
+	local keys = sorted_keys(mkHRE.elector_votes);
+
+	for i = 1, #keys do
+		if not is_human_key(keys[i]) then
+			mkHRE.elector_votes[keys[i]] = winner;
+		end
+	end
+
+	note("hre_election", "old_emperor=" .. tostring(mkHRE.emperor_key), "for=" .. winner, "ai_votes=" .. tostring(#keys));
+	mkHRE:Process_Election_Result_HRE_Elections();
+	note("hre_election", "new_emperor=" .. tostring(mkHRE.emperor_key), "pretender=" .. tostring(mkHRE.emperor_pretender_key));
+end
+
+local function Pope_Backs_Human_Claimant(emperor)
+	local backed = POPE_CONTROLLING_FACTION;
+
+	if type(backed) ~= "string" or backed == papacy_key() or backed == emperor or not is_human_key(backed) or in_list(mkHRE.factions, backed) or is_excommunicated(backed) then
+		return nil;
+	end
+
+	if faction_by_key(backed):allied_with(faction_by_key(emperor)) then
+		return nil;
+	end
+
+	return backed;
+end
+
+local function Scenario_HRE_Pretender()
+	if not Hre_Ready() or not Pope_Ready() then
+		note("hre_pretender", "skipped", "no_hre");
+		return;
+	end
+
+	local emperor = mkHRE.emperor_key;
+
+	if not is_human_key(emperor) then
+		return false, "emperor_not_human";
+	end
+
+	if mkHRE.emperor_pretender_key ~= "nil" then
+		note("hre_pretender", "skipped", "pretender=" .. tostring(mkHRE.emperor_pretender_key));
+		return;
+	end
+
+	local claimant = Pope_Backs_Human_Claimant(emperor);
+
+	if not claimant then
+		note("hre_pretender", "skipped", "pope_backs=" .. tostring(POPE_CONTROLLING_FACTION));
+		return;
+	end
+
+	mkHRE.emperor_pretender_cooldown = 0;
+
+	if (FACTION_POPE_FAVOUR[emperor] or 5) > PRETENDER_FAVOUR then
+		FACTION_POPE_FAVOUR[emperor] = PRETENDER_FAVOUR;
+		Update_Pope_Favour(faction_by_key(emperor));
+	end
+
+	note("hre_pretender", "emperor=" .. emperor, "claimant=" .. claimant, "favour=" .. tostring(FACTION_POPE_FAVOUR[emperor]));
 end
 
 local SCENARIOS = {
-	{ turn = 3, name = "occupation_ready", run = Scenario_Occupation_Ready },
+	{ name = "college_ready", turn = 2, run = Scenario_College_Ready },
+	{ name = "pope_money", turn = 3, run = Scenario_Pope_Money },
+	{ name = "region_transfer", turn = 3, last = 6, run = Scenario_Region_Transfer },
+	{ name = "pope_succession", turn = 4, last = 5, run = Scenario_Pope_Succession },
+	{ name = "crusade_ready", turn = 6, last = 9, run = Scenario_Crusade_Ready },
+	{ name = "rome_ready", turn = 6, run = Scenario_Rome_Ready },
+	{ name = "hre_election", turn = 7, run = Scenario_HRE_Election },
+	{ name = "hre_pretender", turn = 8, last = 10, run = Scenario_HRE_Pretender },
 };
 
 local function Run_Scenarios(faction)
-	if faction:is_human() then
-		FACTION_TURN = faction:name();
+	if not faction:is_human() then
+		return;
 	end
+
+	FACTION_TURN = faction:name();
+
+	local turn_number = cm:model():turn_number();
 
 	for i = 1, #SCENARIOS do
 		local scenario = SCENARIOS[i];
-		local turn_number = cm:model():turn_number();
+		local last = scenario.last or scenario.turn;
 
-		if scenario.turn == turn_number and not MK1212_TESTTRIGGER_DONE[scenario.name] and faction:is_human() then
-			MK1212_TESTTRIGGER_DONE[scenario.name] = true;
-			note(scenario.name, "begin");
+		if not MK1212_TESTTRIGGER_DONE[scenario.name] then
+			if turn_number > last then
+				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+				note(scenario.name, "expired");
+			elseif turn_number >= scenario.turn and MK1212_TESTTRIGGER_TRIED[scenario.name] ~= turn_number then
+				MK1212_TESTTRIGGER_TRIED[scenario.name] = turn_number;
+				note(scenario.name, "begin");
 
-			local ok, err = pcall(scenario.run);
+				local ok, result, reason = pcall(scenario.run);
 
-			if ok then
-				note(scenario.name, "done");
-			else
-				note(scenario.name, "error", tostring(err));
+				if not ok then
+					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+					note(scenario.name, "error", tostring(result));
+				elseif result == false and turn_number < last then
+					note(scenario.name, "waiting", tostring(reason));
+				elseif result == false then
+					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+					note(scenario.name, "gave_up", tostring(reason));
+				else
+					MK1212_TESTTRIGGER_DONE[scenario.name] = true;
+					note(scenario.name, "done");
+				end
 			end
 		end
 	end
 
-	if faction:is_human() then
-		Occupation_War(faction:name());
-	end
+	Pending_War(faction:name());
 end
 
 local function FactionTurnStart_TestTrigger(context)
@@ -237,6 +573,15 @@ cm:register_saving_game_callback(
 		cm:save_value("MK1212_TESTTRIGGER_DONE", done, context);
 		cm:save_value("MK1212_TESTTRIGGER_ACTIVE", MK1212_TESTTRIGGER_ACTIVE, context);
 
+		local tried = "";
+		names = sorted_keys(MK1212_TESTTRIGGER_TRIED);
+
+		for i = 1, #names do
+			tried = tried .. names[i] .. "=" .. tostring(MK1212_TESTTRIGGER_TRIED[names[i]]) .. ";";
+		end
+
+		cm:save_value("MK1212_TESTTRIGGER_TRIED", tried, context);
+
 		local wars = "";
 		local humans = sorted_keys(MK1212_TESTTRIGGER_WARS);
 
@@ -252,10 +597,15 @@ cm:register_loading_game_callback(
 	function(context)
 		MK1212_TESTTRIGGER_ACTIVE = cm:load_value("MK1212_TESTTRIGGER_ACTIVE", false, context);
 		MK1212_TESTTRIGGER_DONE = {};
+		MK1212_TESTTRIGGER_TRIED = {};
 		MK1212_TESTTRIGGER_WARS = {};
 
 		for faction_name, owner_name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_WARS", "", context), "([^=;]+)=([^;]+);") do
 			MK1212_TESTTRIGGER_WARS[faction_name] = owner_name;
+		end
+
+		for name, turn_number in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_TRIED", "", context), "([^=;]+)=([^;]+);") do
+			MK1212_TESTTRIGGER_TRIED[name] = tonumber(turn_number);
 		end
 
 		for name in string.gmatch(cm:load_value("MK1212_TESTTRIGGER_DONE", "", context), "[^,]+") do

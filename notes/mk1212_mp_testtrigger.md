@@ -1,29 +1,73 @@
-# mk1212_mp_testtrigger.lua (new, test-trigger pack `src-testtrigger/`)
+# mk1212_mp_testtrigger.lua (test-trigger pack `src-testtrigger/`)
 
-Forces what is still unseen in game early in a throwaway test campaign. Unlike the tracer, this **changes** the game: every player in an MP test must have the same version installed, or none. Never give it to ordinary players. The order and what each player does: `notes/TEST_CAMPAIGN.md`.
+Forces what is still unseen in game early in a throwaway test campaign. Unlike the tracer, this **changes** the game: every player in an MP test must have the same version installed, or none. Never give it to ordinary players. The turn-by-turn session: `notes/TEST_CAMPAIGN.md`.
 
-Each scenario runs once per campaign, at the first human turn start of its turn. The pack's listener is registered before 1212's (`scripting.lua` requires it right after the tracer), so a scenario runs before 1212's own turn-start code for that faction. With the tracer installed, each writes `A scenario <name> ...` lines; the game's own effects show as the tracer's usual `C`/`E` lines.
+Each scenario runs once per campaign, at the first human turn start of its turn (or of a later turn in its window). The pack's listener is registered before 1212's (`scripting.lua` requires it right after the tracer), so a scenario runs before 1212's own turn-start code for that faction. With the tracer installed, each writes `A scenario <name> ...` lines (`begin`, its facts, then `done`, `skipped <why>`, `waiting <why>`, `gave_up <why>`, `expired` or `error <text>`); the game's own effects show as the tracer's usual `C`/`E` lines.
 
-**Safety:** everything only runs in a campaign that had this pack from its first turn (saved flag `MK1212_TESTTRIGGER_ACTIVE`, set on turn 1). Added to an existing campaign by mistake, the pack does nothing.
+**Safety:** everything only runs in a campaign that had this pack from its first turn (saved flag `MK1212_TESTTRIGGER_ACTIVE`, set on turn 1). Added to an existing campaign by mistake, the pack does nothing (a test compares its log and draws with a campaign without the pack).
 
-## Since 2026-11-04 (evening): the occupation-gift campaign (OCC-3)
+## Design (S-018)
 
-The Buffer States scenario `buffer_ready` left the pack once its result was recorded (BUFF-4 and RT-2 passed on the rig, `TEST_CAMPAIGN.md`, 2026-11-04 20:36). Its code and its section of this note are in git history (`git log -- src-testtrigger`). The campaign is co-op, **host the HRE, client Bohemia** (allies from the start, so each has the other to gift to), TWASE on both PCs.
+- **The feature under test is never replaced.** A scenario sets the feature's own saved state (favour, cardinals, crusade counter, HRE votes), or calls its own entry function (`Pope_Succession`, `Transfer_Region_To_Faction`, `Process_Election_Result_HRE_Elections`) at a human turn start. The feature's real MP code then runs unmodified: ballots, offers, dilemmas, messages, hand-overs.
+- **Nothing bypasses a synced path.** No MP_Send, MP_Choice or dilemma answer is made by the pack, no kill is issued (the Pope's is queued by the feature at the ballot), and every change comes at a human turn start. Things that are the player's own click stay manual: College panel actions, the conclave vote, the crusade panel's join and recruit buttons, every dilemma answer, capturing Rome, the spy action, a skill purchase.
+- **Deterministic.** Choices read only model and saved state, in sorted order (factions, regions, cardinal ids, HRE members in their saved order). No local-faction check, no `math.random`, no UI event. State is saved: `MK1212_TESTTRIGGER_DONE`, `_TRIED` (the turn of the last attempt) and `_WARS`.
+- **A scenario with a window** (`last`): if its precondition isn't met yet it says `waiting <why>` and tries again at the first human turn start of the next turn, up to its last turn, then `gave_up`. A scenario whose window went by with no turn start is closed with `expired`.
+- **At most one prompt-producing trigger per human turn start.** The only forced war (the Papal States, for the human next to Rome) comes at that human's own turn start, as the old occupation wars did (two wars plus a pretender war on one turn left End Turn greyed on the rig, 2026-11-04). The Pope has no allies and joining his wars is switched off (`mechanics_pope.lua:81-83`), so no call to arms goes to the other human. If an "ally attacked" prompt from 1212's own turn-2 pretender war shows, answer it at once.
+- **Every scenario skips with a `skipped` note, not an error,** when a feature is missing (no College, no HRE) or the factions don't fit (no human Catholic, none next to Rome, no human HRE member besides the emperor).
 
-**Why a scenario is needed.** The gift option shows only on the panel after a capture, and nobody is at war on turn 2.
+## The test campaign: host France, client Pisa
 
-**Rig, 2026-11-04 21:06: the first version got stuck.** It declared both wars at the first human turn start of turn 2, together with 1212's own pretender war on the HRE (Sicily). Bohemia's PC got two "ally attacked" prompts at once; the first closed unanswered when the second opened, and the host's End Turn stayed greyed (user). The logs on both PCs matched: not a desync. So the wars moved to turn 3, one per human turn start.
+`mk_fact_france` and `mk_fact_pisa` (both exist in `original/`; `mk_fact_pisa` is in `mkHRE.factions_start`, `original/.../mechanics_hre_lists.lua:49`).
 
-- **Turn 3, `occupation_ready`, at the first human turn start, for every human** (sorted by key): the target is picked (below) and kept in `MK1212_TESTTRIGGER_WARS` (saved).
-  - Among the settlements next to the human's own, a target is chosen: owned by an AI that has a capital and is not a horde; not allied with either human or with any AI ally of either, and not a tracked vassal of either (so the war can't pull in a gift recipient); and not that owner's capital. An owner outside the HRE comes first (members only if nothing else qualifies: a war between the emperor and a member changes 1212's HRE states), then the owner with the fewest regions, then the region key. Each owner is used once.
-  - Not checked: vassals the engine has but 1212's tracking doesn't (e.g. from the start position). If one is a target, its master may join the war.
-  - **Each human's war comes at that human's own turn start** (`occupation_war` note), from turn 3 on: the human and the owner go to war with `cm:force_declare_war`, as 1212's own pretender war does. Already at war: nothing is declared. So each call to arms on the other human's PC comes alone. The target is checked again then: if it died, became an ally (of a human or of a human's ally) or a tracked vassal, or is already at war with that human, no war comes and the note says `skipped`.
-  - One note per human: `human=`, `region=`, `owner=`, `owner_regions=`. Or `skipped` with `no_target`.
-- The capture itself is the player's: attack the settlement with a full army (autoresolve is fine). A walled settlement may need a siege turn first.
+| Need | Who covers it |
+|---|---|
+| Both Catholic, neither excommunicated at the start | France and Pisa. Not the HRE or Portugal: both start excommunicated (`mechanics_pope_favour.lua:255-263`), which blocks every College action, the crusade and the Pope's backing |
+| An HRE member who can be elected | Pisa (human member, not the emperor). The emperor `mk_fact_hre` is an AI |
+| Cardinals at the start | France: Robert of Courson and Stephen Langton support it (`mechanics_pope_college.lua:217,222`). Pisa gets two from the scenario |
+| Next to Rome | Pisa: `att_reg_italia_fiorentia` should border `att_reg_italia_roma` (judged from the region positions in `kingdoms/list_regions.lua`, not from the map's adjacency data; the pack reads the adjacency at run time and says `no_human_next_to_rome` if it doesn't) |
+| Not an HRE member, for the Pope's pretender | France |
+| At war with a Catholic realm, for a Papal Peace mission | Not forced: whoever is at war with a Catholic realm from turn 4 |
 
-The listener runs under `pcall`. The pack's listener comes before 1212's, so an error in it would otherwise skip 1212's turn-start code for that faction.
+Other factions still work: each scenario picks its humans from the model (Catholic humans that aren't excommunicated, in sorted key order: the first one is the Pope's pick for the crusade and the money). Sicily (`mk_fact_sicily`) is the AI that gets a second cardinal so an offer of votes comes.
 
-**Proof:** `tests/testtrigger_test.lua`, 12 tests: nothing happens in a campaign without the pack from turn 1; the HRE and Buffer States scenarios are gone; the pick (fewest regions, then key, never an ally, a vassal or a capital); an existing war is kept; `no_target`; HRE members only as a fallback; never an ally of an ally, a horde or an unowned region, and a human with no region skipped; each war at its own human's turn start, kept across a reload between them, never twice, and skipped if the target became an ally or is already at war; save and load; the same log and draws with either local faction and either human moving first.
+## Scenarios
 
-**Review (separate agent):** no desync and no runtime error. Fixed from it: HRE members as a fallback only, the allies-of-allies rule, two tests, and the campaign doc's wording.
-**Review of the turn-3 change (separate agent):** no desync. Fixed from it: the target is checked again when its war comes. Left: if a call to arms from the first human's war is still open when the second human's war comes, two prompts could be open; the campaign steps say to answer each prompt at once.
+| Turn | Name | What it forces | Not forced (the player does it) |
+|---|---|---|---|
+| 2 | `college_ready` | Each Catholic human not excommunicated gets cardinals up to two (ordinary Curia men who live 8+ turns, by cardinal id) through `Set_Support_Pope_College`, and 40000 gold through `treasury_mod`. Sicily (AI) gets cardinals up to two, so the vacancy's offer of votes comes | Every College panel action: gifts, pressure, Force Him Out, bribe, threat, assassination |
+| 3 | `pope_money` | The first Catholic human's favour is set to at least 9 (`FACTION_POPE_FAVOUR`, then `Update_Pope_Favour`). 1212's own MP turn-start check then offers "Ask the Pope for money" at that human's own turn start | The answer |
+| 3 (to 6) | `region_transfer` | `Transfer_Region_To_Faction` of a governed region of an AI (outside the HRE, not allied to a human, not its capital, 2+ regions) to its neighbour AI: the governor is made immortal, the clear comes at that turn's end (COM-6). Waits for a governed region | Nothing |
+| 4 (to 5) | `pope_succession` | `CURRENT_POPE + 1`, `LAST_POPE = turn`, `Pope_Succession()`: what the schedule does at a Pope's time. The See falls vacant, both humans are told, one is offered Sicily's votes at its turn start. The ballot comes at the next round's first human turn start; the old Pope's kill is queued there | The offer's answer, the conclave vote at each human's turn, a re-vote if no Pope is elected |
+| 6 (to 9) | `crusade_ready` | Waits for a reigning Pope. Then: the Pope backs the first Catholic human if he backs no human (`Pope_Backs_Realm_Pope_College`, what a successful bribe does); the Fifth Crusade counts as past (`CURRENT_CRUSADE = 5` and `Schedule_Next_Crusade_Crusades()`, so the scripted Fifth on turn 11 doesn't start). The note says whether the College now allows Call a Crusade and the first target | Call a Crusade, the join dilemma's answer (the other human, at its own turn start), the army join button, crusader recruiting |
+| 6 | `rome_ready` | The human Catholic next to Rome (and not at war with the Pope) is noted, and gets `force_declare_war` on the Papal States at its own turn start (`pending_war` note), once | Taking Rome with an army, the conquest dilemma (install / depose; spare is 1212's MP dilemma, restore only after a depose), the hand-over |
+| 7 | `hre_election` | The AI electors' votes are set to the first human member that isn't the emperor (`elector_votes`), then `Process_Election_Result_HRE_Elections()`: `Replace_Emperor`, the pretender (Sicily) is vanquished, the new emperor's event timer, Frankfurt's transfer at the next faction turn start or end (HREF-2) | The new emperor's event dilemma, decrees |
+| 8 (to 10) | `hre_pretender` | If the emperor is human, no pretender stands and the Pope backs a human outside the HRE who isn't the emperor's ally: pretender cooldown 0 and the emperor's favour 3 (so `Pope_Opposes_Emperor_Pope_College` holds). 1212's emperor turn start then names the Pope's realm; a human is offered the claim at its own next turn start (S-016) | The dilemma's answer (accept = war with the emperor) |
+
+## Not forced, and why
+
+- **The Fifth Crusade's start and end** (scripted turn 11, 25 turns): too late. The scenario skips it, and a crusade at the Pope's request needs its start only through the College.
+- **A Pope naming a pretender after Rome's "install"** (S-011/S-016 `Pope_Names_Pretender`): only for a realm outside the HRE that took Rome. Pisa is a member. Route: a non-member Catholic next to Rome (Sicily) takes Rome and installs.
+- **Priest Papal Favour skills, Undermine Papal Favour:** need a priest and a spy with skill points, a purchase and a settlement action. Route: both humans recruit a priest (and a spy) on turn 1; a new agent gets its 8 experience at the next human turn start (S-017), then buy the Papal Favour skill twice (the cardinal at the following turn start) and send the spy against the other human's settlement.
+- **Papal Peace mission:** a 15% roll per turn from turn 4 for a human at war with a Catholic realm, 40 turns apart. An unsaved override of the chance would split a reloaded PC from a continuing one, so it isn't forced.
+- **Agents created at an AI turn (S-017):** no engine call to create an agent is confirmed in `reference/vanilla` or in 1212's code (`create_agent` is in `empire.retail.dll`, its arguments are not known), so it isn't forced. AI factions recruit agents on their own within a few turns: the tracer's `E CharacterCreated` line at an AI turn, then `C add_agent_experience ...,8` at the next human turn start, on both PCs.
+- **Old age:** `Check_All_Character_Ages` runs every round; `force_add_trait mk_trait_old` lines appear in the tracer's `C` lines from the first turns.
+- **Population limit, DFN:** unconditional from the first turns, nothing to trigger.
+
+## Proof
+
+`tests/testtrigger_test.lua`, 34 tests on machines that load the real mechanics (`mk1212_common`, Pope, College, favour, crusades, HRE; only the UI file and the decisions panel are stubbed):
+- Nothing happens in a campaign without the pack from turn 1: the log and the model draws equal a campaign with no pack at all. Turn 1 switches it on. Without the Pope, College, crusade and HRE scripts every scenario skips with a note and nothing raises; without the tracer nothing raises.
+- Each scenario, with the feature's own code taking over: `college_ready` (cardinals, gold, only ordinary men who live; red if a dying, priest or Pope-to-be cardinal is picked); `pope_money` (the favour, then the real turn-start offer, whoever moves first; an excommunicated human skipped; a vacant See); `region_transfer` (immortality on, the transfer, immortality off at that turn's end; never a capital, an HRE member, a human's ally; waits and gives up); `pope_succession` (vacancy, messages, one offer of votes, the ballot at the next round and the queued kill; waits when vacant); `crusade_ready` (backing, counter, the College allows Call a Crusade; a human the Pope already backs keeps him; a crusade under way is left; waits for the See; gives up after turn 9; a crusade then starts through `Request_Crusade_Pope_College`); `rome_ready` (the war at the human's own turn start, kept across a save, once; no human next to Rome; Rome not the Pope's; already at war; a target that became an ally or enemy); `hre_election` (the human member wins through the HRE's own code, Frankfurt moves; no human member; HRE destroyed); `hre_pretender` (France offered the claim at its own turn start, accepted: war with the emperor; the Pope backs nobody, the emperor isn't human, a pretender stands, the claimant is a member, allied or excommunicated).
+- A save and load keeps the flags and the tried turn; a window that passed is closed; a scenario runs at the first human turn start only.
+- Two machines with different local factions, `pairs()` orders and human orders give the same log, draws and saved state over turns 1-12, and a machine that reloads after turn 5 gives the same log and draws as one that kept running.
+
+The old scenarios (HRE reforms and decrees, Buffer States, occupation wars, the Blocker 1 probes) are in git history (`git log -- src-testtrigger`); their results are in `TEST_CAMPAIGN.md`'s session log.
+
+## Risks in the scenarios themselves
+
+- `pope_succession` brings the Pope's turn ten turns early with the real queued kill at the ballot (a queued kill at a human turn start is the proven path, POPE-6). A conclave that deadlocks keeps the See vacant, which delays `crusade_ready` (window to turn 9).
+- `rome_ready` puts Pisa at war with the Pope: Pisa is excommunicated at its next turn start and loses its cardinals and its conclave vote. It comes after the ballot on purpose.
+- `hre_election` makes Pisa emperor while it is excommunicated and at war with the Pope. 1212's own event timer call for a new human emperor raises a `random_number` `script_error` with reversed bounds on every PC (known, the same on both: `MP_PLAN.md`).
+- Accepting the pretender claim at `hre_pretender` is a war between the two humans.
+
+**Review:** none yet (the first rig run is S-018).
