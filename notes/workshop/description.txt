@@ -5,7 +5,7 @@ A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign de
 [h2]What it does[/h2]
 [list]
 [*]Fixes script desyncs in MP campaigns: unsynced random numbers (Mongol and Timurid spawns), per-PC timers, choices made from one player's faction, Pope succession, vassal tracking and more.
-[*]Turns on in MP: Decisions, Annex Vassals, Buffer States, Region Trading, Population, the Holy Roman Empire, crusades, occupation gifts and Change Capital.
+[*]Turns on in MP: Decisions, Annex Vassals, Buffer States, Region Trading, Population, the Holy Roman Empire, crusades, the College of Cardinals and conclave, occupation gifts and Change Capital.
 [*]Adds MP victory objectives (versus and co-op) for all 58 playable factions, in new campaigns.
 [*]Faster city battles: 1212's city buildings get lower-detail versions for the distance (about 10 % more FPS in sieges), in SP and MP.
 [*]Fixes a few bugs of 1212's own, in SP too: a dead Holy Roman Emperor now gets a successor, rebellions cost population, armies at sea no longer cause script errors, and others.
@@ -15,7 +15,7 @@ A submod for [b]Medieval Kingdoms 1212 AD[/b] that fixes multiplayer campaign de
 [list]
 [*][b]Medieval Kingdoms 1212 AD[/b] (all its packs).
 [*][b]Every player in the campaign must have this mod, the same version, and the same load order.[/b]
-[*][b]REQUIRED: TWASE 1.4.0-mp2[/b] (script extender), installed on [b]every[/b] player's PC: [url=https://github.com/Atif-BE/TWASE/releases/tag/v1.4.0-mp2]download[/url]. Extract the zip into the game folder (Steam: right-click Total War: ATTILA > Manage > Browse local files), so that winmm.dll is next to Attila.exe and TWASE.dll is in the TWASE folder. This mod is made to run with TWASE: it carries the panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts, Change Capital) to every PC. If even one player lacks it, those features do not work as intended for anyone in the campaign.
+[*][b]REQUIRED: TWASE 1.4.0-mp2[/b] (script extender), installed on [b]every[/b] player's PC: [url=https://github.com/Atif-BE/TWASE/releases/tag/v1.4.0-mp2]download[/url]. Extract the zip into the game folder (Steam: right-click Total War: ATTILA > Manage > Browse local files), so that winmm.dll is next to Attila.exe and TWASE.dll is in the TWASE folder. This mod is made to run with TWASE: it carries the panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, the College of Cardinals, occupation gifts, Change Capital) to every PC. If even one player lacks it, those features do not work as intended for anyone in the campaign.
 [/list]
 
 [h2]Load order[/h2]
@@ -23,7 +23,7 @@ This mod must load [b]above[/b] the 1212 packs (above "1212 Scripts", "1212 Cust
 
 [h2]Notes[/h2]
 [list]
-[*]Each version is made for the current 1212 version. When 1212 updates, wait for an update of this mod.
+[*]Version 1.2.0 is made for 1212's December 2026 update. When 1212 updates, wait for an update of this mod.
 [*]The 1212 building-slots patch (the settlement panel's slots button) works in MP. Disclaimer: this is not yet tested in MP and might cause desyncs for now.
 [*]Lucky Nations, Ironman and challenges are off in MP. War weariness and story rebel armies use Normal difficulty in MP, because each player's difficulty can differ.
 [*]Tested in two-player co-op on two game instances on one PC and in sessions on two PCs. Please report desyncs with the turn and what happened.

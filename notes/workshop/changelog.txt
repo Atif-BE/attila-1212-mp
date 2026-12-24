@@ -2,35 +2,35 @@ Steam Workshop change notes for 1212 AD Submod: MP Rebirth (item 3833820718).
 Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's change notes when the update is uploaded.
 "Unreleased" collects changes not yet deployed; a deploy renames it to the new version and date.
 
-== Unreleased ==
-[b]Unreleased[/b]
+== 1.2.0 (2026-12-24) ==
+[b]1.2.0[/b] (2026-12-24)
+[b]Made for 1212's December 2026 update. Every MP player must update to this version AND install TWASE 1.4.0-mp2 (link in the description).[/b] If one player has an older TWASE, the synced panel buttons work for no one. If you had the 25.11.26 test packs (1212compbuild-25.11.26, 1212startpos-25.11.26), remove them.
+
+[b]New in MP[/b]
 [list]
-[*]Made for 1212's December 2026 Workshop release. Remove the 25.11.26 test packs (1212compbuild-25.11.26, 1212startpos-25.11.26) if you had them.
-[*]New campaigns use 1212's updated starting buildings (Avaricum, Rotomagus, Turonum, Aquileia, Gortyna).
-[*]MP desync fix: opening the College of Cardinals panel on one PC no longer draws a random number (or saves a tie-break) that the other PCs don't. While the See is vacant, the tie-breaks between equal candidates are drawn at every player's turn start instead. Every MP player must update.
-[*]Script errors gone from the log, SP and MP alike: crusade battles no longer raise an error for realms that are not on the crusade (an ally of the target now earns the Mujahid trait for beating a crusader), region revolts, the Papal friends bonus at the rebels' turn, and the loot or sack decision of an army with no region.
-[*]The College of Cardinals panel now works in MP, the same on every PC: each Catholic player opens their own panel with the Pope button and sees their own cardinals. On your turn you can offer gifts to a cardinal, put pressure on him or force him out of the College, bribe or threaten the Pope, send assassins after him, and ask him to Call a Crusade, which starts at once for every player. In MP, when your assassins kill the Pope, the new Pope takes over at the start of the next player's turn. Needs TWASE 1.4.0-mp2 on every player's PC; without it the panel opens but its buttons only say why they can't act. Every MP player must update (MP_SEND_PROTOCOL 16).
-[*]The Pope names a pretender in MP, as in 1212 25.11.26: when the Pope backs a realm and the Emperor is low in his favour, the realm he backs rises as pretender to the Imperial throne. Another player he backs is asked at the start of their turn, even when the Emperor is a player too. Every MP player must update.
-[*]1212 25.11.26's priest skill Papal Favour and the spy action Undermine Papal Favour now work in MP, the same on every PC. A priest with the skill earns his realm +1 papal favour once, and with its second level a player's priest wins a cardinal over, at the start of your next turn. A successful Undermine Papal Favour takes 1 to 3 favour from the target. In MP both need TWASE 1.4.0-mp2 on every player's PC; without it only the priest's +1 works. Every MP player must update (MP_SEND_PROTOCOL 14).
-[*]Agent starting skills from 1212 25.11.26 now work in MP: every new spy, priest and assassin starts with 2 skill points, given at the start of the next player's turn. Agents already on the map get theirs once, in a new MP campaign or when an older MP save is loaded. In SP they work as in 1212.
-[*]1212 25.11.26's College of Cardinals now runs in MP, the same on every PC. Each Catholic player has their own cardinals and pays their own cardinals' pensions. Once a year the Pope names new cardinals and may raise your best priests, and AI realms try to win cardinals over. When the next Pope takes over, he leaves the College.
-[*]The Pope's succession follows 1212 25.11.26: when a Pope dies, the College of Cardinals elects the next one, in SP and MP alike, with 1212's regnal numbers.
-[*]The conclave works in MP: when the See falls vacant, every Catholic player may be offered an AI realm's votes at their own turn start, and the College votes at the start of the next round, the same on every PC. The conclave panel opens at the start of your own turn while the See is vacant: tick a candidate and confirm, and your cardinals vote for him at the next ballot. If you decline or don't vote, they vote for your own candidate (or the Curia's if you have none). The panel needs TWASE 1.4.0-mp2 on every player's PC. If your cardinals help elect another realm's man, that realm's goodwill is yours alone. A Papacy restored after Rome fell elects its first Pope the same way, the round after it comes back. Every MP player must update (MP_SEND_PROTOCOL 16).
-[*]Population follows 1212 25.11.26: a settlement holds at most 1,000,001 people, in SP and MP alike.
-[*]Faction names follow 1212 25.11.26: the Persian factions, already an empire, are no longer promoted to a rank they have no name for, so their name no longer goes blank.
-[*]Change Capital works in MP: pick one of your settlements in the settlement panel on your turn and confirm. The capital changes at once for every player, with no reload. In SP it works as before.
-[*]City battles run faster: 1212's Custom Cities buildings now have lower-detail versions for the distance. About 10 % more FPS in a siege in our test, with no visible change up close. Works with Sol Invictus' LOD packs. The download is about 200 MB larger.
-[*]Holy Roman Empire updated to 1212's 25.11.26 rules. Every human member keeps an elector seat after the first reform, even if they aren't a historical elector. A vote you cast in the HRE panel is no longer replaced at your next turn start. The pretender has 20 turns to take Frankfurt. At Renovatio Imperii every member loses the expansionism penalty.
-[*]Needs TWASE 1.4.0-mp2 on every player's PC. If any player still has an older TWASE, none of the synced panel buttons (Decisions, Annex, HRE, Population, region trades, buffer states, crusades, occupation gifts, Change Capital, the College of Cardinals) work for anyone.
-[*]1212's 25.11.26 changes to the Mongol and Timurid invasions, England, Sicily, Persia, the Roman Empire and the Decisions button are now in, in SP and MP: the Ilkhanate goes to war with Khwarazm on turn 1, each invasion plays its new cutscene, in an old save where England already won Normandy, the AI no longer keeps England and France locked as enemies, Sicily's own crusade question is gone (every Catholic player is asked by the crusade itself), and the Decisions button no longer flashes.
-[*]Old age follows 1212 25.11.26: every character, not just faction leaders, can grow old and die of it. In MP it is checked once per round, however many players there are.
-[*]Governors handed over with their region become mortal again as in 1212 25.11.26 (half a second later in SP, at the next turn start or end in MP). Saves from plain 1212 and from older versions of this mod keep working.
-[*]Papal favour follows 1212 25.11.26, in SP and MP alike: AI realms drift back from very high or very low favour, a realm with two or more cardinals is pleaded for once before low favour excommunicates it, and the Pope can ask a Catholic player at war with another Catholic realm to make peace (+1 favour if you do, -3 if you don't, at most once every 40 turns). In MP, "Ask the Pope for money" also needs a reigning Pope now, as in SP.
-[*]Taking Rome now works in MP as in SP: a Catholic player who wins a siege at Rome is asked at the start of their next turn whether to depose the Pope or raise their own (who may name them pretender to the Imperial throne), or, with no Pope, whether to restore the Papacy. Giving Rome back, the peace with the Papal States, the lifted excommunication and the new Pope happen at the next player's turn start, the same on every PC, and survive a save in between.
-[*]Crusades follow 1212 25.11.26, in SP and MP alike: the new timing and one-turn warning, crusades the Pope calls at a realm's request (including against an excommunicated Catholic realm), AI crusaders whose armies in the target's lands get the crusade bonus, and the Fifth Crusade's two-choice Cairo settlement. In MP every Catholic player gets 1212's own "join the crusade" question at the start of their own turn (join or refuse), the crusade starts for everyone at the same moment without waiting for the intro movie to close, and the "Join crusade" army button gives 1 favour per army, as in SP. The old four-choice MP join question is gone.
-[*]The Pope's panels follow 1212 25.11.26: in SP the Pope button, the College of Cardinals panel, the conclave vote, the crusade request and the spy action work as in 1212. In MP, recruiting crusader units from the crusade panel now works (with TWASE on every PC): clicking a unit card adds it to your army on every PC, and each realm has its own count of places. Before, those clicks did nothing in MP.
-[*]Every MP player must update to this version.
+[*]College of Cardinals: every Catholic player has their own cardinals. Offer gifts, apply pressure, force a cardinal out, bribe, threaten or assassinate the Pope.
+[*]Conclave: when the Pope dies, the College elects the next one. On your turn, pick a candidate and your cardinals vote for him.
+[*]Call a Crusade from the College panel. Every Catholic player is asked to join at the start of their own turn. Recruiting crusader units from the crusade panel works, with separate places for each realm.
+[*]Taking Rome: choose whether to depose the Pope, raise your own or restore the Papacy.
+[*]The Pope can name a pretender against the Holy Roman Emperor, also when players are involved.
+[*]Priests' Papal Favour skill, spies' Undermine Papal Favour, and starting skills for new agents.
+[*]Change Capital, at once for every player, with no reload.
 [/list]
+
+[b]Updated to 1212's newest rules, SP and MP[/b]
+[list]
+[*]Holy Roman Empire: human members keep an elector seat after the first reform, your vote is no longer replaced, and a pretender has 20 turns to take Frankfurt.
+[*]Papal favour, crusade timing, old age for every character, Mongol and Timurid invasions, population limit, faction names, and the England, Sicily and Persia stories.
+[*]New campaigns use 1212's updated starting buildings.
+[/list]
+
+[b]Fixes and performance[/b]
+[list]
+[*]About 10 % more FPS in a siege in our test: 1212's city buildings now have lower-detail versions for the distance. The download is about 190 MB larger.
+[*]Several script errors are gone (crusade battles, region revolts, looting and sacking).
+[/list]
+
+[b]Testing:[/b] played in sync with two game instances on one PC. The Pope's pretender, taking Rome and recruiting crusaders have not been confirmed in an MP game yet. Please report a desync with the turn and what happened.
 
 == 1.1.0 (2026-11-06) ==
 [b]1.1.0[/b] (2026-11-06)
