@@ -23,21 +23,16 @@ local MISSING_REGIONS = { "att_reg_gallaecia_bracara", "att_reg_liguria_segusio"
 local ADJACENCY = {
 	[ROME] = { FIORENTIA, NEAPOLIS },
 	[FIORENTIA] = { ROME },
-	r_bav_2 = { "r_reb_1", "r_sax_1", "r_pol_1" },
-	r_pol_1 = { "r_bav_2" },
-	r_bav_1 = { "r_pol_1" },
 }
 
-local function world(opts)
-	opts = opts or {}
-	local bavaria_regions = opts.bavaria_regions or { "r_bav_1", "r_bav_2" }
+local function world()
 	return {
 		{ name = FRANCE, human = true, religion = CATHOLIC, leader_cqi = 1, treasury = 10000, regions = { "att_reg_gallia_lutetia" } },
 		{ name = PISA, human = true, religion = CATHOLIC, leader_cqi = 2, treasury = 10000, regions = { FIORENTIA, "att_reg_mediterraneus_occidentalis_caralis" } },
 		{ name = PAPACY, religion = CATHOLIC, leader_cqi = 3, regions = { ROME } },
 		{ name = SICILY, religion = CATHOLIC, leader_cqi = 4, treasury = 100000, regions = { NEAPOLIS } },
 		{ name = EMPEROR, religion = CATHOLIC, leader_cqi = 5, regions = { FRANKFURT, "r_hre_2" } },
-		{ name = BAVARIA, religion = CATHOLIC, leader_cqi = 6, regions = bavaria_regions, governors = opts.governors or { r_bav_2 = 901 } },
+		{ name = BAVARIA, religion = CATHOLIC, leader_cqi = 6, regions = { "r_bav_1", "r_bav_2" } },
 		{ name = SAXONY, religion = CATHOLIC, leader_cqi = 8, regions = { "r_sax_1" } },
 		{ name = POLAND, religion = CATHOLIC, leader_cqi = 10, regions = { "r_pol_1" } },
 		{ name = AYYUBIDS, religion = ISLAM, leader_cqi = 7, regions = { "att_reg_aegyptus_alexandria", "att_reg_aegyptus_oxyrhynchus",
@@ -66,7 +61,7 @@ end
 local function machine(opts)
 	opts = opts or {}
 	local m = Mock.new({ multiplayer = true, local_faction = opts.local_faction or FRANCE, turn = opts.turn or 1, seed = opts.seed or 7,
-		factions = opts.factions or world(opts), adjacency = ADJACENCY, missing_regions = MISSING_REGIONS, rebel_regions = opts.rebel_regions, missing_factions = { "nil" } })
+		factions = opts.factions or world(), adjacency = ADJACENCY, missing_regions = MISSING_REGIONS, missing_factions = { "nil" } })
 	m.cm.make_region_visible_in_shroud = function() end
 	m.cm.ui_root = function() return { Find = function() return nil end } end
 	local scripts = { "mk1212_mp_testtrigger.lua", "common/mk1212_common.lua" }
@@ -86,7 +81,6 @@ local function machine(opts)
 	if opts.pack == false then table.remove(scripts, 1) end
 
 	local env = Scenario.load(m, scripts, { modules = modules })
-	if opts.region_transfer ~= false then env.MK1212_TESTTRIGGER_REGION_TRANSFER = true end
 	if not opts.quick then env.MK1212_TESTTRIGGER_QUICK = false end
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	if opts.pairs then env.pairs = ordered_pairs(opts.pairs == "reverse") end
@@ -214,7 +208,7 @@ local function script_errors(m)
 	return out
 end
 
-local SCENARIO_NAMES = { "college_ready", "pope_money", "region_transfer", "pope_succession", "crusade_ready", "rome_ready", "hre_election", "hre_pretender" }
+local SCENARIO_NAMES = { "college_ready", "pope_money", "pope_succession", "crusade_ready", "rome_ready", "hre_election", "hre_pretender" }
 
 -- Safety
 
@@ -306,7 +300,7 @@ test("turn 2: only ordinary cardinals who will live through the test are given: 
 	eq(given, { "card_3", "card_4" })
 end)
 
--- Turn 3, pope_money and region_transfer
+-- Turn 3, pope_money
 
 test("turn 3: the first Catholic human's favour goes to 9 and 1212's own turn start offers it the money, once, whoever moves first", function()
 	for _, order in ipairs({ ROUND, { PISA, FRANCE, PAPACY, SICILY } }) do
@@ -333,91 +327,6 @@ test("turn 3: an excommunicated human is skipped, and a vacant See ends the scen
 	round(m2, 3)
 	eq(env2.FACTION_POPE_FAVOUR[FRANCE], 5)
 	eq(last_note(m2, "pope_money"), { "pope_money", "gave_up", "see_vacant" })
-end)
-
-test("turn 3: a region of an AI outside the HRE and not allied to a human goes to its neighbour after 1212's turn start without the pack asking the engine about governors, and a governor's immortality ends at that human's turn end", function()
-	local m = machine()
-	rounds(m, 1, 2)
-	local from = #m.log
-	round(m, 3, { FRANCE })
-	local log = {}
-	for i = from + 1, #m.log do
-		local e = m.log[i]
-		if e[1] == "set_character_immortality" or e[1] == "transfer_region_to_faction" or e[1] == "turn_start" or e[1] == "turn_end" then table.insert(log, e) end
-	end
-	eq(log, {
-		{ "turn_start", FRANCE },
-		{ "set_character_immortality", "character_cqi:901", true },
-		{ "transfer_region_to_faction", "r_bav_2", POLAND },
-		{ "turn_end", FRANCE },
-		{ "set_character_immortality", "character_cqi:901", false },
-	})
-	eq(last_note(m, "region_transfer"), { "region_transfer", "done" })
-	eq(notes(m, "region_transfer")[2], { "region_transfer", "region=r_bav_2", "from=" .. BAVARIA, "to=" .. POLAND })
-	eq(#m.env.TEMP_IMMORTAL_CHARACTERS, 0)
-	round(m, 4)
-	eq(#entries(m.log, "transfer_region_to_faction"), 1)
-end)
-
-test("region_transfer is off unless switched on: no transfer and no note, while the other scenarios run", function()
-	local m, env = machine({ region_transfer = false })
-	rounds(m, 1, 7)
-	for _, e in ipairs(entries(m.log, "transfer_region_to_faction")) do ok(e[2] ~= "r_bav_2", "r_bav_2 was handed over") end
-	eq(notes(m, "region_transfer"), {})
-	eq(env.MK1212_TESTTRIGGER_DONE.region_transfer, nil)
-	eq(last_note(m, "pope_money"), { "pope_money", "done" })
-end)
-
-test("turn 3: a neighbouring region held by rebels is passed over, and the rebels are never looked up as a faction", function()
-	local m = machine({ rebel_regions = { "r_reb_1" } })
-	m.set_allied(POLAND, FRANCE, true)
-	rounds(m, 1, 3)
-	eq(entries(m.log, "transfer_region_to_faction"), {})
-	eq(last_note(m, "region_transfer"), { "region_transfer", "waiting", "no_region" })
-end)
-
-test("turn 3: the transfer is not postponed by a stale FACTION_TURN, and runs after FactionTurnStart_Global whoever moved last", function()
-	local m, env = machine()
-	rounds(m, 1, 2)
-	env.FACTION_TURN = BAVARIA
-	round(m, 3, { FRANCE })
-	eq(env.REGION_TO_TRANSFER, nil)
-	eq(#entries(m.log, "transfer_region_to_faction"), 1)
-end)
-
-test("turn 3: no region to hand over yet waits and tries at each next turn to turn 6, then gives up", function()
-	local m = machine({ bavaria_regions = { "r_bav_1" } })
-	rounds(m, 1, 6)
-	eq(entries(m.log, "transfer_region_to_faction"), {})
-	local waiting, gave_up = 0, 0
-	for _, e in ipairs(notes(m, "region_transfer")) do
-		if e[2] == "waiting" then waiting = waiting + 1 end
-		if e[2] == "gave_up" then gave_up = gave_up + 1 end
-	end
-	eq({ waiting, gave_up }, { 3, 1 })
-	eq(last_note(m, "region_transfer"), { "region_transfer", "gave_up", "no_region" })
-	round(m, 7)
-	eq(#notes(m, "region_transfer"), 8)
-end)
-
-test("turn 3: never a capital, an HRE member's region, a human's ally, a region with no neighbour of another AI", function()
-	local capital = machine()
-	rounds(capital, 1, 3)
-	eq(entries(capital.log, "transfer_region_to_faction"), { { "transfer_region_to_faction", "r_bav_2", POLAND } })
-	local lonely = machine({ bavaria_regions = { "r_bav_1", "r_bav_3" } })
-	rounds(lonely, 1, 3)
-	eq(entries(lonely.log, "transfer_region_to_faction"), {})
-	local allied = machine({ factions = (function()
-		local f = world()
-		f[1].allies = { BAVARIA }
-		return f
-	end)() })
-	rounds(allied, 1, 3)
-	eq(entries(allied.log, "transfer_region_to_faction"), {})
-	local member = machine()
-	member.env.mkHRE.factions = { EMPEROR, PISA, SAXONY, POLAND }
-	rounds(member, 1, 3)
-	eq(entries(member.log, "transfer_region_to_faction"), {})
 end)
 
 -- Turn 4, pope_succession
@@ -999,7 +908,7 @@ test("a save and load keeps the pack active and every scenario that ran done, an
 	m.save()
 	local m2, env2 = machine({ active = false, saved = m.saved, local_faction = PISA })
 	eq(env2.MK1212_TESTTRIGGER_ACTIVE, true)
-	for _, name in ipairs({ "college_ready", "pope_money", "region_transfer", "pope_succession" }) do
+	for _, name in ipairs({ "college_ready", "pope_money", "pope_succession" }) do
 		eq(env2.MK1212_TESTTRIGGER_DONE[name], true, name)
 	end
 	for _, name in ipairs({ "crusade_ready", "rome_ready", "hre_election", "hre_pretender" }) do
@@ -1012,17 +921,23 @@ test("a save and load keeps the pack active and every scenario that ran done, an
 end)
 
 test("a save in the middle of a waiting scenario keeps its attempt for the turn: it is not tried twice in one round, and tried again the next", function()
-	local m, env = machine({ bavaria_regions = { "r_bav_1" } })
+	local m, env = machine()
 	rounds(m, 1, 3)
+	env.CONCLAVE_VACANCY_TURN = 3
+	env.CONCLAVE_LAST_BALLOT_TURN = 100
+	round(m, 4)
+	eq(last_note(m, "pope_succession")[2], "waiting")
 	m.save()
-	local m2, env2 = machine({ bavaria_regions = { "r_bav_1" }, saved = m.saved })
-	eq(env2.MK1212_TESTTRIGGER_TRIED.region_transfer, 3)
-	eq(env2.MK1212_TESTTRIGGER_DONE.region_transfer, nil)
-	m2.set_turn(3)
+	local m2, env2 = machine({ saved = m.saved })
+	eq(env2.MK1212_TESTTRIGGER_TRIED.pope_succession, 4)
+	eq(env2.MK1212_TESTTRIGGER_DONE.pope_succession, nil)
+	m2.set_turn(4)
 	turn_start(m2, PISA)
-	eq(notes(m2, "region_transfer"), {})
-	round(m2, 4)
-	eq(notes(m2, "region_transfer"), { { "region_transfer", "begin" }, { "region_transfer", "waiting", "no_region" } })
+	eq(notes(m2, "pope_succession"), {})
+	round(m2, 5)
+	eq(#notes(m2, "pope_succession"), 2)
+	eq(notes(m2, "pope_succession")[1], { "pope_succession", "begin" })
+	eq(notes(m2, "pope_succession")[2][2], "gave_up")
 end)
 
 test("a scenario whose whole window went by without a human turn start is closed with a note and never runs", function()
@@ -1034,8 +949,6 @@ test("a scenario whose whole window went by without a human turn start is closed
 	eq(last_note(m, "hre_election"), { "hre_election", "expired" })
 	eq(notes(m, "crusade_ready")[1], { "crusade_ready", "begin" })
 	eq(notes(m, "hre_pretender")[1], { "hre_pretender", "waiting", "one_event_a_turn" })
-	eq(env.MK1212_TESTTRIGGER_DONE.region_transfer, true)
-	eq(#notes(m, "region_transfer"), 1)
 	eq(env.CURRENT_POPE, 1)
 end)
 
@@ -1112,7 +1025,6 @@ end)
 local function quick_machine(opts)
 	opts = opts or {}
 	opts.quick = true
-	opts.region_transfer = false
 	return machine(opts)
 end
 

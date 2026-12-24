@@ -51,7 +51,6 @@ class Layout(collections.namedtuple("Layout", "node_end uv_offset uv_halves skin
 STATIC = Layout(node_end=8, uv_offset=8, uv_halves=4, skinned=False)  # position, uv, uv2, normal, ...
 WEIGHTED = Layout(node_end=12, uv_offset=16, uv_halves=2, skinned=True)  # position, 2 bones, weight, pad, normal, uv, ...
 LAYOUTS = {(63, 32): STATIC, (68, 32): STATIC, (65, 28): WEIGHTED}  # tiled dirtmap, default, weighted
-STATIC_MATERIALS = {63, 68}
 MIN_GAIN = 0.9
 MIN_NORMAL_DOT = 0.2
 UV_TOLERANCE = 0.1  # share of the uv size of the record's triangles
@@ -433,16 +432,6 @@ class _Simplifier:
                                      vertices=b"".join(self.rec[i] for i in used), stride=g.stride,
                                      indices=[remap[i] for i in corners], extra=b""))
         return rmv2.Lod(distance=distance, groups=groups)
-
-
-def bounds_diagonal(groups):
-    lo, hi = [math.inf] * 3, [-math.inf] * 3
-    for g in groups:
-        for i in range(g.vertex_count()):
-            p = g.position(i)
-            for k in range(3):
-                lo[k], hi[k] = min(lo[k], p[k]), max(hi[k], p[k])
-    return math.dist(lo, hi) if lo[0] != math.inf else 0.0
 
 
 def make_lods(model, levels, double_sided=False):

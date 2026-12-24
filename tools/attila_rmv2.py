@@ -40,9 +40,6 @@ class Group:
             x, y, z = x * w, y * w, z * w
         return (x, y, z)
 
-    def position_key(self, i):
-        return self.vertices[i * self.stride:i * self.stride + 8]
-
     def uv(self, i):
         return struct.unpack_from("<2e", self.vertices, i * self.stride + 8)
 

@@ -39,39 +39,22 @@ CONFIGS = {  # packs loaded above 1212 and Sol's packs; each must be in the Host
     "rebirth": ["!!1212ad_mp_desync_fixes.pack"],
     "building_lods": ["!!1212ad_mp_building_lods.pack"],
     "unit_lods": ["!!1212ad_mp_unit_lods.pack"],
-    "noflora": ["!!1212ad_exp_noflora.pack"],  # experiment: burning_flora emitters off (src-exp-noflora, git-ignored)
-    "vfxpar": [],  # experiment: parallel VFX instance update, see CONFIG_ENV
-    "vfxline": [],  # the same, switched on by name in the startup script (CONFIG_LINES) instead of ATTILA_POKE
-    "vfxuser": [],  # the same, switched on in the 64-bit user.script.txt, the way players get it (CONFIG_USER_LINES)
+    "vfxuser": [],  # parallel VFX instance update, switched on in the 64-bit user.script.txt, the way players get it (CONFIG_USER_LINES)
     "gl_ubm0": [],  # vfxuser + shader constants uploaded by map/memcpy/unmap (ATTILA_UBM=0; loader default 2 = glBufferSubData)
     "gl_ubm1": [],  # vfxuser + shader constants re-specified with glBufferData (ATTILA_UBM=1)
     "gl_vab0": [],  # vfxuser + no GL_ARB_vertex_attrib_binding (ATTILA_VAB=0; loader default 1)
     "vfxnd": [],  # vfxuser + game-file patch group_needs_destroy (CONFIG_FILE_PATCHES)
-    "vfxtree": [],  # vfxuser + game-file patch tree_fire_thinning
-    "vfxoff": [],  # vfxuser + VFX_ENABLE false: no effects at all (ceiling for particle reductions)
-    "fx_blood": ["!!1212ad_exp_blood.pack"],  # vfxuser + every blood effect emitter off (test pack src-exp-blood, git-ignored)
-    "fx_fire": ["!!1212ad_exp_fire.pack"],  # vfxuser + every fire effect emitter off (test pack src-exp-fire, git-ignored)
-    "fx_smoke": ["!!1212ad_exp_smoke.pack"],  # vfxuser + every smoke effect emitter off (test pack src-exp-smoke, git-ignored)
-    "fx_dust": ["!!1212ad_exp_dust.pack"],  # vfxuser + every dust effect emitter off (test pack src-exp-dust, git-ignored)
-    "fx_all": ["!!1212ad_exp_all.pack"],  # vfxuser + every emitter in every effect file off (effect instances still exist)
-    "nofoot": [],  # vfxuser + FOOTSTEP_VFX_DISTANCE 0: no footstep effects
     "vfxfix": [],  # vfxuser + group_needs_destroy + particle_count_cache (main-thread effect bookkeeping)
     "vfxpc": [],  # vfxuser + particle_count_cache only
-    "noentityfx": ["!!1212ad_exp_noentityfx.pack"],  # vfxuser + battle_entity_effects with every terrain effect name blank
-    "noimpactfx": ["!!1212ad_exp_noimpactfx.pack"],  # vfxuser + projectile_impacts with every effect name blank
 }
 PARALLEL = ["VFX_PARALLEL_UPDATER true;"]
 CONFIG_USER_LINES = {  # 64-bit only: lines written to user.script.txt for the run (the file is put back afterwards)
-    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL, "vfxnd": PARALLEL, "vfxtree": PARALLEL,
-    "vfxoff": PARALLEL + ["VFX_ENABLE false;"],
-    "fx_blood": PARALLEL, "fx_fire": PARALLEL, "fx_smoke": PARALLEL, "fx_dust": PARALLEL, "fx_all": PARALLEL,
-    "nofoot": PARALLEL + ["FOOTSTEP_VFX_DISTANCE 0;"],
-    "noentityfx": PARALLEL, "noimpactfx": PARALLEL, "vfxfix": PARALLEL, "vfxpc": PARALLEL,
+    "vfxuser": PARALLEL, "gl_ubm0": PARALLEL, "gl_ubm1": PARALLEL, "gl_vab0": PARALLEL,
+    "vfxnd": PARALLEL, "vfxfix": PARALLEL, "vfxpc": PARALLEL,
 }
-OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "tree_fire_thinning", "particle_count_cache"]  # 64-bit only: applied for the configs that list them, reverted for all others
+OPTIONAL_FILE_PATCHES = ["group_needs_destroy", "particle_count_cache"]  # 64-bit only: applied for the configs that list them, reverted for all others
 CONFIG_FILE_PATCHES = {
     "vfxnd": ["group_needs_destroy"],
-    "vfxtree": ["tree_fire_thinning"],
     "vfxfix": ["group_needs_destroy", "particle_count_cache"],
     "vfxpc": ["particle_count_cache"],
 }
@@ -83,11 +66,7 @@ def set_file_patches(config):
     attila64_patch.apply(attila64_patch.GAME_ELF, [p for p in OPTIONAL_FILE_PATCHES if p in wanted])
     attila64_patch.revert(attila64_patch.GAME_ELF, [p for p in OPTIONAL_FILE_PATCHES if p not in wanted])
     return {n: s for n, s in attila64_patch.status(attila64_patch.GAME_ELF).items()}
-CONFIG_LINES = {  # script commands added before game_startup_mode (tweakers can be set by name)
-    "vfxline": ["VFX_PARALLEL_UPDATER true"],
-}
-CONFIG_ENV = {  # 64-bit only: loader variables per config (ATTILA_POKE=<hex address>:<byte>, in the game's data area 0x4c00000-0x527ffff)
-    "vfxpar": {"ATTILA_POKE": "526f272:1"},  # tweaker VFX_PARALLEL_UPDATER (bool at +0x62 of 0x526f210): VFX_IMPL::update runs instances on TBB workers
+CONFIG_ENV = {  # 64-bit only: loader variables per config
     "gl_ubm0": {"ATTILA_UBM": "0"}, "gl_ubm1": {"ATTILA_UBM": "1"}, "gl_vab0": {"ATTILA_VAB": "0"},  # Feral's GL settings gl_uniform_buffer_mode / enable_vertex_attrib_binding
 }
 
@@ -115,11 +94,10 @@ def game_args(config, bench, build):
         if d and d not in dirs:
             dirs.append(d)
     city = bench.split("_")[0]
-    extra = [f"{c};" for c in CONFIG_LINES.get(config, [])]
     if build == "64":
         dirs.insert(0, os.path.join(G64, "packs").replace("\\", "/"))
         packs = [*packs, "attila_8player_lobby.pack", "attila_8v8_battle.pack"]
-    return " ".join([*(f'add_working_directory "{d}";' for d in dirs), *(f'mod "{p}";' for p in packs), *extra,
+    return " ".join([*(f'add_working_directory "{d}";' for d in dirs), *(f'mod "{p}";' for p in packs),
                      f'game_startup_mode battle "script/benchmarks/mk1212_{city}/{bench}.xml";', "exit_after_battle true;"])
 
 

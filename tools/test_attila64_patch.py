@@ -162,35 +162,6 @@ class NeedsDestroyTest(unittest.TestCase):
 
 
 @unittest.skipUnless(capstone, "capstone not installed")
-class TreeFireThinningTest(unittest.TestCase):
-    def setUp(self):
-        self.stub, self.call = ap.PATCHES["tree_fire_thinning"].regions
-        self.ins = [i for i in disasm(self.stub.new_bytes(), self.stub.address) if i.mnemonic != "int3"]
-
-    def test_call_site_goes_to_the_stub(self):
-        (call,) = disasm(self.call.new_bytes(), self.call.address)
-        self.assertEqual(call.mnemonic, "call")
-        self.assertEqual(int(call.op_str, 16), ap.TREE_FIRE_STUB)
-        (orig,) = disasm(self.call.original, self.call.address)
-        self.assertEqual(int(orig.op_str, 16), ap.SET_INSTANCE_ON_FIRE)
-
-    def test_stub_keeps_or_skips(self):
-        jumps = [int(i.op_str, 16) for i in self.ins if i.mnemonic == "jmp"]
-        self.assertEqual(jumps, [ap.SET_INSTANCE_ON_FIRE], "kept trees tail-jump to the original")
-        text = [f"{i.mnemonic} {i.op_str}".strip() for i in self.ins]
-        self.assertEqual(text[-2:], ["xor eax, eax", "ret"], "skipped trees return false")
-        for i in self.ins[:2]:
-            target = i.address + i.size + int(i.op_str.split("rip + ")[1].split("]")[0], 16)
-            self.assertEqual(target, ap.TREE_FIRE_COUNTER)
-        self.assertNotIn(ap.TREE_FIRE_COUNTER, (ap.LOCK_ADDR, ap.BURST_LOCK_ADDR))
-
-    def test_stub_does_not_overlap_the_burst_stub(self):
-        burst = ap.PATCHES["burst_rigid_lock"].regions[0]
-        self.assertGreaterEqual(self.stub.address, burst.address + len(burst.original))
-        self.assertLessEqual(self.stub.address + len(self.stub.original), ap.CAVE + ap.CAVE_SIZE)
-
-
-@unittest.skipUnless(capstone, "capstone not installed")
 class ParticleCountCacheTest(unittest.TestCase):
     def setUp(self):
         self.stubs, *self.calls = ap.PATCHES["particle_count_cache"].regions
@@ -221,8 +192,13 @@ class ParticleCountCacheTest(unittest.TestCase):
         self.assertEqual([i.mnemonic for i in stub].count("ret"), 2, "a hit and a miss path")
         self.assertTrue(any(i.mnemonic == "cmp" and "rdi" in i.op_str for i in stub), "the cached value belongs to one node")
 
+    def test_stubs_do_not_overlap_the_burst_stub_and_stay_in_the_cave(self):
+        burst = ap.PATCHES["burst_rigid_lock"].regions[0]
+        self.assertGreaterEqual(self.stubs.address, burst.address + len(burst.original))
+        self.assertLessEqual(self.stubs.address + len(self.stubs.original), ap.CAVE + ap.CAVE_SIZE)
+
     def test_data_does_not_overlap_the_locks(self):
-        used = {ap.LOCK_ADDR, ap.BURST_LOCK_ADDR, ap.TREE_FIRE_COUNTER}
+        used = {ap.LOCK_ADDR, ap.BURST_LOCK_ADDR}
         self.assertFalse({ap.PC_VALID, ap.PC_COUNT, ap.PC_NODE} & used)
         self.assertLess(ap.PC_NODE + 8, (ap.BSS_END | 0xFFF) + 1)
 

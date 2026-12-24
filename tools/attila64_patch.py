@@ -37,28 +37,11 @@ BURST_UPDATE_EMITTER = 0x34A21B0  # WARSCAPE::BURST_RIGID_EMITTER_INSTANCE::upda
 BURST_VTABLE_SLOT = 0x3C5F968  # its slot in the vtable for BURST_RIGID_EMITTER_INSTANCE (the only reference to it)
 BURST_LOCK_ADDR = LOCK_ADDR + 4  # separate lock: update_emitter takes pool slots, which takes LOCK_ADDR
 
-TREE_FIRE_CALL = 0xA30F02  # in TREE_DISPLAY::notify(VEGETATION_SET_ON_FIRE_MESSAGE): call TREE_DISPLAY::set_instance_on_fire
-SET_INSTANCE_ON_FIRE = 0xA30FA0  # creates the burning_flora effect for one tree; returns false when there is none (normal path)
-TREE_FIRE_STUB = CAVE + 0x30  # after the burst stub, still inside the dead CA::generate_tertiary_colours
-TREE_FIRE_COUNTER = LOCK_ADDR + 8
-TREE_FIRE_STUB_ORIGINAL = bytes.fromhex("29f1410fb6370fb61229d6f30f2ac0f30f114424180f57c0f30f2ac1f30f1144")
-# notify records the tree's burn time before this call, so the tree still burns and chars; every second tree just gets
-# no flame effect (and no per-tree fire light). Visual only: notify is the display's reaction to a simulation message.
-TREE_FIRE_ASM = f"""
-    inc dword ptr [{TREE_FIRE_COUNTER:#x}]
-    test byte ptr [{TREE_FIRE_COUNTER:#x}], 1
-    jne tf_skip
-    jmp {SET_INSTANCE_ON_FIRE:#x}
-tf_skip:
-    xor eax, eax
-    ret
-"""
-
 TOTAL_DRAWN = 0x32FBA50  # VFX_SCENE_NODE::total_drawn_particles: walks every effect and emitter; result sizes render_particles
 TOTAL_DRAWN_CALLS = (0x32FD01C, 0x32FD0AC)  # in add_view_instances and render, both every frame
 UPDATE_SIMULATION = 0x32FBF60  # VFX_SCENE_NODE::update_simulation_internal, the one place the counts change each frame
 UPDATE_SIMULATION_CALL = 0x32FC70A  # its only call, in VFX_SCENE_NODE::update_simulation
-PC_STUBS = TREE_FIRE_STUB + 0x20
+PC_STUBS = CAVE + 0x50  # after the burst stub, still inside the dead CA::generate_tertiary_colours
 PC_VALID, PC_COUNT, PC_NODE = LOCK_ADDR + 12, LOCK_ADDR + 16, LOCK_ADDR + 24
 PC_STUBS_ORIGINAL = bytes.fromhex("24140f57c0f30f2ac6f30f114424104489f00f57c0f3480f2ac0f30f1144240c4883c50231db662e0f1f84000000000089d80f57c0f3480f2ac0f30f5905e2a72703f30f5e44240cf30f11442424f30f")
 # The particle total is walked twice per frame but only changes when the simulation steps. The total is cached per
@@ -259,15 +242,6 @@ def build_burst_stub():
     return code + bytes([0xCC]) * (len(CAVE_ORIGINAL) - len(code))
 
 
-def build_tree_fire_stub():
-    code = assemble(TREE_FIRE_ASM, TREE_FIRE_STUB)
-    return code + bytes([0xCC]) * (len(TREE_FIRE_STUB_ORIGINAL) - len(code))
-
-
-def build_tree_fire_call():
-    return assemble(f"call {TREE_FIRE_STUB:#x}", TREE_FIRE_CALL)
-
-
 def build_pc_stubs():
     code = assemble(PC_ASM, PC_STUBS)
     return code + bytes([0xCC]) * (len(PC_STUBS_ORIGINAL) - len(code))
@@ -294,10 +268,6 @@ PATCHES = {p.name: p for p in [
                                          "8a470884c074238b4f4c85c9741b488b57504c8b024180b88a00000000740b4883c210ffc975ebb001c331c0c3"
                                          + "cc" * 225)],
           "effect groups check their children without atomic refcount churn, stopping at the first unfinished child"),
-    Patch("tree_fire_thinning", [Region(TREE_FIRE_STUB, TREE_FIRE_STUB_ORIGINAL, build_tree_fire_stub,
-                                        "ff05421ad704f6053b1ad704017505e9cc5e520031c0c3cccccccccccccccccc"),
-                                 Region(TREE_FIRE_CALL, bytes.fromhex("e899000000"), build_tree_fire_call, "e8b9a1adff")],
-          "every second burning tree gets no flame effect (trees still burn and char)"),
     Patch("particle_count_cache", [
         Region(PC_STUBS, PC_STUBS_ORIGINAL, build_pc_stubs,
                "803d251ad70400741348393d281ad704750aa110cb270500000000c357e84e09df025fa310cb27050000000048893d051ad704"

@@ -70,6 +70,8 @@ Per segment at `max`: wide_orbit 52.5, gate_wall 51.8, low_pass_a 47.1 (the slow
 - **Settings the 64-bit build always lowers** (checked from the settings it writes, 2026-11-08): shader model 3 → 1, MSAA 8x → MLAA, 16x anisotropic → trilinear, unlimited video memory off, alpha blend 1 → 0, screen-space reflections 3 → 0. `tools/bench_profiles/max64.script.txt` is `max` with those six values, so a run that drifts from it is flagged.
 - Desktop screenshots don't capture the OpenGL window (they show what is behind it); judge runs from markers, the loader log and PresentMon, not screenshots. PresentMon 2.6 sees the game's presents (DXGI, independent flip).
 
+*Removed from `bench.py` on 2026-12-24, because their results are recorded below (`noentityfx` crashed and was never measured): `noflora`, `vfxpar`, `vfxline`, `vfxtree`, `vfxoff`, `fx_*`, `nofoot`, `noentityfx`, `noimpactfx`. The `tree_fire_thinning` patch left `attila64_patch.py` with them. The code is in git history at `aac080b`.*
+
 ### Checks in bench.py (each tested 2026-11-08)
 
 1. Probe battle (`--bench probe`, vanilla only, about a minute): proves launch, battle start, markers and self-quit before any long run.
@@ -128,7 +130,7 @@ Load about 90 s, peak working set 5.1-6.0 GB (more than the 32-bit game can addr
   Then `VFX_PARALLEL_UPDATER true;` in the startup script switches the updater on. Engine details: attila-atlas `engine/attila64.md`.
 - **Run:**
   - `python tools/attila64_patch.py status | apply | revert`. The unpatched file's SHA-256 is in `build/attila64_original.sha256` (`217e1435…fd8784`).
-  - Benchmark configs: `vfxpar` (`ATTILA_POKE`) and `vfxline` (script line), both with the patched file.
+  - Benchmark configs: `vfxpar` (`ATTILA_POKE`) and `vfxline` (script line), both with the patched file (removed since; use `vfxuser`).
 - **Proof:**
   - `tools/test_attila64_patch.py`: both pool functions keep their entry points and take and release the lock on every path (shown to fail with the release or the lock removed); the stub calls the original, uses its own lock and leaves the argument registers alone; the vtable slot points at it; apply then revert restores the file; a different file is refused; the installed file is in a known state.
   - In game: before the patches 4 of 4 runs crashed, with heap corruption c0000374 in the pool's dead list. With the pool lock only, 2 of 2 crashed later, in the burst emitters' static vectors. With both, 6 of 6 ran clean.

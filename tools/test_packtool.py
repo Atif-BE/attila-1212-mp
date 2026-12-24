@@ -259,15 +259,6 @@ class ModelPackTest(unittest.TestCase):
                 f.seek(entries[0][1])
                 self.assertEqual(f.read(entries[0][2]), b"RMV2model")
 
-    def test_packs_campaign_tree_lists(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            src = os.path.join(tmp, "src-forest")
-            write(src, "campaign_maps/main_attila_map/display/trees/trees.campaign_tree_list", b"trees")
-            out = os.path.join(tmp, "out.pack")
-            packtool.build(src, out)
-            self.assertEqual([n for n, _, _ in packtool.read_index(out)],
-                             ["campaign_maps/main_attila_map/display/trees/trees.campaign_tree_list"])
-
     def test_packs_battle_setup_xml(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = os.path.join(tmp, "src-bench")

@@ -1,4 +1,5 @@
 import os, shutil, tempfile, unittest
+from unittest import mock
 
 import attila64_patch as ap
 import attila64_effects_patcher as ep
@@ -99,12 +100,15 @@ class InstallUndoTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.script))
 
     def test_installs_only_the_shipped_patches(self):
-        ep.install(self.game, self.script)
-        states = ap.status(self.game)
-        for name in ap.PATCHES:
-            self.assertEqual(states[name], "patched" if name in ap.SHIPPED else "original", name)
-        self.assertEqual(ep.status(self.game, self.script), ("patched", True))
-        self.assertNotEqual(set(ap.SHIPPED), set(ap.PATCHES), "an unproven patch exists to test this with")
+        end = max(r.address + len(r.original) for r in ap.PATCHES["burst_rigid_lock"].regions[:1])
+        unproven = ap.Patch("unproven", [ap.Region(end, b"\x00" * 4, None, "cccccccc")], "a patch that is not shipped")
+        with mock.patch.dict(ap.PATCHES, {"unproven": unproven}):
+            ep.install(self.game, self.script)
+            states = ap.status(self.game)
+            for name in ap.PATCHES:
+                self.assertEqual(states[name], "patched" if name in ap.SHIPPED else "original", name)
+            self.assertEqual(states["unproven"], "original")
+            self.assertEqual(ep.status(self.game, self.script), ("patched", True))
 
     def test_refuses_an_unknown_game_version_and_changes_nothing(self):
         p = next(iter(ap.PATCHES.values()))

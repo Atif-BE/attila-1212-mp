@@ -354,7 +354,7 @@ touches = { patches = ["group_needs_destroy", "particle_count_cache"], memory = 
 
 [[component]]
 id = "attila64_tree_fire_thinning"
-title = "Every second burning tree without a flame effect: no measurable gain, kept in the tool, not shipped"
+title = "Every second burning tree without a flame effect: no measurable gain, never shipped, patch removed from the tool 2026-12-24"
 findings = ["BENCH-4"]
 owner = "Atif-BE"
 format = ["patch64"]
@@ -362,4 +362,3 @@ status = "dropped"
 targets = ["linux64-feral-beta"]
 mp_safe = "yes"
 docs = "notes/performance/benchmarks.md"
-touches = { patches = ["tree_fire_thinning"], memory = ["linux64-feral-beta:0x527CB08+4"] }

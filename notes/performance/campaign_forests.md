@@ -182,6 +182,8 @@ Run F2 with lever 0. Make a test-only pack with an empty `trees.campaign_tree_li
 
 ## FOR-9: thinning (lever 3), first variants
 
+*The thinning tools named here (`attila_trees.py`, `gen_tree_thinning.py`, their tests, and `.campaign_tree_list` support in `packtool.py`) were removed on 2026-12-24, because thinning was dropped as a lever. The code is in git history at `aac080b`.*
+
 - **Tools:** `tools/attila_trees.py` reads and writes `.campaign_tree_list` (vanilla's main-map list round-trips byte for byte; tests in `tools/test_attila_trees.py`) and thins it per family. Whether an instance stays depends only on a SHA-1 of its own position bytes, so the output is the same on every PC and every run, and a lower share keeps a subset of a higher one. `tools/gen_tree_thinning.py <out_root> [--default S] [family=S ...]` writes the thinned list at its pack path. `packtool build` now packs `.campaign_tree_list` files.
 - **Test variants** (built into the test-only `!!1212ad_mp_forest_test.pack`, swapped between runs on the rig):
 

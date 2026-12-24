@@ -11,7 +11,6 @@ MK1212_TESTTRIGGER_TRIED = {};
 MK1212_TESTTRIGGER_ACTIVE = false;
 MK1212_TESTTRIGGER_WARS = {};
 MK1212_TESTTRIGGER_ACTED = -1;
-MK1212_TESTTRIGGER_REGION_TRANSFER = false;
 MK1212_TESTTRIGGER_QUICK = true;
 
 local CATHOLIC = "att_rel_chr_catholic";
@@ -203,30 +202,6 @@ local function Scenario_Pope_Money()
 	note("pope_money", "human=" .. name, "favour=" .. tostring(FACTION_POPE_FAVOUR[name]));
 end
 
-local function Region_Transfer_Party_Ok(faction, humans)
-	if not faction then
-		return false;
-	end
-
-	local name = faction:name();
-
-	if faction:is_human() or faction:is_horde() or FactionIsAlive(name) ~= true or name == papacy_key() or name == "rebels" or string.find(name, "separatist", 1, true) then
-		return false;
-	end
-
-	if type(mkHRE) == "table" and type(mkHRE.factions) == "table" and in_list(mkHRE.factions, name) then
-		return false;
-	end
-
-	for i = 1, #humans do
-		if faction:allied_with(faction_by_key(humans[i])) then
-			return false;
-		end
-	end
-
-	return true;
-end
-
 local function Region_Neighbour_Owners(region, owner_name)
 	local owners = {};
 	local list = region:adjacent_region_list();
@@ -242,76 +217,6 @@ local function Region_Neighbour_Owners(region, owner_name)
 	table.sort(owners);
 
 	return owners;
-end
-
-local function Probe(stage)
-	if type(cm:model():turn_number()) ~= "number" then
-		error("state_broken_after=" .. stage, 0);
-	end
-end
-
-local function Region_Transfer_Candidate()
-	local names = Faction_Keys();
-	local humans = Human_Keys(false);
-
-	Probe("keys");
-
-	for i = 1, #names do
-		local owner = faction_by_key(names[i]);
-		local ok = Region_Transfer_Party_Ok(owner, humans);
-
-		Probe("party:" .. names[i]);
-
-		if ok and owner:has_home_region() and owner:region_list():num_items() >= 2 then
-			local capital = owner:home_region():name();
-			local regions = {};
-			local region_names = {};
-			local list = owner:region_list();
-
-			for j = 0, list:num_items() - 1 do
-				local region = list:item_at(j);
-
-				regions[region:name()] = region;
-				table.insert(region_names, region:name());
-			end
-
-			table.sort(region_names);
-			Probe("regions:" .. names[i]);
-
-			for j = 1, #region_names do
-				if region_names[j] ~= capital then
-					local receivers = Region_Neighbour_Owners(regions[region_names[j]], names[i]);
-
-					Probe("neighbours:" .. region_names[j]);
-
-					for k = 1, #receivers do
-						if in_list(names, receivers[k]) and Region_Transfer_Party_Ok(faction_by_key(receivers[k]), humans) then
-							Probe("receiver:" .. receivers[k]);
-
-							return region_names[j], names[i], receivers[k];
-						end
-					end
-				end
-			end
-		end
-	end
-end
-
-local function Scenario_Region_Transfer()
-	if type(Transfer_Region_To_Faction) ~= "function" then
-		note("region_transfer", "skipped", "no_transfer");
-		return;
-	end
-
-	local region, owner, receiver = Region_Transfer_Candidate();
-
-	if not region then
-		return false, "no_region";
-	end
-
-	note("region_transfer", "region=" .. region, "from=" .. owner, "to=" .. receiver);
-	Transfer_Region_To_Faction(region, receiver);
-	Probe("transfer");
 end
 
 local function Rome_Neighbour_Humans(humans)
@@ -586,7 +491,6 @@ end
 local SCENARIOS = {
 	{ name = "college_ready", turn = 2, run = Scenario_College_Ready },
 	{ name = "pope_money", turn = 3, run = Scenario_Pope_Money },
-	{ name = "region_transfer", turn = 3, last = 6, late = true, run = Scenario_Region_Transfer },
 	{ name = "pope_succession", turn = 4, last = 5, run = Scenario_Pope_Succession },
 	{ name = "crusade_ready", turn = 6, last = HARD_STOP_TURN, one_a_turn = true, run = Scenario_Crusade_Ready },
 	{ name = "hre_election", turn = 7, run = Scenario_HRE_Election },
@@ -653,7 +557,7 @@ local function Run_Scenario(scenario, turn_number, last)
 	end
 end
 
-local function Run_Scenarios(faction, late)
+local function Run_Scenarios(faction)
 	if not faction:is_human() then
 		return;
 	end
@@ -665,7 +569,7 @@ local function Run_Scenarios(faction, late)
 		local plan = Plan(scenario);
 		local last = plan.last or plan.turn;
 
-		if (scenario.late == true) == late and (not scenario.late or MK1212_TESTTRIGGER_REGION_TRANSFER) and not plan.off and not MK1212_TESTTRIGGER_DONE[scenario.name] then
+		if not plan.off and not MK1212_TESTTRIGGER_DONE[scenario.name] then
 			if turn_number > last then
 				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
 				note(scenario.name, "expired");
@@ -675,13 +579,11 @@ local function Run_Scenarios(faction, late)
 		end
 	end
 
-	if not late then
-		Pending_War(faction:name());
-	end
+	Pending_War(faction:name());
 end
 
-local function FactionTurnStart_TestTrigger(context, late)
-	if not late and cm:model():turn_number() == 1 then
+local function FactionTurnStart_TestTrigger(context)
+	if cm:model():turn_number() == 1 then
 		MK1212_TESTTRIGGER_ACTIVE = true;
 	end
 
@@ -689,7 +591,7 @@ local function FactionTurnStart_TestTrigger(context, late)
 		return;
 	end
 
-	local ok, err = pcall(Run_Scenarios, context:faction(), late);
+	local ok, err = pcall(Run_Scenarios, context:faction());
 
 	if not ok then
 		note("run", "error", tostring(err));
@@ -700,28 +602,8 @@ cm:add_listener(
 	"FactionTurnStart_MK1212_TestTrigger",
 	"FactionTurnStart",
 	true,
-	function(context) FactionTurnStart_TestTrigger(context, false) end,
+	function(context) FactionTurnStart_TestTrigger(context) end,
 	true
-);
-
-cm:register_ui_created_callback(
-	function()
-		cm:register_first_tick_callback(
-			function()
-				if not MK1212_TESTTRIGGER_REGION_TRANSFER then
-					return;
-				end
-
-				cm:add_listener(
-					"FactionTurnStart_MK1212_TestTrigger_Late",
-					"FactionTurnStart",
-					true,
-					function(context) FactionTurnStart_TestTrigger(context, true) end,
-					true
-				);
-			end
-		);
-	end
 );
 
 cm:register_saving_game_callback(
