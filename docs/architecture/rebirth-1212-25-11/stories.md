@@ -249,7 +249,7 @@ Tag: frontend
 Size: hard
 Epic: E5
 PRD: I5
-Depends on: S-012
+Depends on: S-009, S-010, S-012
 Status: Todo
 
 The College panel sends bribe, threat, unseat, pension, assassinate the Pope and "Call a Crusade" through MP_Send. Synced handlers apply each one for the sending faction. The panel shows each player's own College and is otherwise UI only. Bump `MP_SEND_PROTOCOL`.
