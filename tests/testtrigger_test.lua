@@ -87,6 +87,7 @@ local function machine(opts)
 
 	local env = Scenario.load(m, scripts, { modules = modules })
 	if opts.region_transfer ~= false then env.MK1212_TESTTRIGGER_REGION_TRANSFER = true end
+	if not opts.quick then env.MK1212_TESTTRIGGER_QUICK = false end
 	env.script_error = function(msg) table.insert(m.log, { "script_error", msg }) end
 	if opts.pairs then env.pairs = ordered_pairs(opts.pairs == "reverse") end
 	if opts.tracer ~= false then
@@ -1104,4 +1105,123 @@ test("a machine that saves after turn 5 and reloads, with the model RNG where it
 	eq_log(reloaded.log, tail)
 	eq_log(reloaded.draws, tail_draws)
 	eq(script_errors(reloaded), {})
+end)
+
+-- The quick schedule (MK1212_TESTTRIGGER_QUICK, the pack's default): everything that needs a Pope runs before the See falls vacant.
+
+local function quick_machine(opts)
+	opts = opts or {}
+	opts.quick = true
+	opts.region_transfer = false
+	return machine(opts)
+end
+
+local function done_turns(m)
+	local out, turn_of = {}, nil
+	for _, e in ipairs(m.log) do
+		if e[1] == "quick_turn" then turn_of = e[2] end
+		if e[1] == "MK1212_MP_TRACER_NOTE" and e[2] == "scenario" and e[4] == "done" then out[e[3]] = turn_of end
+	end
+	return out
+end
+
+local function quick_rounds(m, from, to, order)
+	for turn = from, to do
+		table.insert(m.log, { "quick_turn", turn })
+		round(m, turn, order)
+	end
+end
+
+test("quick: the crusade, the election and the pretender run on turns 2-4 with the first Pope, the See falls vacant on turn 6, and Rome comes once a Pope reigns", function()
+	local m, env = quick_machine()
+	eq(env.MK1212_TESTTRIGGER_QUICK, true)
+	quick_rounds(m, 1, 5)
+	eq(env.CURRENT_POPE, 1)
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	quick_rounds(m, 6, 6)
+	eq(env.CURRENT_POPE, 2)
+	eq(env.Is_Sede_Vacante_Pope_College(), true)
+	eq(done_turns(m), { college_ready = 2, crusade_ready = 2, hre_election = 3, hre_pretender = 4, pope_succession = 6 })
+	quick_rounds(m, 7, 14)
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+	eq(done_turns(m).rome_ready >= 7, true)
+	eq(entries(m.log, "force_declare_war"), { { "force_declare_war", PISA, PAPACY } })
+	for _, e in ipairs(notes(m)) do
+		eq(e[2] ~= "skipped" and e[2] ~= "gave_up" and e[2] ~= "error", true, tostring(e[1]) .. " " .. tostring(e[2]) .. " " .. tostring(e[3]))
+	end
+	eq(script_errors(m), {})
+	eq(env.errors, {})
+end)
+
+test("quick: both humans still have cardinals to vote with while the See is vacant, because Pisa's war on the Pope comes after the conclave", function()
+	for _, order in ipairs({ ROUND, { PISA, FRANCE, PAPACY, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, AYYUBIDS, JERUSALEM } }) do
+		local m, env = quick_machine()
+		local declare = m.cm.force_declare_war
+		m.cm.force_declare_war = function(self, a, b, ...)
+			m.set_war(a, b, true)
+			return declare(self, a, b, ...)
+		end
+		quick_rounds(m, 1, 5, order)
+		local vacant_turns, war_turn = 0, nil
+		for turn = 6, 14 do
+			quick_rounds(m, turn, turn, order)
+			if env.Is_Sede_Vacante_Pope_College() then
+				vacant_turns = vacant_turns + 1
+				eq(env.Count_Faction_Votes_Pope_College(PISA) >= 2, true, "Pisa turn " .. turn)
+				eq(env.Count_Faction_Votes_Pope_College(FRANCE) >= 2, true, "France turn " .. turn)
+				eq(entries(m.log, "force_declare_war"), {})
+			end
+			if not war_turn and #entries(m.log, "force_declare_war") > 0 then war_turn = turn end
+		end
+		eq(vacant_turns > 0, true)
+		eq(war_turn ~= nil, true)
+		eq(env.FACTION_EXCOMMUNICATED[PISA], true)
+	end
+end)
+
+test("quick: on turn 2 the College lets France call a crusade", function()
+	local m, env = quick_machine()
+	quick_rounds(m, 1, 2)
+	eq(env.POPE_CONTROLLING_FACTION, FRANCE)
+	eq(env.Get_Crusade_Request_Pope_College(FRANCE).allowed, true)
+	eq(env.Request_Crusade_Pope_College(FRANCE, AYYUBIDS), true)
+	eq(env.CRUSADE_ACTIVE, true)
+end)
+
+test("quick: Pisa is emperor with no pretender after turn 3, and France gets the Pope's claim once, before the See falls vacant", function()
+	local m, env = quick_machine()
+	quick_rounds(m, 1, 3)
+	eq(env.mkHRE.emperor_key, PISA)
+	eq(env.mkHRE.emperor_pretender_key, "nil")
+	quick_rounds(m, 4, 5)
+	local claims = {}
+	for _, e in ipairs(entries(m.log, "trigger_dilemma")) do
+		if e[3] == NOMINATION then table.insert(claims, e[2]) end
+	end
+	eq(claims, { FRANCE })
+	eq(env.Is_Sede_Vacante_Pope_College(), false)
+end)
+
+test("quick: both machines give the same log, draws and state over turns 1-12, with either human first, and across a save", function()
+	for _, order in ipairs({ ROUND, { PISA, FRANCE, PAPACY, SICILY, EMPEROR, BAVARIA, SAXONY, POLAND, AYYUBIDS, JERUSALEM } }) do
+		local a, env_a = quick_machine({ local_faction = FRANCE, pairs = "forward" })
+		local b, env_b = quick_machine({ local_faction = PISA, pairs = "reverse" })
+		rounds(a, 1, 12, order)
+		rounds(b, 1, 12, order)
+		eq_log(a.log, b.log)
+		eq_log(a.draws, b.draws)
+		eq(pack_state(env_a), pack_state(env_b))
+		eq(script_errors(a), {})
+	end
+
+	local kept = quick_machine()
+	rounds(kept, 1, 4)
+	local saved_at = #kept.log
+	kept.save()
+	local reloaded = quick_machine({ seed = kept.rng_state(), saved = kept.saved, local_faction = PISA })
+	rounds(kept, 5, 12)
+	rounds(reloaded, 5, 12)
+	local tail = {}
+	for i = saved_at + 1, #kept.log do table.insert(tail, kept.log[i]) end
+	eq_log(reloaded.log, tail)
 end)

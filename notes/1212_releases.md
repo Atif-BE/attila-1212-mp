@@ -2,7 +2,24 @@
 
 Which 1212 release `original/` and the tools are built against, and what changed at each switch. The plan for the rebase is in the architecture board `rebirth-1212-25-11` (stories S-001 to S-020).
 
-## 1212 25.11.26 (baseline since 2026-11-27, S-001)
+## 1212 public release, December 2026 (baseline since 2026-12-24)
+
+The 25.11.26 files, folded into the normal Workshop packs. No add-on packs any more.
+
+| Pack | Workshop date | Compared with 25.11.26 |
+|---|---|---|
+| `1-1212scripts.pack` | 2026-12-13 | **Every Lua file is byte-identical** to `1212scripts-24.11.26-0.0.1.pack`, so `original/` and `src/` need no change. Only `db/character_skill_level_to_effects_junctions_tables/` left the pack (compbuild has it) |
+| `1212compbuild_v2.pack` | 2026-12-18 | Now holds what `1212compbuild-25.11.26.pack` and `1212startpos-25.11.26.pack` added. Newer: unit, mercenary and building DB tables, unit names, variant meshes, campaign lighting, LOD ranges, start position |
+| `1212models1_v2.pack` to `1212models9.pack` | 2026-12-12/13 | New sizes, contents not compared (we override no unit models in the fixes pack) |
+| `Custom cities beta.pack` | unchanged | Same MD5, so the building LODs stay valid |
+
+- **Start position:** five starting buildings differ, nothing else: Avaricum (market to water supply), Rotomagus (church to water supply), Turonum (theatre to water supply), Aquileia (garrison to farm level 2), Gortyna (farm level 3 to 2). Same 58 playable factions and missions. Regenerated with `gen_mp_victory.py`; without that, our copy would have undone these five.
+- **Its compressed block now ends with an LZMA end marker**, which our reader refused ("Corrupt input data"). `attila_esf.lzma_decompress` reads both kinds. What we write still has no marker, like CA's own.
+- **DB and loc keys:** 46 names left and 58 came. None of the 46 is used by `src/`, `src-testtrigger/` or `original/`.
+- **LOD ranges:** the all-zero table is gone (BLOD-4).
+- `source-packs/` holds these two packs; the October ones are in `source-packs/old-2026-10/`.
+
+## 1212 25.11.26 (baseline 2026-11-27 to 2026-12-24, S-001)
 
 ### Packs
 | Pack | Role |

@@ -75,6 +75,20 @@ The old scenarios (HRE reforms and decrees, Buffer States, occupation wars, the 
 
 **Review:** none yet (the first rig run is S-018).
 
+## Quick schedule (default since 2026-12-24)
+
+`MK1212_TESTTRIGGER_QUICK = true` at the top of the pack swaps the turns in `SCENARIOS` for `QUICK_PLANS`; `false` gives the long schedule back.
+
+| Turn | Scenario | Why there |
+|---|---|---|
+| 2 | `college_ready`, `crusade_ready` | The first Pope still reigns, so nothing waits for a conclave (the 2026-11-28 run lost these events to a five-ballot vacancy) |
+| 3 | `hre_election` | Makes Pisa emperor and ends Sicily's claim, which `hre_pretender` needs |
+| 4 | `hre_pretender` | France gets the claim on turn 4 or 5 |
+| 6 | `pope_succession`, after both events above | Pisa must still have cardinals: a war with the Pope excommunicates it and takes them |
+| 7 or later | `rome_ready`, after `pope_succession` and once a Pope reigns | Last, because it costs Pisa its cardinals, and taking Rome can switch the papal system off |
+
+`pope_money` is off in the quick schedule (done on the rig 2026-11-28). Tests: the `quick:` tests in `tests/testtrigger_test.lua`.
+
 ## Rig, 2026-11-28 13:36 (2 instances, 1 PC): crash on turn 3, fixed
 
 Host France, client Pisa. `college_ready` (turn 2) and `pope_money` (turn 3) ran with the same notes on both PCs. `region_transfer` then stopped on both PCs with `mk1212_mp_testtrigger.lua:202: attempt to index local 'faction' (a nil value)`, and both games crashed about 20 log lines later. From the error line on, the tracer's turn column held `function: ...` on both PCs, so the script state was already broken.

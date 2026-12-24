@@ -1,4 +1,30 @@
-# Next MP test campaign: the 1212 25.11.26 features (S-018)
+# Next MP test campaign: quick run on 1212's December 2026 release
+
+Two instances on one PC, about 8 turns. The rig was switched to the release packs on 2026-12-24 (the old ones are in `C:\AttilaTest\old-1212-25.11.26\`), and the three packs of ours are built into both copies. The test-trigger pack runs its quick schedule (`mk1212_mp_testtrigger.md`).
+
+**Start:** the desktop shortcuts `Attila Host`, then `Attila Player2`. Host a **new** LAN co-op campaign from Host as **France**; join from Player2 as **Pisa**. Old saves don't work for this. In each TWASE console `print(MP_Send_Available())` must print `true`. Nobody clicks the slots patch.
+
+**Every turn:** answer each dilemma before ending the turn.
+
+| Turn | France (Host) | Pisa (Player2) |
+|---|---|---|
+| 1 | Check that the Objectives screen lists victory missions. End turn | The same |
+| 2 | Pope button: offer a gift to a cardinal. **Call a Crusade** (at the latest on turn 5) | Pope button: offer a gift to a cardinal |
+| 3 | Select an army, press the crusade join button, recruit a crusader unit in a Catholic region | Answer the crusade join dilemma (from turn 2 or 3). Pisa becomes emperor |
+| 4-5 | The Pope's claim to the Imperial throne: accept | Watch for France's war. **Don't act against the Pope yet** |
+| 6 | The See is vacant. **Open and close the Pope panel twice**, then vote for the first row (the Curia) in the conclave | **Open and close the Pope panel twice** (this caused the 2026-11-28 difference), then vote for the first row |
+| 7 on | Vote the first row again if there is no Pope yet | The same. Once a Pope reigns, Pisa gets a war with the Papal States |
+| After that (optional) | Watch | Take Rome, and answer the dilemma at the next turn start |
+
+**Stop** two turns after the new Pope is elected, or after Rome's dilemma. Save and quit both games. A desync message, a crash or a greyed-out End Turn: note the turn and the last click, and stop there.
+
+**The logs then have to show:** equal world hashes (`X`), snapshots (`S`) and draws (`R`) on both PCs, no `R` line after a `button_pope` click, every `A scenario` ending in `done`, and none of the four error groups of 2026-11-28 (`allied_with`, `RegionRebels_Global`, `has_home_region`, the sack's `name`).
+
+Logs: `C:\Sandbox\Atif\Attila1\drive\C\AttilaTest\Host\MK1212_mptrace\` and `C:\Sandbox\Atif\Attila2\drive\C\AttilaTest\Player2\MK1212_mptrace\`.
+
+# Long version: the 1212 25.11.26 features (S-018)
+
+Only with `MK1212_TESTTRIGGER_QUICK = false`. The notes on voting, the extras and the log reading below apply to the quick run too.
 
 One throwaway co-op campaign on the rig (two instances, one PC, TWASE on both), about ten turns. The test-trigger pack brings each feature early (`mk1212_mp_testtrigger.md`); the players do the clicks. Afterwards, delete the campaign. The occupation-gift steps (OCC-3) ran on 2026-11-04: their result is the first entry of the session log below.
 

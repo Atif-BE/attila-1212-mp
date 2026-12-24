@@ -12,6 +12,7 @@ MK1212_TESTTRIGGER_ACTIVE = false;
 MK1212_TESTTRIGGER_WARS = {};
 MK1212_TESTTRIGGER_ACTED = -1;
 MK1212_TESTTRIGGER_REGION_TRANSFER = false;
+MK1212_TESTTRIGGER_QUICK = true;
 
 local CATHOLIC = "att_rel_chr_catholic";
 local ROME_REGION = "att_reg_italia_roma";
@@ -593,8 +594,21 @@ local SCENARIOS = {
 	{ name = "rome_ready", turn = 7, last = HARD_STOP_TURN, one_a_turn = true, after = { "crusade_ready", "hre_pretender" }, run = Scenario_Rome_Ready },
 };
 
+local QUICK_PLANS = {
+	pope_money = { off = true },
+	crusade_ready = { turn = 2, last = HARD_STOP_TURN },
+	hre_election = { turn = 3, last = 3 },
+	hre_pretender = { turn = 4, last = HARD_STOP_TURN },
+	pope_succession = { turn = 6, last = HARD_STOP_TURN, after = { "crusade_ready", "hre_pretender" } },
+	rome_ready = { turn = 7, last = HARD_STOP_TURN, after = { "pope_succession" } },
+};
+
+local function Plan(scenario)
+	return MK1212_TESTTRIGGER_QUICK and QUICK_PLANS[scenario.name] or scenario;
+end
+
 local function Unfinished_Before(scenario)
-	local before = scenario.after or {};
+	local before = Plan(scenario).after or {};
 
 	for i = 1, #before do
 		if not MK1212_TESTTRIGGER_DONE[before[i]] then
@@ -648,13 +662,14 @@ local function Run_Scenarios(faction, late)
 
 	for i = 1, #SCENARIOS do
 		local scenario = SCENARIOS[i];
-		local last = scenario.last or scenario.turn;
+		local plan = Plan(scenario);
+		local last = plan.last or plan.turn;
 
-		if (scenario.late == true) == late and (not scenario.late or MK1212_TESTTRIGGER_REGION_TRANSFER) and not MK1212_TESTTRIGGER_DONE[scenario.name] then
+		if (scenario.late == true) == late and (not scenario.late or MK1212_TESTTRIGGER_REGION_TRANSFER) and not plan.off and not MK1212_TESTTRIGGER_DONE[scenario.name] then
 			if turn_number > last then
 				MK1212_TESTTRIGGER_DONE[scenario.name] = true;
 				note(scenario.name, "expired");
-			elseif turn_number >= scenario.turn and MK1212_TESTTRIGGER_TRIED[scenario.name] ~= turn_number then
+			elseif turn_number >= plan.turn and MK1212_TESTTRIGGER_TRIED[scenario.name] ~= turn_number then
 				Run_Scenario(scenario, turn_number, last);
 			end
 		end

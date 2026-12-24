@@ -426,8 +426,16 @@ def lzma_compress(data, props):
 
 
 def lzma_decompress(raw, props, size):
-    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
-    out = decoder.decompress(props + struct.pack("<Q", size) + raw)
+    """CA's streams stop where the data does, so the decoder needs the size. A stream with an end marker is only accepted without it."""
+    header = struct.pack("<Q", size)
+    for sized in (header, b"\xff" * 8):
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
+        try:
+            out = decoder.decompress(props + sized + raw)
+            break
+        except lzma.LZMAError:
+            if sized != header:
+                raise
     assert len(out) == size and decoder.eof, (len(out), size)
     return out
 

@@ -1,7 +1,7 @@
 """VICT-1: the start position patcher (tools/attila_esf.py, tools/gen_mp_victory.py).
 
 Most tests use a tiny hand-built ESF. RealStartPos runs on 1212's file when source-packs/ is present, or when
-MPFIX_1212_PACK names 1212startpos-25.11.26.pack (git worktrees have no source-packs/).
+MPFIX_1212_PACK names 1212compbuild_v2.pack (git worktrees have no source-packs/).
 """
 import lzma
 import os
@@ -28,7 +28,7 @@ ENGLISH_PROVINCES = ["mk_prov_%d" % i for i in range(8)]  # a list naming every 
 
 
 def source_pack():
-    path = os.environ.get("MPFIX_1212_PACK") or os.path.join(ROOT, "source-packs", "1212startpos-25.11.26.pack")
+    path = os.environ.get("MPFIX_1212_PACK") or os.path.join(ROOT, "source-packs", "1212compbuild_v2.pack")
     return path if os.path.exists(path) else None
 
 
@@ -173,6 +173,21 @@ class Codec(unittest.TestCase):
         self.assertEqual(strict.decompress(props + struct.pack("<Q", len(data)) + stream), data)
         self.assertTrue(strict.eof)
 
+    def test_a_stream_with_an_end_marker_is_read_too(self):
+        # 1212's 2026-12-18 release packed its start position with one.
+        data = bytes(i * i % 251 for i in range(50000))
+        props = bytes.fromhex("5d00000400")
+        marked = lzma.compress(data, format=lzma.FORMAT_RAW, filters=esf.lzma_filters(props))
+        self.assertEqual(esf.lzma_decompress(marked, props, len(data)), data)
+
+    def test_a_marked_stream_that_is_cut_short_or_of_another_size_is_refused(self):
+        data = bytes(i * i % 251 for i in range(50000))
+        props = bytes.fromhex("5d00000400")
+        marked = lzma.compress(data, format=lzma.FORMAT_RAW, filters=esf.lzma_filters(props))
+        for stream, size in ((marked[:len(marked) // 2], len(data)), (marked, len(data) - 1), (marked, len(data) + 1)):
+            with self.assertRaises((AssertionError, lzma.LZMAError)):
+                esf.lzma_decompress(stream, props, size)
+
 
 class Patch(unittest.TestCase):
     def setUp(self):
@@ -264,7 +279,7 @@ class Build(unittest.TestCase):
             self.assertEqual(self.run_build(src).returncode, 0)
 
 
-@unittest.skipUnless(source_pack(), "needs 1212startpos-25.11.26.pack")
+@unittest.skipUnless(source_pack(), "needs 1212compbuild_v2.pack")
 class RealStartPos(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -313,12 +328,16 @@ class RealStartPos(unittest.TestCase):
         for faction, types in self.after.items():
             self.assertEqual(types[4][0]["objectives"]["CONTROL_N_PROVINCES_INCLUDING"][1], [], faction)
 
-    def test_cas_stream_ends_the_way_ours_does(self):
-        # The replay on CA's own stream, which has no marker: every byte read, and nothing left over.
+    def test_1212s_stream_without_its_marker_ends_the_way_ours_does(self):
+        # The replay on 1212's own stream: with no marker every byte is read and nothing is left over. Since the
+        # 2026-12-18 release the stream has one, so the replay stops before it, and ours must still come out without.
         array, info = esf.Esf(self.original).root.child("COMPRESSED_DATA").nodes()
         raw = array.payload()
         inner = esf.compressed_inner(esf.Esf(self.original))
-        self.assertEqual(esf.range_coder_end(raw, inner, info.nodes()[1].payload()), (len(raw), 0))
+        props = info.nodes()[1].payload()
+        if not esf.ends_cleanly(raw, inner, props):
+            raw = esf.drop_end_marker(raw, inner, props)
+        self.assertEqual(esf.range_coder_end(raw, inner, props), (len(raw), 0))
 
     def test_the_outer_file_differs_only_in_the_options_block_and_compressed_data(self):
         old, new = esf.Esf(self.original), esf.Esf(self.patched)

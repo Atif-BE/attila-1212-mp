@@ -5,6 +5,8 @@ Newest first. Each entry is Steam BBCode, pasted as-is into the launcher's chang
 == Unreleased ==
 [b]Unreleased[/b]
 [list]
+[*]Made for 1212's December 2026 Workshop release. Remove the 25.11.26 test packs (1212compbuild-25.11.26, 1212startpos-25.11.26) if you had them.
+[*]New campaigns use 1212's updated starting buildings (Avaricum, Rotomagus, Turonum, Aquileia, Gortyna).
 [*]MP desync fix: opening the College of Cardinals panel on one PC no longer draws a random number (or saves a tie-break) that the other PCs don't. While the See is vacant, the tie-breaks between equal candidates are drawn at every player's turn start instead. Every MP player must update.
 [*]Script errors gone from the log, SP and MP alike: crusade battles no longer raise an error for realms that are not on the crusade (an ally of the target now earns the Mujahid trait for beating a crusader), region revolts, the Papal friends bonus at the rebels' turn, and the loot or sack decision of an army with no region.
 [*]The College of Cardinals panel now works in MP, the same on every PC: each Catholic player opens their own panel with the Pope button and sees their own cardinals. On your turn you can offer gifts to a cardinal, put pressure on him or force him out of the College, bribe or threaten the Pope, send assassins after him, and ask him to Call a Crusade, which starts at once for every player. In MP, when your assassins kill the Pope, the new Pope takes over at the start of the next player's turn. Needs TWASE 1.4.0-mp2 on every player's PC; without it the panel opens but its buttons only say why they can't act. Every MP player must update (MP_SEND_PROTOCOL 16).

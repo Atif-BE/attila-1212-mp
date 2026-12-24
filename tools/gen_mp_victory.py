@@ -3,7 +3,7 @@
 1212's start position has no versus or co-op victory missions, so the MP Objectives screen is empty. This adds them to
 1212's own file, in both copies of the block (the file itself, and the ESF inside its COMPRESSED_DATA).
 
-Input:  campaigns/main_attila/startpos.esf in source-packs/1212startpos-25.11.26.pack (or the pack named on the command line)
+Input:  campaigns/main_attila/startpos.esf in source-packs/1212compbuild_v2.pack (or the pack named on the command line)
 Output: src/campaigns/main_attila/startpos.esf (git-ignored: it is 1212's data and 8 MB)
 
 Usage: python tools/gen_mp_victory.py [pack]
@@ -16,7 +16,7 @@ import attila_esf as esf
 import packtool
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_PACK = os.path.join(ROOT, "source-packs", "1212startpos-25.11.26.pack")
+DEFAULT_PACK = os.path.join(ROOT, "source-packs", "1212compbuild_v2.pack")
 STARTPOS = "campaigns/main_attila/startpos.esf"
 OUTPUT = os.path.join(ROOT, "src", *STARTPOS.split("/"))
 

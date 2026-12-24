@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attila_db, packtool
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS_PACK = os.path.join(REPO, "source-packs", "1212scripts-24.11.26-0.0.1.pack")
+SCRIPTS_PACK = os.path.join(REPO, "source-packs", "1-1212scripts.pack")
 
 
 def pack_files(pack, prefix):
@@ -94,7 +94,7 @@ class LocTests(unittest.TestCase):
         self.assertEqual(attila_db.tsv_to_loc(attila_db.loc_to_tsv(entries)), entries)
 
 
-@unittest.skipUnless(os.path.exists(SCRIPTS_PACK), "needs source-packs/1212scripts-24.11.26-0.0.1.pack (git-ignored)")
+@unittest.skipUnless(os.path.exists(SCRIPTS_PACK), "needs source-packs/1-1212scripts.pack (git-ignored)")
 class RealDataTests(unittest.TestCase):
     """1212's own dilemma tables and loc must survive binary -> TSV -> binary byte for byte."""
 
