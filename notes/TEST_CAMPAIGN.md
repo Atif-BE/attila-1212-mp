@@ -83,6 +83,12 @@ If the game desyncs, note the turn and what was being clicked. After a crash, re
 
 ## Session log
 
+**2026-12-24 22:44, MP co-op, 2 instances on 1 PC (host France, client Pisa), quick schedule, 1212's December 2026 release, TWASE 1.4.0-mp2 `p=17`, compared to France's start of turn 8. No desync.** World hashes, snapshots, draws, entity lines and events are identical, and so are all 199,810 game commands apart from saves and timers (only UI timers differ).
+
+- **Worked, the same on both PCs:** new start position, victory missions screen opened, population recruiting (5), gifts to cardinals from both players, France's Call a Crusade, Pisa's join dilemma, HRE election, both players' `conclave_vote`, a Pope elected at the first ballot (turn 7) with the queued kill of the old one.
+- **Errors:** the four groups of 2026-11-28 did not come back. Left, all harmless to sync: `pending_battle_cache_get_*` index errors, KBYZ-4 (6), the reversed `random_number` bounds (1), HREV-5 on Player2 only (4, UI).
+- **Not reached:** `hre_pretender` was skipped, because France and Pisa are allies in co-op and a claimant may not be the emperor's ally: it needs a versus campaign or another pairing. The crusade was over on turn 3, before the join button or recruiting could be used: its target was Frankfurt, which the turn-3 election gave to Pisa, a crusader. `rome_ready` had not run yet. Nobody clicked the Pope button during the vacancy (turn 6), so PUI-8 is not confirmed, although the conclave panel itself drew nothing.
+
 **2026-11-04 21:16, MP co-op, 2 instances on 1 PC (host: HRE, client: Bohemia), test-trigger `occupation_ready` (turn 3 version), TWASE `p=11`, into turn 6. No desync (user: "worked flawlessly").**
 Logs: `..._mk_fact_hre_20261104_211642.log`, `..._mk_fact_bohemia_20261104_211642.log`, read while the game ran on.
 - **Both PCs agree:** every `D` (7,083), `S` (925) and `E` (1,979) line through turn 5 is identical, every host `D` line so far matches the client's, and the `A scenario` lines match.

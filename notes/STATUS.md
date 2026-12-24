@@ -2,7 +2,7 @@
 
 The baseline audit was done on 2026-10-29. All 157 Lua files in `original/` were reviewed. Findings are in the per-script notes under `notes/`, at the same relative path as the script. IDs (e.g. `MONG-1`) refer to those notes.
 
-**Baseline is 1212's public December 2026 release since 2026-12-24** (`notes/1212_releases.md`): its Lua is byte-identical to 25.11.26, so no override changed; the start position was regenerated. Not yet seen in game: next is the quick rig run in `notes/TEST_CAMPAIGN.md`.
+**Baseline is 1212's public December 2026 release since 2026-12-24** (`notes/1212_releases.md`): its Lua is byte-identical to 25.11.26, so no override changed; the start position was regenerated. **Rig run 2026-12-24 (2 instances, 1 PC, 7 turns): no desync;** College gifts, Call a Crusade, HRE election and a full conclave ran the same on both. Still unseen: the Pope's pretender, crusade join button and recruiting on the new flow, Rome, and the Pope panel during a vacancy (`notes/TEST_CAMPAIGN.md`, session log). Two real PCs still to do.
 
 **Baseline moved to 1212 25.11.26 on 2026-11-27** (`notes/1212_releases.md`): `original/` now has 158 Lua files (31 changed, `mechanics/mechanics_agent_skills.lua` new). The findings above were made against the earlier release. Until the rebase stories land, 12 Lua tests fail on purpose; they are listed in that note with the story that fixes each one. **S-005 (2026-11-27):** the five HRE overrides are rebased and the HRE SP test passes again, so the 9 left are S-009's crusade tests (pending since S-003). **S-009 (2026-11-27):** the crusades are rebased on 1212's new flow and those tests are real tests again: nothing is pending.
 
